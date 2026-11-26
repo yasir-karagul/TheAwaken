@@ -21,8 +21,9 @@ class THEAWAKEN_API IBPI_InteractableHoldToActivate{
     GENERATED_BODY()
 public:
     // Seconds. Data on the object or its owner's asset, never a constant in the Interaction framework.
+    // The instigator is the player holding the key: a harvest or a fence cut reads the equipped tool from it. Read once, when the hold starts.
     UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
-    float getHoldDuration() const;
+    float getHoldDuration(AActor* instigator) const;
 
     // Server-authoritative validation. Return a refusal as a tag in failReason.
     UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")

@@ -20,6 +20,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FD_SaveEvent, FGameplayTag, eventTa
 class APlayerState;
 class APlayerController;
 class UGameplayMessageSubsystem;
+struct FS_HandoverIdentitySet;
+struct FS_HandoverManifest;
 
 UCLASS()
 class THEAWAKEN_API USaveSubsystem : public UGameInstanceSubsystem, public IBPI_CharacterLookupSource{
@@ -63,8 +65,17 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Save") FS_SaveResult deleteSlot(const FString& slotName);   // Step 14
     UFUNCTION(BlueprintCallable, Category = "Save") FS_SaveResult startAgain();   // Step 14
     UFUNCTION(BlueprintCallable, Category = "Save") void deleteCharacter(APlayerState* player);   // Step 14
-    UFUNCTION(BlueprintCallable, Category = "Save") void storeHeldCharacter(APlayerState* player);   // Step 9, B20 calls on drop
+    /** Step 9, B20 calls on drop. True when a held state now exists for this player. False when this is not the host, the player's join restore had not
+     *  finished (R13 3.3), or the capture failed: B20 then makes no Away slot and no "kept until" message (Doc B20 Step 13). */
+    UFUNCTION(BlueprintCallable, Category = "Save") bool storeHeldCharacter(APlayerState* player);
     UFUNCTION(BlueprintCallable, Category = "Save") void discardHeldCharacter(const FString& playerIdentity);   // Step 9
+
+    // ---- Host handover (Doc B20 Step 18.1). C++ only: the structs are B20's. ----
+    /** Host only. Writes a COPY of the active slot to a new temp folder: the world files and the character files and held states of playersToInclude. Fills the manifest
+     *  (files, bytes, md5, suggestedSlotName, newWorldId). The live slot is not touched. NOT BUILT YET: this stub fails, so a handover is refused with HandoverFailed and the session goes on. */
+    FS_SaveResult exportHandoverCopy(const FS_HandoverIdentitySet& playersToInclude, FString& outTempFolder, FS_HandoverManifest& outManifest);
+    /** Receiving machine. Verifies the received folder against the manifest, then makes it a NEW slot with a new world id. NOT BUILT YET: this stub fails. */
+    FS_SaveResult importHandoverCopy(const FS_HandoverManifest& manifest, const FString& receivedFolder, FString& outSlotName);
 
     /** B06 restore primitives: it owns the ORDER, Save owns migrating and applying one snapshot (Step 14). */
     UFUNCTION(BlueprintCallable, Category = "Save") FS_SaveResult restoreWorldParticipant(FName saveKey);

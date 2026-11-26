@@ -1,4 +1,5 @@
 #include "SaveFramework/SaveSubsystem.h"
+#include "SessionLobbyFramework/01Structs/S_SessionLobbyFramework.h"   // FS_HandoverIdentitySet and FS_HandoverManifest (Doc B20 Step 18.1)
 #include "SaveFramework/03Interfaces/BPI_SaveParticipant.h"
 #include "SaveFramework/03Interfaces/BPI_SavePlayerSubject.h"
 #include "SaveFramework/03Interfaces/BPI_SaveGateSource.h"
@@ -662,21 +663,21 @@ FGameplayTag USaveSubsystem::captureSet(FS_SaveWriteJob& job, int32 counter){
 // =====================================================================================================
 
 
-void USaveSubsystem::storeHeldCharacter(APlayerState* player){
+bool USaveSubsystem::storeHeldCharacter(APlayerState* player){
     if(!isHostOrOffline() || !player){
-        return;
+        return false;
     }
     pinnedRestores.Remove(TWeakObjectPtr<APlayerState>(player));   // a restore in progress ends with the player
 
     // A player who dropped before their join restore finished has no held state (Doc R13 3.3).
     if(!restoredPlayers.Contains(TWeakObjectPtr<APlayerState>(player))){
-        return;
+        return false;
     }
 
     FS_HeldCharacter held;
     UAwakenCharacterSave* characterSave = nullptr;
     if(!captureCharacterFile(player, committedCounter, held.header, characterSave)){
-        return;
+        return false;
     }
 
     held.save.Reset(characterSave);
@@ -687,10 +688,22 @@ void USaveSubsystem::storeHeldCharacter(APlayerState* player){
     const FString identity = held.header.playerIdentity;   // copied first: the next line moves Held
     heldStates.Add(identity, MoveTemp(held));
     clearPlayerRestored(player);   // the player is gone: their mark must not outlive their PlayerState
+    return true;
 }
 
 void USaveSubsystem::discardHeldCharacter(const FString& playerIdentity){
     heldStates.Remove(playerIdentity);
+}
+
+// Doc B20 Step 18.1: the two functions of the host handover. Stubs until the designer question of B20 conflict 6 is answered and the capture is written.
+FS_SaveResult USaveSubsystem::exportHandoverCopy(const FS_HandoverIdentitySet& playersToInclude, FString& outTempFolder, FS_HandoverManifest& outManifest){
+    UE_LOG(LogAwakenSave, Warning, TEXT("exportHandoverCopy is not built yet (Doc B20 Step 18.1): the handover is refused and the session goes on."));
+    return FS_SaveResult::fail(FGameplayTag());
+}
+
+FS_SaveResult USaveSubsystem::importHandoverCopy(const FS_HandoverManifest& manifest, const FString& receivedFolder, FString& outSlotName){
+    UE_LOG(LogAwakenSave, Warning, TEXT("importHandoverCopy is not built yet (Doc B20 Step 18.1)."));
+    return FS_SaveResult::fail(FGameplayTag());
 }
 
 void USaveSubsystem::purgeExpiredHeldStates(){

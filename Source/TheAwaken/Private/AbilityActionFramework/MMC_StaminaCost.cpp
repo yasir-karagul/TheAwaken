@@ -27,5 +27,5 @@ float UMMC_StaminaCost::CalculateBaseMagnitude_Implementation(const FGameplayEff
     params.TargetTags = spec.CapturedTargetTags.GetAggregatedTags();
     float drainMultiplier = 1.0f;
     GetCapturedAttributeMagnitude(drainDefinition, spec, params, drainMultiplier);
-    return -baseCost * drainMultiplier;
+    return -baseCost * UAS_CoreVitals::clampStaminaMultiplier(drainMultiplier);   // Doc B03 guide Step 11.6
 }

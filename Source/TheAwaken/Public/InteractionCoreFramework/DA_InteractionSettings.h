@@ -56,6 +56,25 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Server")
     FGameplayTagContainer allowedWhileCarrying;
 
+    // ---- Grab (Doc B11 3.3). TEST values: B11 does not choose them. ----
+
+    // Seconds between the owning client's target updates while a grab runs. A timer, never a per-frame send (Doc02 5).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Grab")
+    float grabUpdateInterval = 0.05f;
+
+    // Farthest a held object's target may be from the host's eye (centimetres). Keep it at or below interactionRange + rangeSlack,
+    // or the lock watch ends the grab the moment the object is held far.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Grab")
+    float maxGrabReach = 300.0f;
+
+    // Nearest hold distance (centimetres), so a held object never sits inside the player.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Grab")
+    float minGrabDistance = 80.0f;
+
+    // Fastest the host lets a held object's target move relative to the player (centimetres per second). An anti-teleport cap, not a walking-speed limit: a walking player carries the target along. Camera turns use it up, so a very low value makes the object lag behind the aim.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Grab")
+    float maxGrabSpeed = 300.0f;
+
     // How long the refusal line stays up, seconds.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Presentation")
     float reasonLineSeconds = 2.0f;

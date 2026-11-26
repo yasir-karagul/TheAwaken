@@ -1,0 +1,36 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "NativeGameplayTags.h"
+
+// Messages (B20 6)
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_Opened);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_PlayerJoined);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_PlayerLeft);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_Ended);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_Removed);   // missing from the Tag Registry list: add it
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_Reconnecting);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_ReconnectFailed);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_HandoverRequested);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_Chat_Message);
+
+// End reasons (B20 3.9)
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_EndReason_HostQuit);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_EndReason_ConnectionLost);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_EndReason_Removed);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_EndReason_Banned);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_EndReason_HostHandover);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_EndReason_PlatformError);
+
+// G9, PROPOSED
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_JoinFailReason_NotAccepting);   // the world is not ready for joins yet
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_Offline);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_NotHost);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_WrongPhase);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_UnknownPlayer);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_SavesPending);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_NoPlatformAccount);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_PlatformError);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_HandoverBusy);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_HandoverNoRoom);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_HandoverFailed);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Session_FailReason_HandoverDeclined);   // Step 18: a decline changes nothing, but the host gets a message

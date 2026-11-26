@@ -10,6 +10,10 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Received);
 // Cosmetic event leaves. Only the leaves that the Tag Registry names are declared. A new effect is a leaf and a data row, not code.
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_Hit);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_ArmorBroken);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_Blood);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_Death);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_WeaponBroke);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_Shot);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Craft_Started);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Craft_Finished);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Interaction_Door);

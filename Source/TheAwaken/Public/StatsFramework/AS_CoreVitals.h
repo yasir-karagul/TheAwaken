@@ -80,6 +80,15 @@ public:
     static FGameplayAttribute staminaRegenMultiplierAttribute(){
         return FGameplayAttribute(FindFieldChecked<FProperty>(UAS_CoreVitals::StaticClass(), GET_MEMBER_NAME_CHECKED(UAS_CoreVitals, staminaRegenMultiplier)));
     }
+
+    // Doc B03 guide Step 11.6. Several survival tier effects add to the two stamina multipliers (they start at 1.0) and the attributes are not
+    // clamped. A multiplier at or below zero would turn a stamina cost into a gain, or regeneration into a drain. The two stamina calculations
+    // (MMC_StaminaDelta, MMC_StaminaCost) therefore never use less than this. It is a safety guard, not a balance number.
+    static constexpr float minStaminaMultiplier = 0.1f;
+
+    static float clampStaminaMultiplier(float multiplier){
+        return FMath::Max(multiplier, minStaminaMultiplier);
+    }
     static FGameplayAttribute aggregatedArmorAttribute(){
         return FGameplayAttribute(FindFieldChecked<FProperty>(UAS_CoreVitals::StaticClass(), GET_MEMBER_NAME_CHECKED(UAS_CoreVitals, aggregatedArmor)));
     }

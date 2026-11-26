@@ -187,3 +187,31 @@ None. The stub station shows the engine cube.
 - **Build failure, cause 2 (environment):** the machine runs out of commit memory (16 GB RAM + ~11 GB page file) with Unreal Editor + Rider open; UBA reports "Failed to create shared memory" and Windows killed `cl.exe` (low-virtual-memory event). Not a code issue; enlarging the page file is recommended (user action).
 - **Rider "Toolset, Environment" (58 × MSB4236):** Visual Studio Community 2026 lacked its .NET SDK component, so its MSBuild had no .NET SDK resolver and the engine's C# programs could not load. Fixed by adding `Microsoft.NetCore.Component.SDK` with the VS Installer; the solution now loads 60/60 projects. Remaining 3 items are NuGet vulnerability notices in Epic's engine tool programs (not game code).
 - **Tests:** `Awaken.Inventory` 36/36 and `Awaken.Equipment` 12/12 pass; live standalone run on TestMap_Inventory exercising both systems is clean.
+
+---
+
+# Integration — Mohamed's frameworks (2026-11-26)
+
+Source: `C:\Users\tr\Desktop\TheAwaken\TheAwaken` (full copy of the module). Every change beyond a plain copy is in `INTEGRATION_CHANGES_Mohamed.md`.
+
+## What came in
+- 28 frameworks (R03, R04, R06–R15, R17, B03–B06, B11, B13–B22, R07 in progress): 199 new files, 144 updated, 4 empty placeholders removed (`BPC_FirstPersonCameraComponent`, `WaterBody`). Localization, Time, Spawn, Weather, Dev Tools and Character Animation were already current.
+- Files that differed only in line endings were not copied (122, mostly in R01 / R05 / R13).
+- Yasir's frameworks unchanged except 3 R01 files (Mohamed's edits: `DamageType.Illness` now owned by R03; the Inventory fixture re-registers the Survival / Health stubs that B03 / R03 now replace).
+
+## Integration fixes (forced by the merge)
+- `TheAwaken.Build.cs`: Mohamed's module list; the NVIDIA `DLSSBlueprint` / `StreamlineDLSSGBlueprint` are added only when their plugin is enabled in `TheAwaken.uproject` (not installed on this machine).
+- `TheAwaken.uproject`: CommonUI plugin enabled.
+- Unity-build collisions (C2084 / C2086): `CombatCheatCommands`, `GameFlowDevCommands`, `CinematicCheatCommands` nested in file-named namespaces; `AudioValidation::findTag` → `findAudioTag`; Settings `dumpCommand` → `settings_dumpCommand`.
+- VFX crash: `UVFXCosmeticBridge` / `UVFXWeatherPresenter::Initialize` skip listener registration when the world has no game instance (bare spec worlds) instead of hitting `check(Router)`.
+
+## Open / handoffs
+- **Mohamed's Config / Content were not delivered.** At game-instance start his frameworks log errors for the missing setup: no Difficulty profiles (plus an ensure), no Survival tuning asset, `GameUserSettingsClassName` not `AwakenGameUserSettings`, no `DA_UIConfig` / `DA_SettingsConfig`, no Cinematic test scene tag. Automation fails every spec that starts a game instance on those logged errors, **including R01 / R05 / B07 / R02's** — their own assertions all pass.
+- **Carry crash in a full `Awaken` run (Yasir's B07, not changed):** after the Carry specs, Mohamed's `Awaken.Cinematic.HostRecord` starts PIE; a leftover spec world's `UCarryComponent::EndPlay → interruptCarry → raiseEnded` calls `UGameplayMessageSubsystem::HasInstance(this)` with no world, and `HasInstance` asserts (`World && bSupported`). Run the groups separately until fixed (guard with `GetWorld() != nullptr` before `HasInstance`; the same pattern is in `UCraftingComponent`).
+- `Awaken.Environment.NightMinimum` (B21) fails an assertion in code this integration did not touch — for Mohamed.
+- NVIDIA DLSS / Streamline plugins: install + enable if the DLSS and frame-generation settings are wanted.
+
+## Build / test log
+- Editor Development build clean, no compiler warnings (`-NoUBA -MaxParallelActions=2 -DisableAdaptiveUnity`: the full UBA build runs out of commit memory with Rider open).
+- Automation, each group in its own editor process: 168 tests, 85 pass, 83 fail. Of the 83, 79 fail only on the logged missing-setup errors above (R01 33, R05 11, B07 10, R02 13, Audio 4, Loading 3, GameFlow 2, SessionHandshake 2, UI 1); 4 fail an assertion — `Cinematic.HostRecord` (test tag missing), `Settings.PresetTable` / `RangeClamp` (`DA_SettingsConfig` not set), `Environment.NightMinimum` (pre-existing). Fully green: Combat, Cosmetic, Dialogue, Interaction (+Extension), Localization, Progression, Save, SessionLobby, Survival, Time, Weather.
+- Rebuilt 2026-11-27 after withdrawing `0f6f565` / `46372a4` (an older integration plus Enhanced Input assets and config entries, see `INTEGRATION_CHANGES_Mohamed.md`, History note): normal build and whole-module unity stress build clean. With logged errors not counted (`bSuppressLogErrors=True`), each group in its own process: **164/168 pass**, no crashes. R01 36/36, R05 12/12, B07 10/10, R02 13/13. The 4 failures are the assertion failures above (`Cinematic.HostRecord`, `Settings.PresetTable`, `Settings.RangeClamp`, `Environment.NightMinimum`).

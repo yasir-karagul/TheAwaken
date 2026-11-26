@@ -41,7 +41,7 @@ public:
     virtual bool isInteractableBy_Implementation(AActor* instigator) const override;
 
     // ---- IBPI_InteractableHoldToActivate (Doc B11 3.4) ----
-    virtual float getHoldDuration_Implementation() const override;
+    virtual float getHoldDuration_Implementation(AActor* instigator) const override;
     virtual bool canActivate_Implementation(AActor* instigator, FGameplayTag& failReason) const override;
     virtual void onActivationComplete_Implementation(AActor* instigator) override;
 

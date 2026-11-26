@@ -8,6 +8,7 @@
 #include "CheckpointRespawnFramework/00Enums/E_CheckpointRespawnFramework.h"
 #include "SaveFramework/03Interfaces/BPI_SavePlayerSubject.h"
 #include "TimeFramework/03Interfaces/BPI_SleepEligibility.h"
+#include "CinematicFramework/03Interfaces/BPI_OpeningSceneState.h"
 #include "AwakenPlayerState.generated.h"
 
 class UAbilitySystemComponent;
@@ -17,7 +18,10 @@ class UEquipmentComponent;
 class UPlayerInventoryComponent;
 class UInventoryRequestComponent;
 class UContainerViewComponent;
+class UGameFlowPositionSaveParticipant;
 class UPlayerIdentityComponent;
+class UCinematicSaveParticipant;
+class USurvivalSaveParticipant;
 class UGameplayAbility;
 class UVitalsRegenComponent;
 class UDA_AbilityLoadout;
@@ -25,7 +29,7 @@ class UDA_ActionDefinition;
 class UDA_CoreVitalsDefinition;
 
 UCLASS()
-class THEAWAKEN_API AAwakenPlayerState : public APlayerState, public IAbilitySystemInterface, public IBPI_SavePlayerSubject, public IBPI_SleepEligibility{
+class THEAWAKEN_API AAwakenPlayerState : public APlayerState, public IAbilitySystemInterface, public IBPI_SavePlayerSubject, public IBPI_SleepEligibility, public IBPI_OpeningSceneState{
     GENERATED_BODY()
 public:
     AAwakenPlayerState();
@@ -81,6 +85,10 @@ public:
     virtual bool canRegisterToSleep_Implementation() override;
     virtual bool hasAwareHostileNearby_Implementation() override;
 
+    // ---- IBPI_OpeningSceneState (Cinematic guide, Step 9d, Doc R17 section 6): read by the Cinematic framework and its save participant. ----
+    virtual bool getOpeningSceneDone_Implementation() const override;
+    virtual void setOpeningSceneDone_Implementation(bool done) override;
+
 private:
     void bindGatingEvents();
     void onBlockingTagChanged(const FGameplayTag tag, int32 count);
@@ -100,6 +108,10 @@ private:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<USurvivalMeterComponent> survivalMeters;
 
+    // Doc B03 section 11, Doc R13 3.3: the Character-scope participant that saves the survival meters, the illness sources and the blood.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<USurvivalSaveParticipant> survivalSave;
+
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UEquipmentComponent> equipment;
 
@@ -113,6 +125,14 @@ private:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UContainerViewComponent> containerView;
 
+    // Doc R17 section 6, Doc R13 3.10: saves openingSceneDone in the Character file.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UCinematicSaveParticipant> cinematicSave;
+
+    // Doc B06: the Character-scope participant that saves where the player stands. It exists on every machine and registers with Save on the host only.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UGameFlowPositionSaveParticipant> positionSave;
+
     // Doc B05 step 7: the platform identity (primary id) is written once by the handshake. It is the key of the Character save, not saved itself.
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UPlayerIdentityComponent> playerIdentity;
@@ -124,6 +144,10 @@ private:
     // Doc R01 sets this when a bag is held; invalid means Bagless. Server only, not replicated.
     UPROPERTY()
     FGuid heldBagId;
+
+    // Doc R17 section 6. Host only, not replicated. Saved by UCinematicSaveParticipant. A missing flag reads as false, so the opening scene plays.
+    UPROPERTY()
+    bool openingSceneDone = false;
 
     bool abilitiesGranted = false;
     // The host-side listener of Progression.UnlockGranted. Registered in BeginPlay on the authority, released in EndPlay.

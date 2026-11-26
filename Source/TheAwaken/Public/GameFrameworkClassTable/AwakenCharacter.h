@@ -26,12 +26,13 @@ public:
     virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
     virtual void PossessedBy(AController* newController) override;
     virtual void OnRep_PlayerState() override;
-    virtual void BeginPlay() override;
-    // Doc B04 steps 4 and 7: runs on the server and on the owning client whenever the controller changes (possess and release).
-    virtual void NotifyControllerChanged() override;
     // Doc B18 guide Step 4 and 9: input binding on the local pawn, and the cleanup when control is lost.
     virtual void SetupPlayerInputComponent(UInputComponent* playerInputComponent) override;
     virtual void UnPossessed() override;
+    // Doc B04 steps 4 and 7: the camera rig is attached to the head socket here, and the local-only work
+    // (listening, settings, owner head hiding) starts and stops when the controller changes.
+    virtual void BeginPlay() override;
+    virtual void NotifyControllerChanged() override;
 
     UShelterComponent* getShelter() const{
         return shelter;
@@ -39,6 +40,8 @@ public:
 
 private:
     void bindAbilitySystem();
+    // The camera is a Blueprint child (BPC_FirstPersonCameraComponent) added in the editor, so the Character holds no pointer to it (Camera guide, Open items row 33).
+    UFirstPersonCameraComponent* findCamera() const;
 
     // ---- TEMPORARY move and look (2026-11-14) so the game can be play-tested. No framework guide covers them yet; the owner
     // (Camera / Game Framework Class Table) replaces these with the real bindings and deletes this block, the two functions and

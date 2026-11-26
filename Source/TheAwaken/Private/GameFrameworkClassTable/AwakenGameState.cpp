@@ -9,6 +9,9 @@
 #include "TimeFramework/TimeSaveParticipant.h"
 #include "WeatherFramework/WeatherSaveParticipant.h"
 #include "ProgressionFramework/ProgressionSaveParticipant.h"
+#include "DifficultyFramework/DifficultySaveParticipant.h"
+#include "SessionLobbyFramework/SessionSaveParticipant.h"
+#include "DialogueFramework/DialogueSaveParticipant.h"
 
 AAwakenGameState::AAwakenGameState(){
     timeCarrier = CreateDefaultSubobject<UTimeCarrierComponent>(TEXT("TimeCarrier"));
@@ -20,4 +23,7 @@ AAwakenGameState::AAwakenGameState(){
     timeSave = CreateDefaultSubobject<UTimeSaveParticipant>(TEXT("TimeSave"));
     weatherSave = CreateDefaultSubobject<UWeatherSaveParticipant>(TEXT("WeatherSave"));
     progressionSave = CreateDefaultSubobject<UProgressionSaveParticipant>(TEXT("ProgressionSave"));
+    difficultySave = CreateDefaultSubobject<UDifficultySaveParticipant>(TEXT("DifficultySave"));
+    sessionSave = CreateDefaultSubobject<USessionSaveParticipant>(TEXT("SessionSave"));
+    dialogueSave = CreateDefaultSubobject<UDialogueSaveParticipant>(TEXT("DialogueSave"));
 }

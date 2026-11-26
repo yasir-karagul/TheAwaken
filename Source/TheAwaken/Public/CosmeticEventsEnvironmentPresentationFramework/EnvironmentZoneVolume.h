@@ -25,6 +25,7 @@ public:
     virtual void PostActorCreated() override;
 
 #if WITH_EDITOR
+    virtual void PostEditImport() override;
     virtual EDataValidationResult IsDataValid(class FDataValidationContext& context) const override;
 #endif
 

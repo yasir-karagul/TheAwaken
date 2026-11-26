@@ -35,6 +35,7 @@ public:
     virtual void PostActorCreated() override;
 
 #if WITH_EDITOR
+    virtual void PostEditImport() override;
     virtual EDataValidationResult IsDataValid(class FDataValidationContext& context) const override;
 #endif
 
@@ -108,7 +109,7 @@ private:
     void bindOverlaps();
 
     // Enter and leave (C.4). Only the host runs these.
-    void noteActorEntered(AActor* actor);
+    void noteActorEntered(AActor* actor, bool withSplash);
     void noteActorLeft(AActor* actor);
     void processPendingExits();
     void raiseExited(const TWeakObjectPtr<AActor>& actor);

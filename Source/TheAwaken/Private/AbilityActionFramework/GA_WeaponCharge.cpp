@@ -23,7 +23,10 @@ bool UGA_WeaponCharge::CanActivateAbility(const FGameplayAbilitySpecHandle handl
     }
     AActor* avatar = actorInfo != nullptr ? actorInfo->AvatarActor.Get() : nullptr;
     const UCombatComponent* combat = findCombat(avatar);
-    return combat != nullptr && combat->isAttackAllowed();
+    // A bow with an arrow, or a loaded crossbow. canBeginWeaponCharge includes the attack gate (isAttackAllowed).
+    // A melee weapon or a firearm never starts a draw (Doc R04 A10).
+    FGameplayTag failReason;
+    return combat != nullptr && combat->canBeginWeaponCharge(failReason);
 }
 
 void UGA_WeaponCharge::ActivateAbility(const FGameplayAbilitySpecHandle handle, const FGameplayAbilityActorInfo* actorInfo, const FGameplayAbilityActivationInfo activationInfo, const FGameplayEventData* triggerEventData){

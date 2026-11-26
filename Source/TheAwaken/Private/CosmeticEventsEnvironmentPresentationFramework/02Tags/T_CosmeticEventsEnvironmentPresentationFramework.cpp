@@ -4,6 +4,10 @@ UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Received, "Cosmetic.Received");
 
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_Hit, "Cosmetic.Event.Combat.Hit");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_ArmorBroken, "Cosmetic.Event.Combat.ArmorBroken");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_Blood, "Cosmetic.Event.Combat.Blood");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_Death, "Cosmetic.Event.Combat.Death");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_WeaponBroke, "Cosmetic.Event.Combat.WeaponBroke");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_Shot, "Cosmetic.Event.Combat.Shot");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Craft_Started, "Cosmetic.Event.Craft.Started");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Craft_Finished, "Cosmetic.Event.Craft.Finished");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Interaction_Door, "Cosmetic.Event.Interaction.Door");
@@ -42,6 +46,10 @@ namespace CosmeticEnvironmentTags{
         if(tags.Num() == 0){
             tags.Add(T_Cosmetic_Event_Combat_Hit.GetTag());
             tags.Add(T_Cosmetic_Event_Combat_ArmorBroken.GetTag());
+            tags.Add(T_Cosmetic_Event_Combat_Blood.GetTag());
+            tags.Add(T_Cosmetic_Event_Combat_Death.GetTag());
+            tags.Add(T_Cosmetic_Event_Combat_WeaponBroke.GetTag());
+            tags.Add(T_Cosmetic_Event_Combat_Shot.GetTag());
             tags.Add(T_Cosmetic_Event_Craft_Started.GetTag());
             tags.Add(T_Cosmetic_Event_Craft_Finished.GetTag());
             tags.Add(T_Cosmetic_Event_Interaction_Door.GetTag());

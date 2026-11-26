@@ -28,10 +28,11 @@ public:
     UPROPERTY(Config, EditAnywhere, Category = "Timing", meta = (ClampMin = "0.5", Units = "s"))
     float displayNameTimeoutSeconds = 3.0f;
 
-    /** How long a passed check waits for the engine connection: a second, short window AFTER the checks. It is not B20's 30 s window (3.5),
-     *  which starts at the password step and covers the checks. B20 calls releasePeer when its own window ends. */
+    /** How long a passed check waits for the engine connection: a second, short window AFTER the checks. It is the ONE admission window of B20 (G14):
+     *  it must stay larger than the JoinSession timeout of B16 (90 s), because a guest on a slow level load must not lose its admission.
+     *  UAwakenSessionSettings::isValid checks it. B20 calls releasePeer when this window ends. */
     UPROPERTY(Config, EditAnywhere, Category = "Timing", meta = (ClampMin = "1", Units = "s"))
-    float admissionLifetimeSeconds = 15.0f;
+    float admissionLifetimeSeconds = 100.0f;
 
     /** Doc02 19.6: the host validates what a client sends. A longer token is ignored, so the ownership check fails. */
     UPROPERTY(Config, EditAnywhere, Category = "Limits", meta = (ClampMin = "256"))

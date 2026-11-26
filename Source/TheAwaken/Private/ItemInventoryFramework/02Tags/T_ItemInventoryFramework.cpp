@@ -50,5 +50,4 @@ UE_DEFINE_GAMEPLAY_TAG(T_Inventory_FailReason_BagCreateFailed, "Inventory.FailRe
 UE_DEFINE_GAMEPLAY_TAG(T_Inventory_FailReason_GearReleaseFailed, "Inventory.FailReason.GearReleaseFailed");
 UE_DEFINE_GAMEPLAY_TAG(T_Inventory_FailReason_KitAlreadyGranted, "Inventory.FailReason.KitAlreadyGranted");
 
-UE_DEFINE_GAMEPLAY_TAG(T_DamageType_Illness, "DamageType.Illness");
 UE_DEFINE_GAMEPLAY_TAG(T_Survival_Meter_Illness, "Survival.Meter.Illness");

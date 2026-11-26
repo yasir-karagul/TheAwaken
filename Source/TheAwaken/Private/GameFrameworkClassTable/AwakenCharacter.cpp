@@ -10,11 +10,13 @@
 #include "InteractionCoreFramework/InteractionComponent.h"
 #include "CheckpointRespawnFramework/DownedComponent.h"
 #include "WeatherFramework/ShelterComponent.h"
-#include "CameraFramework/FirstPersonCameraComponent.h"
 #include "AbilitySystemComponent.h"
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
+#include "CameraFramework/CameraFramework.h"
+#include "CameraFramework/FirstPersonCameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 
 AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     : Super(objectInitializer.SetDefaultSubobjectClass<UAwakenMovementComponent>(ACharacter::CharacterMovementComponentName)){
@@ -34,33 +36,6 @@ UAbilitySystemComponent* AAwakenCharacter::GetAbilitySystemComponent() const{
         return nullptr;
     }
     return awakenState->GetAbilitySystemComponent();
-}
-
-void AAwakenCharacter::BeginPlay(){
-    Super::BeginPlay();
-    // The camera is the Blueprint child BPC_FirstPersonCameraComponent, added in the editor. Attach it to the head socket without scale.
-    UFirstPersonCameraComponent* camera = FindComponentByClass<UFirstPersonCameraComponent>();
-    if(camera != nullptr){
-        camera->attachToHeadSocket(GetMesh());
-    }
-}
-
-void AAwakenCharacter::NotifyControllerChanged(){
-    Super::NotifyControllerChanged();
-    UFirstPersonCameraComponent* camera = FindComponentByClass<UFirstPersonCameraComponent>();
-    if(camera == nullptr){
-        return;
-    }
-    if(IsLocallyControlled()){
-        // Same moment as setLocalListening(true) (step 4). Only the owner's machine hides the head.
-        camera->setLocalListening(true);
-        camera->applyControllerSettings();
-        camera->applyOwnerHeadHidingFromConfig(GetMesh());
-    }else{
-        // Released, or a remote Character: nothing registered, head always shown.
-        camera->setLocalListening(false);
-        camera->clearOwnerHeadHiding();
-    }
 }
 
 void AAwakenCharacter::PossessedBy(AController* newController){
@@ -101,6 +76,7 @@ void AAwakenCharacter::SetupPlayerInputComponent(UInputComponent* playerInputCom
     // Doc B18 guide Step 4: Unreal calls this on the locally controlled pawn only. The Interaction component binds IA_Interact
     // and starts its focus timer. Camera look and movement binding belong to their own frameworks.
     interaction->bindInput(playerInputComponent);
+    combat->bindInput(playerInputComponent);
 
     // TEMPORARY move and look (see the header). Triggered fires every frame while the key or mouse moves, which is what an axis needs.
     UEnhancedInputComponent* input = Cast<UEnhancedInputComponent>(playerInputComponent);
@@ -128,6 +104,40 @@ void AAwakenCharacter::tempLook(const FInputActionValue& value){
     const FVector2D axis = value.Get<FVector2D>();
     AddControllerYawInput(axis.X);
     AddControllerPitchInput(-axis.Y);
+}
+
+UFirstPersonCameraComponent* AAwakenCharacter::findCamera() const{
+    return FindComponentByClass<UFirstPersonCameraComponent>();
+}
+
+void AAwakenCharacter::BeginPlay(){
+    Super::BeginPlay();
+    // Camera guide step 4 item 2: the rig sits on the head socket of the body mesh. Every machine does it, so no camera is left floating on a remote Character.
+    UFirstPersonCameraComponent* camera = findCamera();
+    if(camera != nullptr){
+        camera->attachToHeadSocket(GetMesh());
+    }
+}
+
+void AAwakenCharacter::NotifyControllerChanged(){
+    Super::NotifyControllerChanged();
+    UFirstPersonCameraComponent* camera = findCamera();
+    if(camera == nullptr){
+        if(IsLocallyControlled()){
+            UE_LOG(LogAwakenCamera, Warning, TEXT("Local: no UFirstPersonCameraComponent on this Character Blueprint, so there is no first-person camera. Add BPC_FirstPersonCameraComponent."));
+        }
+        return;
+    }
+    if(IsLocallyControlled()){
+        // Only the owner's machine. A remote Character, and the host's copy of a client's Character, never get here, so they register nothing and keep the whole head.
+        camera->setLocalListening(true);
+        camera->applyControllerSettings();
+        camera->applyOwnerHeadHidingFromConfig(GetMesh());
+    }else{
+        // Controller released (or never local): stop listening and show the head again.
+        camera->setLocalListening(false);
+        camera->clearOwnerHeadHiding();
+    }
 }
 
 void AAwakenCharacter::UnPossessed(){

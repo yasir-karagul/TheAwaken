@@ -1,4 +1,5 @@
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEventSubsystem.h"
+#include "AudioFramework/DA_AudioTuning.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEventRelayComponent.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEnvironmentLog.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEnvironmentMath.h"
@@ -139,7 +140,11 @@ const FS_CosmeticEventRule* UCosmeticEventSubsystem::findRule(const FGameplayTag
 
 float UCosmeticEventSubsystem::resolveRadius(const FS_CosmeticEventRule& rule) const{
     if(rule.readsHearingDistance){
-        // The one hearing distance is owned by Doc R09. It names no accessor yet (gap G9), so the data fallback stands in.
+        // The one hearing distance is owned by Doc R09: UDA_AudioTuning::hearingDistance (gap G9 closed by the Audio guide, Step 6).
+        // The data fallback stays for a project that has no audio tuning asset yet.
+        if(const UDA_AudioTuning* audioTuning = UDA_AudioTuning::get()){
+            return audioTuning->hearingDistance;
+        }
         return settings ? settings->fallbackHearingDistance : rule.relevanceRadius;
     }
     return rule.relevanceRadius;

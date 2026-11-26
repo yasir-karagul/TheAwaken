@@ -1,5 +1,6 @@
-﻿// Private/GameFrameworkClassTable/AwakenPlayerState.cpp
+// Private/GameFrameworkClassTable/AwakenPlayerState.cpp
 #include "GameFrameworkClassTable/AwakenPlayerState.h"
+#include "SessionLobbyFramework/SessionSubsystem.h"
 #include "GameFrameworkClassTable/AwakenPlayerController.h"
 #include "StatsFramework/AS_CoreVitals.h"
 #include "StatsFramework/StatsLibrary.h"
@@ -14,8 +15,13 @@
 #include "Abilities/GameplayAbility.h"
 #include "SurvivalTickFramework/SurvivalMeterComponent.h"
 #include "EquipmentFramework/UEquipmentComponent.h"
+#include "GameFlowSaveSlotFramework/GameFlowPositionSaveParticipant.h"
 #include "SessionHandshakeFramework/PlayerIdentityComponent.h"
 #include "TimeFramework/TimeSubsystem.h"
+#include "AreaTriggerVolumeFramework/AreaTriggerVolume.h"
+#include "CinematicFramework/CinematicSubsystem.h"
+#include "CinematicFramework/CinematicSaveParticipant.h"
+#include "SurvivalTickFramework/SurvivalSaveParticipant.h"
 #include "ProgressionFramework/ProgressionComponent.h"
 #include "ProgressionFramework/01Structs/S_ProgressionFramework.h"
 #include "ProgressionFramework/02Tags/T_ProgressionFramework.h"
@@ -32,7 +38,10 @@ AAwakenPlayerState::AAwakenPlayerState(){
     coreVitals = CreateDefaultSubobject<UAS_CoreVitals>(TEXT("CoreVitals"));
     vitalsRegen = CreateDefaultSubobject<UVitalsRegenComponent>(TEXT("VitalsRegen"));
     survivalMeters = CreateDefaultSubobject<USurvivalMeterComponent>(TEXT("SurvivalMeters"));
+    survivalSave = CreateDefaultSubobject<USurvivalSaveParticipant>(TEXT("SurvivalSave"));   // Doc B03: saves the meters, illness sources and blood
     equipment = CreateDefaultSubobject<UEquipmentComponent>(TEXT("Equipment"));
+    cinematicSave = CreateDefaultSubobject<UCinematicSaveParticipant>(TEXT("CinematicSave"));
+    positionSave = CreateDefaultSubobject<UGameFlowPositionSaveParticipant>(TEXT("PositionSave"));   // Doc B06: saves where the player stands
     playerIdentity = CreateDefaultSubobject<UPlayerIdentityComponent>(TEXT("IdentityComponent"));
     inventory = CreateDefaultSubobject<UPlayerInventoryComponent>(TEXT("Inventory"));
     inventoryRequests = CreateDefaultSubobject<UInventoryRequestComponent>(TEXT("InventoryRequests"));
@@ -67,6 +76,12 @@ void AAwakenPlayerState::BeginPlay(){
 
 void AAwakenPlayerState::EndPlay(const EEndPlayReason::Type endPlayReason){
     progressionListener.Unregister();
+    // Doc B20 Step 10: a guest's machine learns that another player's PlayerState is gone, so it can raise Session.PlayerLeft locally. The host raises its own in Step 13.
+    if(!HasAuthority() && endPlayReason == EEndPlayReason::Destroyed){
+        if(USessionSubsystem* session = USessionSubsystem::get(this)){
+            session->notifyPlayerStateEnded(this);
+        }
+    }
     Super::EndPlay(endPlayReason);
 }
 
@@ -130,8 +145,21 @@ E_SleepCountState AAwakenPlayerState::getSleepCountState_Implementation(){
 }
 
 bool AAwakenPlayerState::canRegisterToSleep_Implementation(){
-    // False while in a dialogue (Dialogue.State.Active, R11) or a scene: those frameworks add the check.
-    return true;
+    // False in a scene (Doc R17 3.2). Dialogue adds its own check (Dialogue.State.Active, R11).
+    const UCinematicSubsystem* cinematic = UCinematicSubsystem::get(this);
+    return cinematic == nullptr || !cinematic->isPlayerInScene(this);
+}
+
+// ---- IBPI_OpeningSceneState (Doc R17 section 6) ----
+
+bool AAwakenPlayerState::getOpeningSceneDone_Implementation() const{
+    return openingSceneDone;
+}
+
+void AAwakenPlayerState::setOpeningSceneDone_Implementation(bool done){
+    if(HasAuthority()){
+        openingSceneDone = done;
+    }
 }
 
 bool AAwakenPlayerState::hasAwareHostileNearby_Implementation(){
@@ -146,8 +174,13 @@ E_PlayerLifeState AAwakenPlayerState::getLifeState() const{
 }
 
 void AAwakenPlayerState::setLifeState(E_PlayerLifeState newState){
+    const E_PlayerLifeState oldState = lifeState;
     lifeState = newState;
     vitalsRegen->reevaluate();
+    // Doc B15 (S6-F14): a player who becomes Healthy again inside a volume starts an evaluation. Also covers Arriving to Healthy after a respawn.
+    if(HasAuthority() && oldState != E_PlayerLifeState::Healthy && newState == E_PlayerLifeState::Healthy){
+        AAreaTriggerVolume::recheckPlayer(this, GetPawn());
+    }
 }
 
 const UDA_ActionDefinition* AAwakenPlayerState::findDefinitionByTag(const FGameplayTag& actionTag) const{

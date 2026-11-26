@@ -27,6 +27,10 @@ FInventoryTestFixture::FInventoryTestFixture(){
     catalog()->resetForTest();   // only the items this test adds
     // Tests never spawn real loose actors: the recording stub answers instead.
     services()->registerSeam(UBPI_LooseItemSpawner::StaticClass(), NewObject<UStubLooseItemSpawner>(services()));
+    // The real Survival (Doc B03) and Combat (Doc R03) services replace these two stubs when the game instance starts. Item's specs read what Item
+    // asked of them, so each test gets the recording stubs back.
+    services()->registerSeam(UBPI_SurvivalService::StaticClass(), NewObject<UStubSurvivalService>(services()));
+    services()->registerSeam(UBPI_HealthService::StaticClass(), NewObject<UStubHealthService>(services()));
 }
 
 FInventoryTestFixture::~FInventoryTestFixture(){
