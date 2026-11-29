@@ -228,33 +228,35 @@ Guide: `TheAwaken_DocB01_StepByStep_Implementation_Guide.md` · Folder `Building
 | BU0 Scaffolding | done — `LogAwakenBuilding`, `UBuildingSettings` (Project Settings → Game → Awaken Building); `Landscape` added to Build.cs |
 | BU1 Types, tags, interfaces | done — `IBPI_Buildable`, `IBPI_StructuralNode`, `IBPI_BuildKeepOut`; two B21 cosmetic tags added |
 | BU2 Support graph, geometry | done — tier-1 tests pass |
-| BU3 Piece / blueprint data, catalog, data checks | code done; asset types in DefaultGame.ini; **starter content not created** |
+| BU3 Piece / blueprint data, catalog, data checks | done — 12 `DA_Piece_*`, `DA_Blueprint_LogShelter`, 12 `SM_Build_*` box meshes, LogHalf / LogQuarter items; catalog loads 12 + 1; `Awaken.Build.Validate` 0 errors |
 | BU4 Carrier, subsystem core, piece actor | done — B19 carrier shell filled |
 | BU5 Placement | done |
 | BU6 Integrity, collapse, damage | done — R03 `routeHitToObject` patched |
 | BU7 Demolition, refunds, repair | done |
-| BU8 Prebuilt blueprints | code done; LogShelter content not created |
+| BU8 Prebuilt blueprints | done (LogShelter content created; deposit flow not played live) |
 | BU9 Two-point lines | done (code) |
 | BU10 Lights and fuel | done (code) |
 | BU11 Ladders, climbing ropes | done (code) |
-| BU12 Build component, preview, input | code done — replaces TEMPORARY `UBuildToolComponent` (deleted); **input assets / preview material not created** |
+| BU12 Build component, preview, input | done — replaces TEMPORARY `UBuildToolComponent` (deleted); `IA_Build*` + `IMC_Building`, toggle on B in `IMC_Gameplay`; preview uses the engine `BasicShapeMaterial` (no `M_BuildPreview`, see deviations) |
 | BU13 Save and restore | done — `buildingSave` on `AAwakenGameState`; B06 restore-order key and safe-spot patch |
-| BU14 Dev tools, tests | dev commands, debug view, tier 1 + tier 2 done; test map, BU14.7, BU14.8 not done |
+| BU14 Dev tools, tests | dev commands, debug view, tier 1 + tier 2 done; `TestMap_Building` in `/Game/Awaken/Tests`; BU14.7 steps 1–2 only; BU14.8 not done |
 
 ## Deviations from the guide
 - Tier-2 test floor: UE 5.8 refuses `SetStaticMesh` on a registered Static component, so the floor is spawned Movable (object type still WorldStatic) and pushed into the Chaos query structure (the fixture never steps physics).
 - `BuildingSpec.cpp` written from the guide's two examples + table: 11 tests (Place 3, Collapse 3, Demolish 2, Lights 1, Climb 1, Save 1). Blueprint, Lines, Data, keep-out, ice and movePiece rows not yet written.
 - Interim stubs of BU5/BU6/BU8 skipped (all sections applied before the first compile).
 - No other code change was needed: the guide's code compiled clean as written.
+- Content: `M_BuildPreview` not created — compiling its shaders crashed the editor (out of commit memory); the settings point at `/Engine/BasicShapes/BasicShapeMaterial` (`Color`), so the preview is opaque. `climbKind` uses a TEMPORARY `DA_ClimbKind_Placeholder` (PrimaryAssetLabel) until R07. Test map in `/Game/Awaken/Tests`, no frozen water body (ice follows Weather), no per-map kit (use `Awaken.Item.Give`). A second editor crash was caused by `duplicate_asset` + `load_level` of the same map; the map was then made headless.
 
 ## Open / handoffs outside B01
-- **Editor content (all of it):** piece and blueprint assets, LogHalf/LogQuarter items, `M_BuildPreview`, `IA_Build*` / `IMC_Building` (+ settings), `Interaction.Deposit` in `DA_InteractionSettings`, `TestMap_Building`. unreal-mcp was not reachable.
-- BU14.7 offline acceptance and BU14.8 two-player check not run (need the content).
+- A translucent `M_BuildPreview` (when the page file allows a shader compile).
+- BU14.7 steps 2–8 (the dev commands aim along the view, so they need a player at the mouse or a PIE run driven from the editor) and BU14.8 two-player check.
 - Handoffs (guide Appendix C): B06, R03, B21 (Mohamed) accept patches / add DT rows; B09, B10, B11, B02/R14, R07, R12, R13, B12, B17, Doc02 18.1 streaming.
 - Appendix C designer questions open (BD7, BD11, BD16, BD31–33, BD35–37, BD39, log weights, explosions, debris damage, Demolished message).
 
 ## Build / test log
 - Editor Development build clean, no warnings. Whole-module unity stress build clean.
+- Content pass, standalone `-game` on TestMap_Building: catalog 12 pieces + 1 blueprint, `Awaken.Build.Validate` 0 errors, a mid-air foundation refused `NoValidSupport`.
 - Automation (each group in its own process, logged foreign errors suppressed): Building 18/18, Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Cosmetic 2/2, Combat 4/4, GameFlow 5/5, Save 8/8.
 
 ## Imported FAB assets

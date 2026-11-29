@@ -16,8 +16,9 @@ The C++ side of the Building framework is implemented as the guide describes: fr
 | Whole-module unity stress build (`-StressTestUnity -DisableAdaptiveUnity`) | Clean |
 | `Awaken.Building` automation | **18 / 18 pass** (7 tier-1, 11 tier-2) |
 | Other groups re-run | Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Cosmetic 2/2, Combat 4/4, GameFlow 5/5, Save 8/8 |
-| Editor content (assets, test map, input, preview material) | **Not done**: needs the editor (section 6) |
-| BU14.7 offline acceptance, BU14.8 two-player check | **Not done**: they need the content |
+| Editor content (assets, test map, input) | Done in a second pass (section 9). The preview uses the engine's `BasicShapeMaterial` instead of a new `M_BuildPreview` (section 9) |
+| BU14.7 offline acceptance | Partly: steps 1 and 2 (mid-air case only) verified from the log (section 9) |
+| BU14.8 two-player check | Not done |
 
 The guide said its code "was not compiled". It compiled clean as written. The only changes were in the test helper and the tier-2 spec (section 4).
 
@@ -149,7 +150,7 @@ All 39 guide decisions are built as written. None was overridden. The questions 
 
 ---
 
-## 6. Not done (needs the Unreal Editor or other owners)
+## 6. Not done at the first pass (most of the content was created later, see section 9)
 
 **Editor content (BU3.6, BU8.5, BU12.2, BU12.6, BU13, BU14.6).** The unreal-mcp server was not reachable this session, so no assets were created:
 - `/Game/Awaken/Building/Pieces`: WoodFoundation, WoodWall, WoodFloor, StoneWall, LogBeam, HalfLogBeam, Campfire, Lantern, Ladder, ClimbingRope, Rope, SavePoint.
@@ -205,3 +206,59 @@ Without these, `Awaken.Build.Validate` and the catalog log show 0 pieces, and bu
 ## 8. Imported FAB assets
 
 None.
+
+---
+
+## 9. Second pass — editor content (2026-11-29, Unreal Editor open)
+
+How the content was made:
+- Python through Rider's Unreal link (`ue_execute_python`) in the open editor.
+- The map through a headless editor run (`UnrealEditor-Cmd -run=pythonscript`), after the GUI editor crashed (see below).
+
+### Content created
+
+| Asset | Path | Notes |
+| --- | --- | --- |
+| 12 box meshes `SM_Build_*` | `/Game/Awaken/Building/Meshes` | Geometry Script boxes, pivot at the bottom centre, simple aligned-box collision (the debris simulates physics). Sizes: WoodFoundation 300×300×40, WoodWall 300×20×250, WoodFloor 300×300×20, StoneWall 300×30×250, LogBeam 300×30×30, HalfLogBeam 300×30×15, Campfire 80×80×40, Lantern 20×20×30, Ladder 10×60×300 (climb side +X), ClimbingRope 6×6×300, RopeLine 100×4×4 (stretched along +X by the line actor), SavePoint 100×100×120 |
+| 12 piece definitions `DA_Piece_*` | `/Game/Awaken/Building/Pieces` | WoodFoundation, WoodWall, WoodFloor, StoneWall, LogBeam, HalfLogBeam, Campfire, Lantern, Ladder, ClimbingRope, Rope, SavePoint. Values from the BU3.6 table; `supportBounds` filled on save from the mesh. Choices the guide left open: see the next list |
+| `DA_Blueprint_LogShelter` | `/Game/Awaken/Building/Blueprints` | blueprintId `LogShelter`. Step 0: 4 `Log` → `LogBeam` on the ground (y = −120, −40, 40, 120). Step 1: 2 `LogHalf` → `HalfLogBeam` across them (x = ±120, z = 30, yaw 90). Step 2: 2 `Log` → `LogBeam` on top (y = ±120, z = 45). `siteBounds` (−150, −150, 0)–(150, 150, 75) |
+| `DA_Item_LogHalf`, `DA_Item_LogQuarter` | `/Game/Awaken/Items` | Duplicated from `DA_Item_Log`, carry cost 1; heavy like Log until the designer decides (Appendix C 8) |
+| `DA_ClimbKind_Placeholder` | `/Game/Awaken/Building/Climb` | **TEMPORARY** `PrimaryAssetLabel` used only so `climbKind` is set on the ladder and climbing rope (R07's `UDA_ClimbKind` is an empty file). Replace when R07 exists |
+| `IA_BuildToggle`, `IA_BuildConfirm`, `IA_BuildCancel`, `IA_BuildRotate` (Axis1D), `IA_BuildNext`, `IA_BuildDemolish`, `IA_BuildRepair`, `IMC_Building` | `/Game/Awaken/Input/Building` | `IMC_Building` maps Confirm = left mouse button, Cancel = right mouse button, Rotate = mouse wheel, Next = Q, Demolish = X, Repair = R. All actions consume input. The final keys are B17's / R04's |
+| `TestMap_Building` | `/Game/Awaken/Tests` (next to the project's other test maps, not `/Game/Maps`) | A copy of `TestMap_Inventory` (its GameMode, test character, chests). Added: the Floor tagged `BuildingGround`, a 12° `Slope` (tagged), a `Rock` (tagged) and an untagged `Crate_NotGround` |
+
+Choices the guide left open, for the piece definitions:
+- Campfire cost: Stick 2 + Rock 2.
+- Lantern cost: Stick 1. Ladder cost: Stick 3. Climbing rope cost: Stick 2. Rope cost: Stick 2.
+- SavePoint cost: Rock 3; `keepOutExtent` 150×150×100.
+- Floor strained 30; StoneWall strained 45 (must sit above their thresholds).
+- Log beams use category Wall.
+
+### Existing assets and config changed
+
+| File | Change |
+| --- | --- |
+| `/Game/Awaken/Interaction/DA_InteractionSettings` (B18 / B11) | `Interaction.Deposit` added to `allowedWhileCarrying` (BD29) |
+| `/Game/Awaken/Input/IMC_Gameplay` (R04 / B17) | `IA_BuildToggle` mapped to **B** (the guide puts the toggle in the default context) |
+| `Config/DefaultGame.ini` | New `[/Script/TheAwaken.BuildingSettings]` block: the mapping context and seven input actions, the preview material and its tint parameter, and `naturalMaterialItemIds` = Log, Stone, Stick, Rock, LogHalf, LogQuarter. All six are listed because a config array replaces the constructor defaults |
+| `Progression.Blueprint.Building.StoneWall` | Set as the StoneWall piece's `requiredBlueprintTag` (the tag was added to `DefaultGameplayTags.ini` in the first pass) |
+
+### Deviations
+
+1. **No `M_BuildPreview`.** The first attempt to create it crashed the editor while it compiled the material's shaders: *Ran out of memory … the paging file is too small* (the commit-memory limit already noted in the 2026-11-14 maintenance). The material was never saved. To avoid a second shader compile on this machine, the preview uses the engine's `/Engine/BasicShapes/BasicShapeMaterial` with its `Color` parameter (`previewTintParameter=Color`). The tint works, but the preview is opaque, not translucent. Create a translucent unlit `M_BuildPreview` with a `Tint` vector parameter when the page file is larger, and point the two settings at it.
+2. **Second editor crash (caused by this work).** `EditorAssetLibrary.duplicate_asset` on the map kept the new world in memory, and the following `load_level` of the same map hit the editor's "world not cleaned up" fatal error. Nothing was lost: every other asset had already been saved. The map was then made headless: load `TestMap_Inventory`, `save_map` under the new name, add the actors, save.
+3. **No frozen `AAwakenWaterBody` in the test map.** A water body's ice follows Weather's state (`syncIce`), so it cannot be set frozen in the map. The "a Ground piece on ice is refused" row is not checked live.
+4. **No per-map test kit.** `TestMap_Building` uses the shared starting kit (`startNewCharacter`). Give the 30 sticks and 10 rocks with `Awaken.Item.Give Stick 30` / `Awaken.Item.Give Rock 10`.
+
+### Checks run (standalone `-game` on `TestMap_Building`, read from the log)
+
+- `Building catalog loaded: 12 pieces, 1 blueprints`. The guide's figure of 10 does not count the Rope and the SavePoint.
+- `Awaken.Build.Validate` → **0 errors**. This includes the LogShelter step order and its materials being obtainable.
+- `Awaken.Build.Place WoodFoundation free` with the default (level) view → refused `NoValidSupport` (mid-air, BU14.7 step 2 "red").
+
+### Still open
+
+- The rest of BU14.7, steps 2–8 (place on the ground and on the slope, walls and floor, collapse, site deposit, campfire fuel, rope, save round trip). The dev commands aim along the pawn's view, so a scripted run without a mouse cannot look down at the ground. Play it by hand in PIE on `TestMap_Building`, or drive PIE from the editor.
+- BU14.8 two-player check.
+- A translucent `M_BuildPreview` (deviation 1).
+- B21 `DT_CosmeticEvents` rows.
