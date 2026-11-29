@@ -19,6 +19,7 @@ class UDownedComponent;
 class UShelterComponent;
 class UTransportRiderComponent;
 class UProcessingRequestComponent;
+class UHarvestRequestComponent;
 class UFirstPersonCameraComponent;
 
 UCLASS()
@@ -105,4 +106,8 @@ private:
     // Doc B10 guide PR13.1: the station screen's insert and collect requests (heat sources, B17).
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UProcessingRequestComponent> processingRequests;
+
+    // Doc B08 guide HV11.3: the carry-corpse request and the Harvest.Completed client message.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UHarvestRequestComponent> harvestRequests;
 };

@@ -25,6 +25,8 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Item_Category_Water);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Item_Category_Material);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Item_Category_Tool);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Item_Category_Container);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Item_Tool_Harvest);   // Doc B08 3.2 (PROPOSED name): full-speed harvest (the knife, the Axe)
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Item_Tool_Fell);      // Doc B08 3.5 (PROPOSED, HD17): fells a tree (the Axe)
 
 // ---- Item flags, held in an item's itemTags ----
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Item_Flag_Permanent);            // the starter Axe and the map (R01 3.10)

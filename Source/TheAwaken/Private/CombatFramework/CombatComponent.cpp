@@ -1,4 +1,5 @@
 #include "CombatFramework/CombatComponent.h"
+#include "HarvestCorpseFramework/03Interfaces/BPI_HarvestHittable.h"
 #include "BuildingFramework/03Interfaces/BPI_Buildable.h"   // Doc B01 guide BU6.5
 #include "CombatFramework/CombatLibrary.h"
 #include "CombatFramework/CombatMath.h"
@@ -431,7 +432,11 @@ void UCombatComponent::resetLifeState(){
 }
 
 bool UCombatComponent::routeHitToObject(AActor* hitActor, const FS_DamageEvent& damageEvent){
-    // Doc B01 6.1: a building piece turns the hit into durability loss. Doc B08 (a harvestable) is not built yet.
+    // Doc B08 (HD17): a harvestable (a standing tree) takes the hit. It decides itself whether the weapon can fell it.
+    if(hitActor != nullptr && hitActor->Implements<UBPI_HarvestHittable>()){
+        return IBPI_HarvestHittable::Execute_receiveHarvestHit(hitActor, damageEvent);
+    }
+    // Doc B01 6.1: a building piece turns the hit into durability loss.
     if(hitActor != nullptr && hitActor->Implements<UBPI_Buildable>()){
         IBPI_Buildable::Execute_applyDamage(hitActor, damageEvent.amount, damageEvent.damageTypeTag);
         return true;

@@ -390,3 +390,47 @@ Guide: `TheAwaken_DocB10_StepByStep_Implementation_Guide.md` · Folder `Processi
 
 ## Imported FAB assets
 None.
+
+---
+
+# Implementation Status — Doc B08 Harvest & Corpse
+
+Guide: `TheAwaken_DocB08_StepByStep_Implementation_Guide.md` · Folder `HarvestCorpseFramework` · Report: `Reports/DocB08_HarvestCorpse_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| HV0 Scaffolding | done — `LogAwakenHarvest`, `UHarvestSettings` |
+| HV1 Types, tags, interfaces, stubs | done — `IBPI_HarvestHittable`, the two regrowth seams + stubs; R01 tool tags `Item.Tool.Harvest` / `Item.Tool.Fell` |
+| HV2 Data, catalog, content | done — 3 profiles, `DA_TreeType_Pine`; `HarvestProfile` / `TreeType` asset types; Hide, Cloth, Knife (own bag slots), StarterAxe tagged |
+| HV3 Pure rules | done — `FHarvestMath`, 4 tier-1 tests |
+| HV4 Harvest source component | done |
+| HV5 Corpse actor core | done |
+| HV6 Subsystem core (death → corpse, hold forwarding) | done |
+| HV7 Harvest in place | done |
+| HV8 Carrying a corpse | done — `UHarvestRequestComponent` |
+| HV9 Trees, falling trunk, root | done — `BP_Tree_Pine`, Geometry Script cylinder meshes |
+| HV10 Tree registry, carrier, regrowth, save | done — R13 World participant `Harvest.Trees`; B19 `UCutTreesCarrierComponent` filled |
+| HV11 Patches outside | done — R03 `routeHitToObject` (harvest branch before B01's) + `hitDirection`; Character component. HV11.5 tables not done |
+| HV12 Networking | done (compiled); client-side rows not verified |
+| HV13 Dev tools, tests | dev commands, debug view, 12 tests done; HV13.6 step 1 only; HV13.7 not done |
+
+## Deviations from the guide
+- The guide's code compiled clean as written; no fixes. TEMPORARY blocks skipped (all sections written before the first compile).
+- B01 and B09 now exist, but the regrowth seams stay on the guide's stubs (the spec asserts on them); real registration is a follow-up.
+- New bag slots M_Hide, M_Cloth, W_Knife (placeholder positions). Knife copied from Spear, Hide / Cloth from Stick.
+- Test map additions (test deer, bandit, pines) and the HV11.5 table rows not made. Content made headlessly.
+
+## Open / handoffs outside B08
+- Follow-up (Yasir): register B09's line sink (`destroyLinesTouchingBox`) and a B01 records-based spot query.
+- B12 / R16 / R14 source component on NPCs; B17 / R04 carry-body input, popup, reason lines; R07 montages; R09 / R15 presentation; R10 strings and reason rows; R13 / B06 participant list.
+- HV13.6 steps 2–13 and HV13.7 two-player check NOT done.
+- Whole-module unity stress build not verified (C1060 out of heap with Rider open).
+
+## Build / test log
+- Editor Development build clean, 0 warnings. Unity stress build: C1060 compiler out of heap space with Rider open (memory, not code; not rerun).
+- Automation, each group in its own process, logged foreign errors suppressed: Harvest 12/12, Combat 4/4, Inventory 36/36, Carry 10/10, Interaction 9/9, Building 18/18, Processing 13/13, Transport 16/16, Equipment 12/12, Crafting 13/13, Checkpoint 16/16, GameFlow 5/5, Save 8/8, Time 3/3.
+- Standalone `-game -nullrhi` on TestMap_Inventory: `Harvest framework started (3 profiles, 1 tree types)`; Harvest / Item / Build / Processing / Transport Validate all 0 errors.
+
+## Imported FAB assets
+None.

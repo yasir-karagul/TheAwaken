@@ -12,6 +12,7 @@
 #include "WeatherFramework/ShelterComponent.h"
 #include "ItemTransportFramework/TransportRiderComponent.h"
 #include "ProcessingFramework/ProcessingRequestComponent.h"
+#include "HarvestCorpseFramework/HarvestRequestComponent.h"
 #include "AbilitySystemComponent.h"
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
@@ -33,6 +34,7 @@ AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     shelter = CreateDefaultSubobject<UShelterComponent>(TEXT("Shelter"));
     transportRider = CreateDefaultSubobject<UTransportRiderComponent>(TEXT("TransportRider"));
     processingRequests = CreateDefaultSubobject<UProcessingRequestComponent>(TEXT("ProcessingRequests"));
+    harvestRequests = CreateDefaultSubobject<UHarvestRequestComponent>(TEXT("HarvestRequests"));
 }
 
 UAbilitySystemComponent* AAwakenCharacter::GetAbilitySystemComponent() const{

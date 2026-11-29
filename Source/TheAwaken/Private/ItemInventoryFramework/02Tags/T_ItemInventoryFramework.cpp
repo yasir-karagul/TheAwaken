@@ -14,6 +14,8 @@ UE_DEFINE_GAMEPLAY_TAG(T_Item_Category_Water, "Item.Category.Water");
 UE_DEFINE_GAMEPLAY_TAG(T_Item_Category_Material, "Item.Category.Material");
 UE_DEFINE_GAMEPLAY_TAG(T_Item_Category_Tool, "Item.Category.Tool");
 UE_DEFINE_GAMEPLAY_TAG(T_Item_Category_Container, "Item.Category.Container");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Item_Tool_Harvest, "Item.Tool.Harvest", "Doc B08 3.2: a bladed harvest tool, full speed and full yield");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Item_Tool_Fell, "Item.Tool.Fell", "Doc B08 3.5 (PROPOSED): can fell a standing tree");
 
 UE_DEFINE_GAMEPLAY_TAG(T_Item_Flag_Permanent, "Item.Flag.Permanent");
 
