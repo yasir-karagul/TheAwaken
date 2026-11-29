@@ -251,7 +251,7 @@ Guide: `TheAwaken_DocB01_StepByStep_Implementation_Guide.md` · Folder `Building
 ## Open / handoffs outside B01
 - A translucent `M_BuildPreview` (when the page file allows a shader compile).
 - BU14.7 steps 2–8 (the dev commands aim along the view, so they need a player at the mouse or a PIE run driven from the editor) and BU14.8 two-player check.
-- Handoffs (guide Appendix C): B06, R03, B21 (Mohamed) accept patches / add DT rows; B09, B10, B11, B02/R14, R07, R12, R13, B12, B17, Doc02 18.1 streaming.
+- Handoffs (guide Appendix C): B21 `DT_CosmeticEvents` rows; B09, B10, B11, B02/R14, R07, R12, R13, B12, B17, Doc02 18.1 streaming.
 - Appendix C designer questions open (BD7, BD11, BD16, BD31–33, BD35–37, BD39, log weights, explosions, debris damage, Demolished message).
 
 ## Build / test log
@@ -290,7 +290,7 @@ Guide: `TheAwaken_DocB02_StepByStep_Implementation_Guide.md` · Folder `Checkpoi
 - Content made headlessly (`-run=pythonscript`); test map in `/Game/Awaken/Tests`; no underwater checkpoint (needs a water volume); no `BP_DeathBag`.
 
 ## Open / handoffs outside B02
-- Mohamed: B19 patches (PlayerState, Character; capsule must overlap the interaction channel), B20 (`IBPI_AwayDeathResolver`, CP9.6 calls), B03 minimum patch, B06 game-start patch (+ underwater flag in `isUsable`), B13 Difficulty profiles (guard count is 0 without them).
+- Patches to Mohamed's frameworks (B19, B03, B06) are final (no approval needed, user 2026-11-29). Still to do on his side: B20 (`IBPI_AwayDeathResolver`, CP9.6 calls), B13 Difficulty profiles (guard count is 0 without them), B19 check the capsule overlaps the interaction channel in PIE, B06 an underwater flag in `isUsable`.
 - B12 / R14 guard service; R04 selective clear; R07 animations; B09 / R07 end a ride or climb before death; B01 `resettleBagsNear` + keep-out on the bag; B14 thaw; B17 UI; R13 capture paths; R17 vibe scenes.
 - CP10.6 multiplayer steps 3–10 and the single-player reload (step 2) not run.
 

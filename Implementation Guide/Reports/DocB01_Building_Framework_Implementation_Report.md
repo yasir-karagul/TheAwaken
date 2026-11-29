@@ -167,12 +167,11 @@ Without these, `Awaken.Build.Validate` and the catalog log show 0 pieces, and bu
 - BU14.7 offline acceptance (steps 1–8) and BU14.8 two-player check: not run, they depend on the content above.
 
 **Handoffs to other owners (guide Appendix C):**
-- B06: accept the `GameFlowRestoreOrder` / `GameFlowSafeSpot` patches.
+- B06 / R03: nothing to accept; the patches to their files are final (no approval needed, user 2026-11-29).
 - B09: line subclass and `registerUse` while riding.
 - B10: cooking gate, jobs.
 - B11: own `Interaction.Deposit`; `setObjectState` / `movePiece` for doors and furniture.
 - B02 / R14: implement `IBPI_BuildKeepOut`; `cancelLineStart` on Downed.
-- R03: accept the `routeHitToObject` patch.
 - R07: define `IBPI_Climbable` and call `getClimbRoute`.
 - R12: beds.
 - R13: name `Building` as a snapshot source in the spec.

@@ -190,10 +190,10 @@ Observation: the bag is logged at `Z=112` (the pawn's centre height on the test 
 ## 8. Open / handoffs (guide Appendix C)
 
 - **Mohamed:**
-  - B19: accept the PlayerState / Character patches, and check the capsule overlaps the interaction channel.
+  - The patches to B19, B03 and B06 are final (no approval needed, user 2026-11-29).
+  - B19: check in PIE that the character capsule overlaps the interaction channel.
   - B20: implement `IBPI_AwayDeathResolver` and make the CP9.6 calls.
-  - B03: accept the minimum patch.
-  - B06: accept the game-start patch, and consider an underwater flag in `isUsable`.
+  - B06: consider an underwater flag in `isUsable`.
   - B13: Difficulty profiles (so `guardCount` is not 0).
 - **Other owners:**
   - B12 / R14: implement `IBPI_CheckpointGuardService`.
