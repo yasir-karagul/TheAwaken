@@ -343,3 +343,50 @@ Guide: `TheAwaken_DocB09_StepByStep_Implementation_Guide.md` · Folder `ItemTran
 
 ## Imported FAB assets
 None. Packets use the engine cube.
+
+---
+
+# Implementation Status — Doc B10 Processing
+
+Guide: `TheAwaken_DocB10_StepByStep_Implementation_Guide.md` · Folder `ProcessingFramework` · Report: `Reports/DocB10_Processing_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| PR0 Scaffolding | done — `LogAwakenProcessing`, `UProcessingSettings` (Project Settings → Game → Awaken Processing) |
+| PR1 Types, tags, delegate | done |
+| PR2 Recipes, asset type, content | done — 6 `DA_Proc_*` in `/Game/Awaken/Processing`; `ProcessingRecipe` asset type in DefaultGame.ini; 9 new items with their own bag slots; RawMeat / UncleanWater linked |
+| PR3 Pure rules | done — `FProcessingMath`, 3 tier-1 tests |
+| PR4 B01 patch | done — `extinguishLight(…, atGameTime)`; the fuel-out timer passes its due time |
+| PR5 Subsystem core | done — host registry, R13 World participant `Processing.World` |
+| PR6 Station component | done |
+| PR7 Starting a job | done |
+| PR8 Running a job | done |
+| PR9 Crops | done |
+| PR10 Collecting / harvesting | done |
+| PR11 Station actor, request component | done — `AProcessingStationPieceActor`, `UProcessingRequestComponent` |
+| PR12 Losing a station | done |
+| PR13 Patches outside | done — request component on `AAwakenCharacter`; 5 station Blueprints in `/Game/Awaken/Processing/Stations`; new Furnace / DryingRack / SoilPlot / Sawmill pieces, Campfire repointed; `Interaction.Machine` allowed while carrying |
+| PR14 Networking | done (compiled); client-side rows not verified |
+| PR15 Dev tools, tests | dev commands, 13 tests done; PR15.7 step 1 only; PR15.8 not done |
+
+## Deviations from the guide
+- The guide's code compiled clean as written; no fixes. PR5.3 TEMPORARY bodies skipped (all sections written before the first compile).
+- Every new bag item got its own new slot in its page layout (R01 forbids undeclared sharing); positions are placeholders.
+- Food items copied from RawMeat (spoil to SpoiledMeat, no SpoiledFish item); materials from Stick; Pot from Pouch (Instanced, `Item.Category.Container`). `requiresProcessing` left off Log (also a building material).
+- Station pieces are copies of `DA_Piece_Campfire` (its mesh and cost); rack / plot / sawmill have `emitsLight` off.
+- Content made headlessly; standalone checks with `-nullrhi` (rendering runs out of commit memory).
+
+## Open / handoffs outside B10
+- Designer questions: guide Appendix C 1–12.
+- B17 station screen calling `requestInsert` / `requestCollect`, reason lines, JobReady notice; B14 daily rain hours; R09/R15 station loops and crop stages; R10 strings and reason rows; R13 round-trip test listing `Processing.World`; R01 optional keep-contents `takeOutOfBag`; B04 stance eye.
+- Content: real station meshes, a SpoiledFish item if wanted, final slot positions.
+- PR15.7 steps 2–8 (need placed stations and a player at the mouse) and PR15.8 two-player check NOT done.
+
+## Build / test log
+- Editor Development build clean, 0 warnings; whole-module unity stress build clean.
+- Automation, each group in its own process, logged foreign errors suppressed: Processing 13/13, Transport 16/16, Building 18/18, Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Checkpoint 16/16, GameFlow 5/5, Save 8/8, Interaction 9/9, Combat 4/4, Time 3/3. (First pass: 4 groups crashed at startup on commit memory with Rider open; all passed after Rider was closed.)
+- Standalone `-game -nullrhi` on TestMap_Building: `Processing framework started (6 recipe(s))`; Processing / Item / Build / Transport Validate all 0 errors.
+
+## Imported FAB assets
+None.

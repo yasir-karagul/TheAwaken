@@ -18,6 +18,7 @@ class UInteractionComponent;
 class UDownedComponent;
 class UShelterComponent;
 class UTransportRiderComponent;
+class UProcessingRequestComponent;
 class UFirstPersonCameraComponent;
 
 UCLASS()
@@ -100,4 +101,8 @@ private:
     // Doc B09 guide TR11.1: jump to let go of a line (127b) and the Send request of a line end's storage (3.2).
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UTransportRiderComponent> transportRider;
+
+    // Doc B10 guide PR13.1: the station screen's insert and collect requests (heat sources, B17).
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UProcessingRequestComponent> processingRequests;
 };

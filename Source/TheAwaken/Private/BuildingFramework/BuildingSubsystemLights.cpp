@@ -149,18 +149,18 @@ void UBuildingSubsystem::onExtinguishDue(const FS_TimerHandle& handle, int64 gam
     }
     lightTimers.Remove(pieceId);
     if(getFuelRemaining(pieceId) <= KINDA_SMALL_NUMBER){
-        extinguishLight(pieceId, true);   // FuelRemaining reached zero: out, and Building.Light.Extinguished (3.7)
+        extinguishLight(pieceId, true, gameTime);   // FuelRemaining reached zero AT gameTime (Doc B10 guide PR4)
     }else{
         scheduleExtinguish(pieceId);      // refuelled in between
     }
 }
 
-void UBuildingSubsystem::extinguishLight(const FGuid& pieceId, bool raiseMessage){
+void UBuildingSubsystem::extinguishLight(const FGuid& pieceId, bool raiseMessage, int64 atGameTime){
     FS_PieceSaveRecord* record = findPieceRecordMutable(pieceId);
     if(record == nullptr){
         return;
     }
-    const int64 now = getGameTimeNow();
+    const int64 now = atGameTime >= 0 ? atGameTime : getGameTimeNow();
     record->isLit = false;
     record->currentFuelRemaining = 0.0f;
     record->savedGameTime = now;

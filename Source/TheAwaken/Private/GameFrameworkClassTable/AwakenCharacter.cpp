@@ -11,6 +11,7 @@
 #include "CheckpointRespawnFramework/DownedComponent.h"
 #include "WeatherFramework/ShelterComponent.h"
 #include "ItemTransportFramework/TransportRiderComponent.h"
+#include "ProcessingFramework/ProcessingRequestComponent.h"
 #include "AbilitySystemComponent.h"
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
@@ -31,6 +32,7 @@ AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     downed = CreateDefaultSubobject<UDownedComponent>(TEXT("Downed"));
     shelter = CreateDefaultSubobject<UShelterComponent>(TEXT("Shelter"));
     transportRider = CreateDefaultSubobject<UTransportRiderComponent>(TEXT("TransportRider"));
+    processingRequests = CreateDefaultSubobject<UProcessingRequestComponent>(TEXT("ProcessingRequests"));
 }
 
 UAbilitySystemComponent* AAwakenCharacter::GetAbilitySystemComponent() const{

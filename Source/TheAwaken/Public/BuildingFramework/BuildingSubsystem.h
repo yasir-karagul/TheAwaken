@@ -285,7 +285,9 @@ protected:
     void scheduleExtinguish(const FGuid& pieceId);
     void onExtinguishDue(const FS_TimerHandle& handle, int64 gameTime);
     // raiseMessage false is never used today; kept so a restore could stay silent if the designer asks.
-    void extinguishLight(const FGuid& pieceId, bool raiseMessage);
+    // atGameTime: the moment the light went out. -1 = now. Doc B10 guide PR4: the fuel-out timer passes its own due time,
+    // so a fuel that ends during a sleep skip is recorded at the moment it ended (B10 3.5, A95 UD24).
+    void extinguishLight(const FGuid& pieceId, bool raiseMessage, int64 atGameTime = -1);
     void raiseLightMessage(const FGuid& pieceId, bool lit) const;
     TMap<FGuid, FS_TimerHandle> lightTimers;
     TMap<FGuid, FGuid> lightOfTimer;
