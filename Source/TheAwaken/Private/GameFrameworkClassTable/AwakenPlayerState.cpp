@@ -30,6 +30,7 @@
 #include "ItemInventoryFramework/UPlayerInventoryComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "CheckpointRespawnFramework/PlayerLifeComponent.h"
 
 AAwakenPlayerState::AAwakenPlayerState(){
     abilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystem"));
@@ -43,6 +44,7 @@ AAwakenPlayerState::AAwakenPlayerState(){
     cinematicSave = CreateDefaultSubobject<UCinematicSaveParticipant>(TEXT("CinematicSave"));
     positionSave = CreateDefaultSubobject<UGameFlowPositionSaveParticipant>(TEXT("PositionSave"));   // Doc B06: saves where the player stands
     playerIdentity = CreateDefaultSubobject<UPlayerIdentityComponent>(TEXT("IdentityComponent"));
+    life = CreateDefaultSubobject<UPlayerLifeComponent>(TEXT("Life"));   // Doc B02 CP4.2
     inventory = CreateDefaultSubobject<UPlayerInventoryComponent>(TEXT("Inventory"));
     inventoryRequests = CreateDefaultSubobject<UInventoryRequestComponent>(TEXT("InventoryRequests"));
     containerView = CreateDefaultSubobject<UContainerViewComponent>(TEXT("ContainerView"));
@@ -55,6 +57,7 @@ UAbilitySystemComponent* AAwakenPlayerState::GetAbilitySystemComponent() const{
 
 void AAwakenPlayerState::BeginPlay(){
     Super::BeginPlay();
+    life->onLifeStateChanged.AddDynamic(this, &AAwakenPlayerState::handleLifeStateChanged);   // Doc B02 CP4.2
     abilitySystem->AbilityFailedCallbacks.AddUObject(this, &AAwakenPlayerState::onAbilityFailed);
     if(HasAuthority()){
         coreVitals->initializeFromDefinition(coreVitalsDefinition);   // S1 step 8
@@ -170,15 +173,19 @@ bool AAwakenPlayerState::hasAwareHostileNearby_Implementation(){
 // ---- Stats (Doc R08) and Ability & Action (Doc R04) -------------------------------------------------------
 
 E_PlayerLifeState AAwakenPlayerState::getLifeState() const{
-    return lifeState;
+    return life != nullptr ? life->getLifeState() : E_PlayerLifeState::Healthy;
 }
 
 void AAwakenPlayerState::setLifeState(E_PlayerLifeState newState){
-    const E_PlayerLifeState oldState = lifeState;
-    lifeState = newState;
+    if(life != nullptr){
+        life->setLifeState(newState);   // the dev commands of other frameworks still work; B02 calls the component directly
+    }
+}
+
+void AAwakenPlayerState::handleLifeStateChanged(E_PlayerLifeState previousState, E_PlayerLifeState newState){
     vitalsRegen->reevaluate();
-    // Doc B15 (S6-F14): a player who becomes Healthy again inside a volume starts an evaluation. Also covers Arriving to Healthy after a respawn.
-    if(HasAuthority() && oldState != E_PlayerLifeState::Healthy && newState == E_PlayerLifeState::Healthy){
+    // Doc B15 (S6-F14): a player who becomes Healthy again inside a volume starts an evaluation (also Arriving -> Healthy).
+    if(HasAuthority() && previousState != E_PlayerLifeState::Healthy && newState == E_PlayerLifeState::Healthy){
         AAreaTriggerVolume::recheckPlayer(this, GetPawn());
     }
 }

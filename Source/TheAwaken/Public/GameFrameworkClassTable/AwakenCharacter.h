@@ -2,6 +2,8 @@
 #pragma once
 #include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
+#include "InteractionCoreFramework/03Interfaces/BPI_Interactable.h"
+#include "InteractionFrameworkExtension/03Interfaces/BPI_InteractableHoldToActivate.h"
 #include "AwakenCharacter.generated.h"
 
 class UInputComponent;
@@ -18,7 +20,7 @@ class UShelterComponent;
 class UFirstPersonCameraComponent;
 
 UCLASS()
-class THEAWAKEN_API AAwakenCharacter : public ACharacter, public IAbilitySystemInterface{
+class THEAWAKEN_API AAwakenCharacter : public ACharacter, public IAbilitySystemInterface, public IBPI_Interactable, public IBPI_InteractableHoldToActivate{
     GENERATED_BODY()
 public:
     AAwakenCharacter(const FObjectInitializer& objectInitializer);
@@ -37,6 +39,20 @@ public:
     UShelterComponent* getShelter() const{
         return shelter;
     }
+
+    // ---- Doc B02 3.5: a Downed character offers Interaction.Revive to a living teammate (forwards to `downed`) ----
+    virtual FGameplayTag getInteractionTag_Implementation() const override;
+    virtual E_InteractionKind getInteractionKind_Implementation() const override;
+    virtual bool canInteract_Implementation(AActor* instigator, FGameplayTag& failReason) const override;
+    virtual FS_InteractionPrompt getPrompt_Implementation(AActor* instigator) const override;
+    virtual void interact_Implementation(AActor* instigator) override;
+    virtual E_InteractionLockPolicy getLockPolicy_Implementation() const override;
+    virtual bool getNoise_Implementation(FS_InteractionNoise& noise) const override;
+    virtual int32 getInteractionPriority_Implementation() const override;
+    virtual bool isInteractableBy_Implementation(AActor* instigator) const override;
+    virtual float getHoldDuration_Implementation(AActor* instigator) const override;
+    virtual bool canActivate_Implementation(AActor* instigator, FGameplayTag& failReason) const override;
+    virtual void onActivationComplete_Implementation(AActor* instigator) override;
 
 private:
     void bindAbilitySystem();

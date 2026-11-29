@@ -70,7 +70,7 @@ public:
     // 3.3. Fatigue back to Rested, then the wake regeneration of Doc R08 S9.
     void onSuccessfulSleep();
 
-    // Doc B02 3.2 handoff. Hunger and Thirst are set to this percent of their maximum and the blood is removed. Illness and Fatigue stay.
+    // Doc B02 3.2 handoff. Hunger and Thirst are raised to at least this percent of their maximum (never lowered, S2-F16) and the blood is removed. Illness and Fatigue stay.
     void applyRespawnState(float hungerThirstPercent);
 
     // ---- Queries ----

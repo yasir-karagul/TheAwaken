@@ -425,7 +425,9 @@ void USurvivalMeterComponent::applyRespawnState(float hungerThirstPercent){
         if(definition == nullptr || !definition->resetsOnRespawn){
             continue;   // Illness and Fatigue are not changed by a respawn (Index A96, question 140)
         }
-        meters[index].currentValue = definition->maxValue * FMath::Clamp(hungerThirstPercent, 0.0f, 100.0f) / 100.0f;
+        // Doc B02 3.2 (S2-F16): a minimum, never lowered: a player who dies with full hunger keeps it.
+        const float target = definition->maxValue * FMath::Clamp(hungerThirstPercent, 0.0f, 100.0f) / 100.0f;
+        meters[index].currentValue = FMath::Max(meters[index].currentValue, target);
         evaluateTier(index);
     }
     setBlood(0.0f, FGameplayTag());

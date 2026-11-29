@@ -261,3 +261,43 @@ Guide: `TheAwaken_DocB01_StepByStep_Implementation_Guide.md` · Folder `Building
 
 ## Imported FAB assets
 None.
+
+---
+
+# Implementation Status — Doc B02 Checkpoint & Respawn
+
+Guide: `TheAwaken_DocB02_StepByStep_Implementation_Guide.md` · Folder `CheckpointRespawnFramework` · Report: `Reports/DocB02_CheckpointRespawn_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| CP0 Scaffolding | done — `LogAwakenCheckpoint`, `UCheckpointSettings` (Project Settings → Game → Awaken Checkpoint) |
+| CP1 Types, tags, seams, stubs | done — `IBPI_CheckpointGuardService`, `IBPI_AwayDeathResolver` + stubs; `E_PlayerLifeState` now B02's own |
+| CP2 Rules, vibes, checkpoints, list, data checks | done — content in `/Game/Awaken/Checkpoint` (rules, 4 vibes, `DT_DungeonDefinition` with CaveA, `DA_CheckpointList_TestMap_Checkpoint`); `CheckpointRules` asset type in DefaultGame.ini |
+| CP3 Checkpoint subsystem | done — B06 game start from `getGameStartTransform` (TODO_B02 removed) |
+| CP4 Life component, services | done — `UPlayerLifeComponent` on `AAwakenPlayerState` (getLifeState / setLifeState forward to it); `UCheckpointServices` is R01's player-state query and bag service, R13's bag provider and a save gate |
+| CP5 Downed and revive | done — `AAwakenCharacter` is the revive target |
+| CP6 Death, bag, respawn, arrival ladder | done — B03 respawn meters are minimums |
+| CP7 Restrained and escape | done |
+| CP8 Death bag registry and actor | done (no bag mesh yet) |
+| CP9 Save, away players, returns | done on the B02 side; B20 must make the CP9.6 calls |
+| CP10 Dev tools, tests, acceptance | dev commands, debug view, tier 1 + tier 2 done; `TestMap_Checkpoint`; offline step 1 + Death.Force friendly/enemy/dungeon verified; multiplayer steps not done |
+
+## Deviations from the guide
+- UHT include order: two headers had includes after `.generated.h` (fixed). Otherwise the guide's code compiled as written.
+- Tier-2 floor uses B01's Movable-mesh fix; `runTimers` advances `GFrameCounter` (FTimerManager ticks once per frame and the fixture never steps one).
+- `CheckpointSpec.cpp` written from the guide's table: 12 tests (single-player reload, Bagless death, retry limit, the full ladder to Released, guard count, the away-resolver rows not written).
+- Content made headlessly (`-run=pythonscript`); test map in `/Game/Awaken/Tests`; no underwater checkpoint (needs a water volume); no `BP_DeathBag`.
+
+## Open / handoffs outside B02
+- Mohamed: B19 patches (PlayerState, Character; capsule must overlap the interaction channel), B20 (`IBPI_AwayDeathResolver`, CP9.6 calls), B03 minimum patch, B06 game-start patch (+ underwater flag in `isUsable`), B13 Difficulty profiles (guard count is 0 without them).
+- B12 / R14 guard service; R04 selective clear; R07 animations; B09 / R07 end a ride or climb before death; B01 `resettleBagsNear` + keep-out on the bag; B14 thaw; B17 UI; R13 capture paths; R17 vibe scenes.
+- CP10.6 multiplayer steps 3–10 and the single-player reload (step 2) not run.
+
+## Build / test log
+- Editor Development build clean, no warnings (`MaxParallelActions=2`: 4 ran out of compiler heap). Whole-module unity stress build clean.
+- Automation, each group in its own process: Checkpoint 16/16, Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Building 18/18, Survival 6/6, GameFlow 5/5, Save 8/8, Combat 4/4, Interaction 9/9, Session 6/6, Dialogue 6/6.
+- Standalone `-game` on TestMap_Checkpoint: 4 records / 1 dungeon, Validate 0 errors; Death.Force friendly → bag + respawn at the checkpoint, Healthy; enemy → Restrained at the camp (guards requested, count 0); dungeon CaveA → Restrained at the cave, no guards.
+
+## Imported FAB assets
+None.

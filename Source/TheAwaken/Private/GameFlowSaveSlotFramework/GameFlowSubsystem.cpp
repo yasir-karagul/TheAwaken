@@ -26,6 +26,7 @@
 #if !UE_BUILD_SHIPPING
 #include "Components/BoxComponent.h"
 #include "HAL/IConsoleManager.h"
+#include "CheckpointRespawnFramework/CheckpointSubsystem.h"   // Doc B02 guide CP3.2
 #endif
 
 DEFINE_LOG_CATEGORY(LogAwakenGameFlow);
@@ -750,10 +751,13 @@ FS_GameFlowResult UGameFlowSubsystem::runPlayerRestore(AAwakenGameMode* gameMode
     }
 #endif
 
-    // P3: the game-start location is the PlayerStart of the map until Doc B02's Game-Start checkpoint exists (TODO_B02).
-    const AActor* gameStart = gameMode->FindPlayerStart(controller);
-    const FVector gameStartLocation = gameStart != nullptr ? gameStart->GetActorLocation() : FVector::ZeroVector;
-    const float gameStartYaw = gameStart != nullptr ? gameStart->GetActorRotation().Yaw : 0.0f;
+    // P3: the game-start location is Doc B02's Game-Start checkpoint, else the map's PlayerStart (B02 guide CP3.2).
+    const UCheckpointSubsystem* checkpoints = UCheckpointSubsystem::get(gameMode);
+    const AActor* fallbackStart = checkpoints == nullptr ? gameMode->FindPlayerStart(controller) : nullptr;
+    const FTransform gameStartTransform = checkpoints != nullptr ? checkpoints->getGameStartTransform(controller)
+        : (fallbackStart != nullptr ? fallbackStart->GetActorTransform() : FTransform::Identity);
+    const FVector gameStartLocation = gameStartTransform.GetLocation();
+    const float gameStartYaw = gameStartTransform.Rotator().Yaw;
 
     // The saved position is checked first. Unusable (a piece overlaps it, or no ground): the nearest Save Point, then the game start. Pawns never count (D9).
     const FS_GameFlowSpotResult spot = FGameFlowSafeSpot::resolve(gameMode->GetWorld(), hasSaved, savedLocation, gameStartLocation);

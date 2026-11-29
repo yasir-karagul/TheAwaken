@@ -17,6 +17,7 @@
 #include "CameraFramework/CameraFramework.h"
 #include "CameraFramework/FirstPersonCameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "InteractionFrameworkExtension/02Tags/T_InteractionFrameworkExtension.h"
 
 AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     : Super(objectInitializer.SetDefaultSubobjectClass<UAwakenMovementComponent>(ACharacter::CharacterMovementComponentName)){
@@ -145,4 +146,59 @@ void AAwakenCharacter::UnPossessed(){
     // Doc B18 guide Step 4 and 11: stop focus, send a lost key release, end any hold and free the locks.
     interaction->onUnpossessed();
     Super::UnPossessed();
+}
+
+// ---- Doc B02 CP5.4: a Downed character offers Interaction.Revive (forwards to `downed`) ----
+
+FGameplayTag AAwakenCharacter::getInteractionTag_Implementation() const{
+    return T_Interaction_Revive;
+}
+
+E_InteractionKind AAwakenCharacter::getInteractionKind_Implementation() const{
+    return E_InteractionKind::Hold;   // B11's hold-to-activate pattern (3.5)
+}
+
+bool AAwakenCharacter::canInteract_Implementation(AActor* instigator, FGameplayTag& failReason) const{
+    return downed != nullptr && downed->canBeRevivedBy(instigator, failReason);
+}
+
+FS_InteractionPrompt AAwakenCharacter::getPrompt_Implementation(AActor* instigator) const{
+    FS_InteractionPrompt prompt;
+    prompt.verbText = TEXT("Checkpoint.Prompt.Revive");   // a text key (R10 3.3)
+    prompt.isHold = true;
+    return prompt;
+}
+
+void AAwakenCharacter::interact_Implementation(AActor* instigator){
+    // A Hold object completes through onActivationComplete (B18 3.2); nothing happens on the press itself.
+}
+
+E_InteractionLockPolicy AAwakenCharacter::getLockPolicy_Implementation() const{
+    return E_InteractionLockPolicy::None;   // CD14: a second reviver finds the player already up
+}
+
+bool AAwakenCharacter::getNoise_Implementation(FS_InteractionNoise& noise) const{
+    return false;
+}
+
+int32 AAwakenCharacter::getInteractionPriority_Implementation() const{
+    return 10;   // a teammate on the ground wins over the object behind them
+}
+
+bool AAwakenCharacter::isInteractableBy_Implementation(AActor* instigator) const{
+    return downed != nullptr && downed->isDowned() && instigator != this;   // a standing character is not an interactable
+}
+
+float AAwakenCharacter::getHoldDuration_Implementation(AActor* instigator) const{
+    return downed != nullptr ? downed->getReviveHoldSeconds() : 0.0f;
+}
+
+bool AAwakenCharacter::canActivate_Implementation(AActor* instigator, FGameplayTag& failReason) const{
+    return downed != nullptr && downed->canBeRevivedBy(instigator, failReason);   // at the start and again at completion (B11)
+}
+
+void AAwakenCharacter::onActivationComplete_Implementation(AActor* instigator){
+    if(downed != nullptr){
+        downed->reviveFromDowned(instigator);
+    }
 }

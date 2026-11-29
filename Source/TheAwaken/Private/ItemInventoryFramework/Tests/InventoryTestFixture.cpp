@@ -31,6 +31,9 @@ FInventoryTestFixture::FInventoryTestFixture(){
     // asked of them, so each test gets the recording stubs back.
     services()->registerSeam(UBPI_SurvivalService::StaticClass(), NewObject<UStubSurvivalService>(services()));
     services()->registerSeam(UBPI_HealthService::StaticClass(), NewObject<UStubHealthService>(services()));
+    // Doc B02's UCheckpointServices replaces these two stubs when the game instance starts; Item's specs read the stubs.
+    services()->registerSeam(UBPI_PlayerStateQuery::StaticClass(), NewObject<UStubPlayerStateQuery>(services()));
+    services()->registerSeam(UBPI_BagActorService::StaticClass(), NewObject<UStubBagActorService>(services()));
 }
 
 FInventoryTestFixture::~FInventoryTestFixture(){

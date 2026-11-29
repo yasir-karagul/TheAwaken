@@ -27,6 +27,7 @@ class UVitalsRegenComponent;
 class UDA_AbilityLoadout;
 class UDA_ActionDefinition;
 class UDA_CoreVitalsDefinition;
+class UPlayerLifeComponent;
 
 UCLASS()
 class THEAWAKEN_API AAwakenPlayerState : public APlayerState, public IAbilitySystemInterface, public IBPI_SavePlayerSubject, public IBPI_SleepEligibility, public IBPI_OpeningSceneState{
@@ -69,9 +70,17 @@ public:
     bool grantAction(const FGameplayTag& actionTag);
     const UDA_ActionDefinition* findDefinitionByTag(const FGameplayTag& actionTag) const;
 
-    // TEMPORARY until Doc B02 owns the life state.
+    // Doc B02 (CD1): forward to the life component, so every reader keeps working.
     E_PlayerLifeState getLifeState() const;
     void setLifeState(E_PlayerLifeState newState);
+
+    // Doc B02 (CD1): the life state lives here; getLifeState / setLifeState forward to it.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UPlayerLifeComponent> life;
+
+    // Doc B02 CP4.2: the side effects of a life-state change that belong to the Class Table's PlayerState.
+    UFUNCTION()
+    void handleLifeStateChanged(E_PlayerLifeState previousState, E_PlayerLifeState newState);
 
     // ---- IBPI_SavePlayerSubject (Save guide, Step 5): what Save reads to key and name a Character file. ----
     virtual FString getPlayerIdentity_Implementation() const override;
@@ -152,7 +161,6 @@ private:
     bool abilitiesGranted = false;
     // The host-side listener of Progression.UnlockGranted. Registered in BeginPlay on the authority, released in EndPlay.
     FGameplayMessageListenerHandle progressionListener;
-    E_PlayerLifeState lifeState = E_PlayerLifeState::Healthy;
     FGameplayTagContainer cancelOnBlockTags;
     FGameplayTagContainer cancelOnIncapacitatedTags;
 };

@@ -8,6 +8,7 @@
 class UCarryComponent;
 class UCraftingComponent;
 class UHeldItemComponent;
+class UDownedComponent;
 
 UCLASS()
 class AInventoryTestCharacter : public ACharacter{
@@ -21,4 +22,6 @@ public:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UCarryComponent> carryComponent;
     // Doc R02 guide CR5.7. The real Character (AAwakenCharacter) carries the same component.
     UPROPERTY(VisibleAnywhere) TObjectPtr<UCraftingComponent> craftingComponent;
+    // Doc B02 guide CP10.4: Downed and the bleed-out, as on AAwakenCharacter.
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UDownedComponent> downedComponent;
 };
