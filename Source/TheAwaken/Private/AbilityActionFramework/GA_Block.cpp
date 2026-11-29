@@ -1,4 +1,5 @@
 #include "AbilityActionFramework/GA_Block.h"
+#include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
 #include "Abilities/Tasks/AbilityTask_WaitInputRelease.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
 #include "CarryEncumbranceFramework/02Tags/T_CarryEncumbranceFramework.h"
@@ -9,6 +10,9 @@ UGA_Block::UGA_Block(){
     ActivationBlockedTags.AddTag(T_Carry_State_Active);
     ActivationBlockedTags.AddTag(T_Player_State_Incapacitated);
     ActivationBlockedTags.AddTag(T_Dialogue_State_Active);
+    // Doc R07 guide Step 5 item 9a: not while climbing or riding a rope (problem 9).
+    ActivationBlockedTags.AddTag(T_Locomotion_State_Climb);
+    ActivationBlockedTags.AddTag(T_Locomotion_State_RopeRide);
     ActivationOwnedTags.AddTag(T_Action_Block);
     holdsCue = true;
 }

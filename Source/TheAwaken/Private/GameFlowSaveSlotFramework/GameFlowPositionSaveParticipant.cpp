@@ -4,6 +4,8 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "ItemTransportFramework/TransportSubsystem.h"
+#include "CharacterAnimationFramework/AwakenMovementComponent.h"
+#include "GameFramework/Character.h"
 
 UGameFlowPositionSaveParticipant::UGameFlowPositionSaveParticipant(){
     saveKey = TEXT("Position.Character");   // PROPOSED (decision D8). Never rename or reuse after release (Doc02 19.3)
@@ -19,6 +21,12 @@ bool UGameFlowPositionSaveParticipant::getSnapshotForSave_Implementation(FInstan
     }
     FS_GameFlowPositionRecord record;
     record.location = pawn->GetActorLocation();
+    // Doc R07 9.6: a climb is never saved; a climber is written at the bottom of the route (getSaveLocation).
+    if(const ACharacter* character = Cast<ACharacter>(pawn)){
+        if(const UAwakenMovementComponent* awakenMovement = Cast<UAwakenMovementComponent>(character->GetCharacterMovement())){
+            record.location = awakenMovement->getSaveLocation();
+        }
+    }
     // Doc B09 3.11 (S4-F11) / Doc R13 3.3: a rider is written at the end the ride heads to; the ride itself continues.
     if(const UTransportSubsystem* transport = UTransportSubsystem::get(pawn)){
         FVector rideEnd = FVector::ZeroVector;

@@ -47,6 +47,11 @@ public:
     UFUNCTION(BlueprintCallable)
     void applyOwnerHeadHidingFromConfig(USkeletalMeshComponent* bodyMesh);
 
+    // Doc R07 guide Step 14 (PROPOSED Camera edit): the same, for the body mesh and the outfit mesh that follows it. The guide calls it
+    // a two-argument applyOwnerHeadHidingFromConfig; UHT does not allow an overloaded UFUNCTION, so it has its own name.
+    UFUNCTION(BlueprintCallable)
+    void applyOwnerHeadHidingToMeshes(USkeletalMeshComponent* bodyMesh, USkeletalMeshComponent* outfitMesh);
+
     UFUNCTION(BlueprintCallable)
     void clearOwnerHeadHiding();
 
@@ -111,8 +116,11 @@ protected:
     virtual void GetCameraView(float deltaTime, FMinimalViewInfo& desiredView) override;
     virtual void EndPlay(const EEndPlayReason::Type reason) override;
 
-private:
+public:
+    // Public since the R07 guide: Combat's getStance reads stanceByLocomotionState from it (R07 Step 5 item 10).
     const UDA_FirstPersonCameraConfig* getConfig() const;
+
+private:
     UScreenEffectComponent* getControllerEffects() const;
     APlayerController* getLocalController() const;
 
@@ -132,6 +140,8 @@ private:
 
     TWeakObjectPtr<USkeletalMeshComponent> hiddenHeadMesh;
     FName hiddenHeadBone;
+    // Doc R07 guide Step 14: the outfit mesh whose head bone is hidden too.
+    TWeakObjectPtr<USkeletalMeshComponent> hiddenOutfitMesh;
 
     bool lookLimitActive = false;
     float lookLimitReferenceYaw = 0.0f;

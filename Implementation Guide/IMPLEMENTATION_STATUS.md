@@ -433,3 +433,53 @@ Guide: `TheAwaken_DocB08_StepByStep_Implementation_Guide.md` · Folder `HarvestC
 
 ## Imported FAB assets
 None.
+
+---
+
+# Implementation Status — Doc R07 Character & Animation
+
+Guide: `TheAwaken_DocR07_StepByStep_Implementation_Guide.md` · Folder `CharacterAnimationFramework` · Report: `Reports/DocR07_CharacterAnimation_Framework_Implementation_Report.md`
+
+## Sections
+| Step | State |
+| --- | --- |
+| 1 Folders, log, enums, structs, tags | done |
+| 2 Data assets, settings, data check | done — `UCharacterAnimationSettings` (Project Settings → Game → Awaken Character Animation); asset types `ClimbKind`, `WeaponAnimSet`; `Awaken.Character.Validate` |
+| 3 Character parts | done — outfit mesh, visuals, breath on `AAwakenCharacter` |
+| 4 Cosmetic mesh | done (code); the pool is empty (no meshes in the project) |
+| 5 Speed, tags, state, ability blocking, getStance | done — six GA_ constructors, `canAttack`, `bindGatingEvents`, `getStance` |
+| 6 Prediction (saved move, network move data) | done (compiled); bad-network measurement not run |
+| 7 Water, ice, current, breath | done — `UBreathComponent`; `applyIceLift` closes gap G8 |
+| 8 Falling, fall damage, drop-ahead | done |
+| 9 Climbing | done — `IBPI_Climbable`, `AClimbPointActor`, `AClimbablePieceActor` (B01 ladders and ropes) |
+| 10 Squeeze, RopeRide, Dodge | done — RopeRide through B09's `IBPI_RideMovement` (`UAwakenRideMovement` replaces B09's TEMPORARY mover); `GA_Dodge` calls `beginDodge` |
+| 11 Look, turn in place | done |
+| 12 AnimInstance | done (C++ base `UAwakenAnimInstance`, `UGCN_ActionAnimation`); no animation Blueprint or animations |
+| 13 Death presentation, ragdoll | done for players (B08 owns the enemy corpse) |
+| 14 Outfit, armor, held item, head hiding | done (code) — Camera `applyOwnerHeadHidingToMeshes` |
+| 15 Context montages, bag montage, noise | done — context rows limited to Cosmetic.Received and Interaction.Hold* |
+| 16 Notifies never decide | rule kept |
+| 8 Dev tools, tests | done — `Awaken.Player.Teleport`, `Awaken.Character.*`, `Awaken.Debug.Locomotion`; 8 tests. Network tests 6–10 and 8.5 not done |
+
+## Deviations from the guide
+- The guide gives fragments, not files: most of the code was written from its steps and checked against the 5.8 engine headers.
+- The movement component moved from `GameFrameworkClassTable` (same class path); the B19 stub and the empty placeholder pair were deleted.
+- RopeRide uses B09's seam and B09's replicated ride instead of a second `FS_RopeRideState`; B01's climbing pieces get `AClimbablePieceActor`; B02's replicated life state feeds the poses; B08 owns the enemy ragdoll.
+- The climb press is routed host → client RPC → the owner's next move (B18 runs interact on the host). The jump flag in the move lets go of a climb.
+- Swimming overrides `IsInWater` / `ImmersionDepth` from the water registry. The current strength is flow / `currentFullStrength` (no B14 `getRiverStrength`).
+- B01 `climbKind` narrowed to `UDA_ClimbKind`; `DA_ClimbKind_Placeholder` deleted. The Camera's `getConfig` made public. `Progression.Ability.Climbing` declared here (TEMPORARY, owner R06).
+- Compile fixes: `OutLifetimeProps`, a qualified `getClimbRoute`, no `IsInsideWorld` in 5.8 (teleport refuses below `KillZ`).
+
+## Open / handoffs outside R07
+- Art: skeletal mesh, animation Blueprint, climb and weapon animations, outfit and armor meshes, GCN Blueprints per cue. `Awaken.Character.Validate` = 20 errors until then.
+- Designer decisions in guide 7.2 (firearm aim, Explosion ends a climb, diving tool, view pass, falling into water, rename, the move, `Cosmetic.Event.Combat.Swing`).
+- B12 noise tags and seam; B17 `isDropAhead` / `playLocalMontage` / bag check / breath indicator; B14 river strength; R06 the climbing tag; R10 `Character.Prompt.Climb`; B21 Swing event.
+- Bad-network correction counts (Step 6), guide 8.4 tests 4–10, two-player check 8.5.
+
+## Build / test log
+- Editor Development build clean, 0 warnings; whole-module unity stress build clean.
+- Automation, each group in its own process, logged foreign errors suppressed: Character 8/8, Combat 4/4, Inventory 36/36, Carry 10/10, Building 18/18, Transport 16/16, Interaction 9/9, Environment 7/8 (NightMinimum, pre-existing), Weather 7/7, Survival 6/6, Equipment 12/12, Crafting 13/13, Checkpoint 16/16, Processing 13/13, Harvest 12/12, GameFlow 5/5, Save 8/8, Time 3/3, Cosmetic 2/2, Dialogue 6/6, Progression 6/6.
+- Standalone `-game -nullrhi` on TestMap_Building: `Awaken.Character.Validate` 20 errors (all art gaps), `Awaken.Build.Validate` 0.
+
+## Imported FAB assets
+None.

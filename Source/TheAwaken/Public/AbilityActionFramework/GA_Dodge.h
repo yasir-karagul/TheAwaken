@@ -6,7 +6,7 @@
 #include "GA_Dodge.generated.h"
 
 // A7. Stamina cost, short cooldown, a brief invulnerability window against attack damage only (R03 3.9).
-// The dash itself is movement: the movement component reads Action.Dodge and moves dashDistance (A7 step 5).
+// The dash itself is movement: ActivateAbility calls UAwakenMovementComponent::beginDodge with dashDistance on the host (Doc R07 guide Step 10).
 UCLASS()
 class THEAWAKEN_API UGA_Dodge : public UGA_AwakenBase{
     GENERATED_BODY()

@@ -1,4 +1,5 @@
 #include "AbilityActionFramework/GA_WeaponCharge.h"
+#include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
 #include "Abilities/Tasks/AbilityTask_WaitInputRelease.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
 #include "CombatFramework/CombatComponent.h"
@@ -11,6 +12,9 @@ namespace{
 
 UGA_WeaponCharge::UGA_WeaponCharge(){
     SetAssetTags(FGameplayTagContainer(T_Action_WeaponCharge));
+    // Doc R07 guide Step 5 item 9a: not while climbing or riding a rope (problem 9).
+    ActivationBlockedTags.AddTag(T_Locomotion_State_Climb);
+    ActivationBlockedTags.AddTag(T_Locomotion_State_RopeRide);
     ActivationOwnedTags.AddTag(T_Action_WeaponCharge);
     // No tag-blocked list: Combat's isAttackAllowed() already reads carry, incapacitated, dialogue,
     // mid-dodge and Block (R03 3.6). The Dodge block is set on GA_Dodge (A6).

@@ -1,6 +1,19 @@
 // Private/GameFrameworkClassTable/AwakenCharacter.cpp
 #include "GameFrameworkClassTable/AwakenCharacter.h"
-#include "GameFrameworkClassTable/AwakenMovementComponent.h"
+#include "CharacterAnimationFramework/AwakenMovementComponent.h"
+#include "CharacterAnimationFramework/BreathComponent.h"
+#include "CharacterAnimationFramework/CharacterAnimationLog.h"
+#include "CharacterAnimationFramework/CharacterVisualsComponent.h"
+#include "CharacterAnimationFramework/DA_CharacterMeshPool.h"
+#include "CharacterAnimationFramework/DA_MovementTuning.h"
+#include "CharacterAnimationFramework/UCharacterAnimationSettings.h"
+#include "CombatFramework/01Structs/S_CombatFramework.h"
+#include "CombatFramework/02Tags/T_CombatFramework.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/AssetManager.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StreamableManager.h"
+#include "Net/UnrealNetwork.h"
 #include "GameFrameworkClassTable/AwakenPlayerState.h"
 #include "ItemInventoryFramework/UHeldItemComponent.h"
 #include "CombatFramework/CombatComponent.h"
@@ -35,6 +48,22 @@ AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     transportRider = CreateDefaultSubobject<UTransportRiderComponent>(TEXT("TransportRider"));
     processingRequests = CreateDefaultSubobject<UProcessingRequestComponent>(TEXT("ProcessingRequests"));
     harvestRequests = CreateDefaultSubobject<UHarvestRequestComponent>(TEXT("HarvestRequests"));
+    // Doc R07 guide Step 3: the outfit, the visuals and the breath. Step 11: the movement component owns the body yaw (problem 35).
+    outfitMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("OutfitMesh"));
+    outfitMesh->SetupAttachment(GetMesh());
+    visuals = CreateDefaultSubobject<UCharacterVisualsComponent>(TEXT("Visuals"));
+    visuals->setOutfitMesh(outfitMesh);
+    breath = CreateDefaultSubobject<UBreathComponent>(TEXT("Breath"));
+    bUseControllerRotationYaw = false;
+}
+
+UAwakenMovementComponent* AAwakenCharacter::getAwakenMovement() const{
+    return Cast<UAwakenMovementComponent>(GetCharacterMovement());
+}
+
+void AAwakenCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AAwakenCharacter, deathPresentation);
 }
 
 UAbilitySystemComponent* AAwakenCharacter::GetAbilitySystemComponent() const{
@@ -48,11 +77,13 @@ UAbilitySystemComponent* AAwakenCharacter::GetAbilitySystemComponent() const{
 void AAwakenCharacter::PossessedBy(AController* newController){
     Super::PossessedBy(newController);
     bindAbilitySystem();
+    refreshCosmeticMesh();   // Doc R07 Step 4: the host, including every respawn
 }
 
 void AAwakenCharacter::OnRep_PlayerState(){
     Super::OnRep_PlayerState();
     bindAbilitySystem();
+    refreshCosmeticMesh();   // Doc R07 Step 4: clients
 }
 
 void AAwakenCharacter::bindAbilitySystem(){
@@ -75,6 +106,10 @@ void AAwakenCharacter::bindAbilitySystem(){
         awakenState->grantLoadoutOnce();   // A3 step 4: once per PlayerState, not once per pawn
         // Doc B18 guide Step 9: server only. Runs again after every respawn, and bindAbilitySystem unbinds before it binds.
         interaction->bindAbilitySystem(abilitySystem);
+    }
+    // Doc R07 guide Step 5 item 2: the movement component watches the speed and lock tags.
+    if(UAwakenMovementComponent* movement = getAwakenMovement()){
+        movement->bindAbilitySystem(abilitySystem);
     }
 }
 
@@ -125,7 +160,102 @@ void AAwakenCharacter::BeginPlay(){
     if(camera != nullptr){
         camera->attachToHeadSocket(GetMesh());
     }
+    // Doc R07 guide Step 13: the host keeps the last hit and writes the death presentation.
+    UWorld* world = GetWorld();
+    if(HasAuthority() && world != nullptr && UGameplayMessageSubsystem::HasInstance(world)){
+        UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(world);
+        damageAppliedHandle = router.RegisterListener(T_Combat_DamageApplied.GetTag(), this, &AAwakenCharacter::onCombatDamageApplied);
+        deathHandle = router.RegisterListener(T_Combat_Death.GetTag(), this, &AAwakenCharacter::onCombatDeath);
+    }
+    CHARACTER_LOG(Verbose, this, "%s BeginPlay, movement %s", *GetName(), *GetNameSafe(GetCharacterMovement() != nullptr ? GetCharacterMovement()->GetClass() : nullptr));
 }
+
+void AAwakenCharacter::EndPlay(const EEndPlayReason::Type endPlayReason){
+    damageAppliedHandle.Unregister();
+    deathHandle.Unregister();
+    Super::EndPlay(endPlayReason);
+}
+
+// ---- Doc R07 guide Step 4: the cosmetic mesh ----
+
+void AAwakenCharacter::refreshCosmeticMesh(){
+    const AAwakenPlayerState* state = GetPlayerState<AAwakenPlayerState>();
+    if(state == nullptr || appliedMeshIndex == state->cosmeticMeshIndex){
+        return;
+    }
+    const UDA_CharacterMeshPool* pool = UCharacterAnimationSettings::get()->loadMeshPool();
+    if(pool == nullptr || !pool->meshes.IsValidIndex(state->cosmeticMeshIndex)){
+        return;
+    }
+    appliedMeshIndex = state->cosmeticMeshIndex;
+    const TSoftObjectPtr<USkeletalMesh> soft = pool->meshes[state->cosmeticMeshIndex];
+    auto onLoaded = [this, soft](){
+        GetMesh()->SetSkeletalMesh(soft.Get());
+        if(visuals != nullptr){
+            visuals->onBodyMeshChanged();
+        }
+    };
+    UAssetManager::GetStreamableManager().RequestAsyncLoad(soft.ToSoftObjectPath(), FStreamableDelegate::CreateWeakLambda(this, onLoaded));
+}
+
+// ---- Doc R07 guide Step 13: death presentation and the ragdoll ----
+
+void AAwakenCharacter::onCombatDamageApplied(FGameplayTag channel, const FS_DamageEvent& damage){
+    if(!HasAuthority() || damage.victim != this){
+        return;
+    }
+    lastHitDirection = damage.hitDirection;   // zero when there was no attacker
+    lastHitStrength = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(damage.amount), 0, 255));   // after mitigation
+    lastHitBone = damage.hitBone;
+}
+
+void AAwakenCharacter::onCombatDeath(FGameplayTag channel, const FS_DeathMessage& death){
+    if(!HasAuthority() || death.victim != this){
+        return;
+    }
+    FS_DeathPresentation presentation;
+    presentation.isDead = true;
+    presentation.impulseDirection = lastHitDirection.GetSafeNormal();
+    presentation.impulseStrength = lastHitStrength;
+    presentation.hitBone = lastHitBone;
+    deathPresentation = presentation;
+    OnRep_deathPresentation();   // the host does not receive the repnotify
+}
+
+void AAwakenCharacter::OnRep_deathPresentation(){
+    if(deathPresentation.isDead){
+        startRagdoll();
+    }
+}
+
+void AAwakenCharacter::startRagdoll(){
+    if(isRagdolling){
+        return;
+    }
+    isRagdolling = true;
+    // Never delays death or respawn (3.11): visual only, each machine simulates its own copy of a player.
+    GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    if(UAwakenMovementComponent* movement = getAwakenMovement()){
+        movement->DisableMovement();
+    }
+    USkeletalMeshComponent* body = GetMesh();
+    if(body == nullptr || body->GetSkinnedAsset() == nullptr){
+        CHARACTER_LOG(Log, this, "%s ragdoll started (no body mesh to simulate)", *GetName());
+        return;
+    }
+    body->SetCollisionProfileName(TEXT("Ragdoll"));
+    body->SetAllBodiesSimulatePhysics(true);
+    body->SetSimulatePhysics(true);
+    body->WakeAllRigidBodies();
+    const UDA_MovementTuning* tuning = UCharacterAnimationSettings::get()->loadMovementTuning();
+    const float impulseScale = tuning != nullptr ? tuning->deathImpulseScale : 0.0f;
+    const FVector impulse = FVector(deathPresentation.impulseDirection) * deathPresentation.impulseStrength * impulseScale;
+    if(!impulse.IsNearlyZero()){
+        body->AddImpulse(impulse, deathPresentation.hitBone, true);
+    }
+    CHARACTER_LOG(Log, this, "%s ragdoll started", *GetName());
+}
+
 
 void AAwakenCharacter::NotifyControllerChanged(){
     Super::NotifyControllerChanged();

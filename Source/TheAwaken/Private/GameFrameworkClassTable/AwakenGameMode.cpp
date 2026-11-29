@@ -15,6 +15,8 @@
 #include "InteractionCoreFramework/InteractionComponent.h"
 #include "DialogueFramework/DialogueComponent.h"
 #include "ItemTransportFramework/TransportSubsystem.h"
+#include "CharacterAnimationFramework/AwakenMovementComponent.h"
+#include "CharacterAnimationFramework/UCharacterAnimationSettings.h"
 #include "CarryEncumbranceFramework/UBFL_Carry.h"
 #include "ItemInventoryFramework/UBFL_Inventory.h"
 #include "CraftingFramework/UBFL_Crafting.h"
@@ -146,6 +148,10 @@ void AAwakenGameMode::PostLogin(APlayerController* newPlayer){
     if(USessionSubsystem* session = getSession()){
         session->handlePlayerLoggedIn(newPlayer);
     }
+    // Doc R07 guide Step 4: the mesh is picked before Super::PostLogin, which spawns the pawn (PossessedBy must see the index).
+    if(AAwakenPlayerState* awakenState = Cast<AAwakenPlayerState>(newPlayer->PlayerState)){
+        awakenState->assignRandomMesh(UCharacterAnimationSettings::get()->loadMeshPool());
+    }
     Super::PostLogin(newPlayer);
     // From here Doc B06 runs P1 to P6. P1 is done: the identity is on the PlayerState.
 }
@@ -216,6 +222,12 @@ void AAwakenGameMode::runLeaveCleanups(APlayerState* player){
     // Doc B09 3.11 (127e): a rider whose connection drops is placed at the end the ride heads to, while the pawn exists.
     if(UTransportSubsystem* transport = UTransportSubsystem::get(this)){
         transport->handlePlayerLeft(player);
+    }
+    // Doc R07 9.5: a climber whose connection drops is placed at the bottom of the route (Disconnected).
+    if(const ACharacter* character = Cast<ACharacter>(player->GetPawn())){
+        if(UAwakenMovementComponent* movement = Cast<UAwakenMovementComponent>(character->GetCharacterMovement())){
+            movement->handleOwnerLeft();
+        }
     }
     if(const APawn* pawn = player->GetPawn()){
         if(UInteractionComponent* interaction = pawn->FindComponentByClass<UInteractionComponent>()){

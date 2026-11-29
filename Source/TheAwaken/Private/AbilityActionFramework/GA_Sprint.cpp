@@ -1,4 +1,5 @@
 #include "AbilityActionFramework/GA_Sprint.h"
+#include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
 #include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitInputRelease.h"
 #include "Abilities/Tasks/AbilityTask_WaitAttributeChange.h"
@@ -17,6 +18,9 @@ UGA_Sprint::UGA_Sprint(){
     ActivationBlockedTags.AddTag(T_Player_State_Incapacitated);
     ActivationBlockedTags.AddTag(T_Dialogue_State_Active);
     ActivationBlockedTags.AddTag(T_Action_State_SprintExhausted);
+    // Doc R07 guide Step 5 item 9a: not while climbing or riding a rope (problem 9).
+    ActivationBlockedTags.AddTag(T_Locomotion_State_Climb);
+    ActivationBlockedTags.AddTag(T_Locomotion_State_RopeRide);
     ActivationOwnedTags.AddTag(T_Action_Sprint);
     // No cost effect and no cooldown on purpose: the drain is applied by hand (A8 step 1).
     holdsCue = false;

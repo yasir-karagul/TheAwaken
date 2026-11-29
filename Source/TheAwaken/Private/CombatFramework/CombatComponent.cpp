@@ -7,6 +7,8 @@
 #include "CombatFramework/UCombatSettings.h"
 #include "CombatFramework/02Tags/T_CombatFramework.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
+#include "CharacterAnimationFramework/AwakenMovementComponent.h"
+#include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
 #include "CameraFramework/DA_FirstPersonCameraConfig.h"
 #include "CameraFramework/FirstPersonCameraComponent.h"
 #include "CameraFramework/ScreenEffectComponent.h"
@@ -95,6 +97,18 @@ FGameplayTag UCombatComponent::getStance() const{
     if(character == nullptr){
         return T_Camera_Stance_Standing.GetTag();
     }
+    // Doc R07 guide Step 5 item 10 (PROPOSED Combat edit): the locomotion state, true on every machine, mapped to a stance through the
+    // Camera's stanceByLocomotionState (its keys are the entry names of E_LocomotionState).
+    if(const UAwakenMovementComponent* awakenMovement = Cast<UAwakenMovementComponent>(character->GetCharacterMovement())){
+        const UFirstPersonCameraComponent* camera = character->FindComponentByClass<UFirstPersonCameraComponent>();
+        const UDA_FirstPersonCameraConfig* config = camera != nullptr ? camera->getConfig() : nullptr;
+        if(config != nullptr){
+            const FName stateName(*StaticEnum<E_LocomotionState>()->GetNameStringByValue(static_cast<int64>(awakenMovement->getLocomotionState())));
+            if(const FGameplayTag* stance = config->stanceByLocomotionState.Find(stateName)){
+                return *stance;
+            }
+        }
+    }
     const UCharacterMovementComponent* movement = character->GetCharacterMovement();
     if(movement != nullptr && movement->IsSwimming()){
         return T_Camera_Stance_Swimming.GetTag();
@@ -165,7 +179,9 @@ bool UCombatComponent::canAttack(FGameplayTag& failReason) const{
         || asc->HasMatchingGameplayTag(T_Player_State_Incapacitated)
         || asc->HasMatchingGameplayTag(T_Dialogue_State_Active)
         || asc->HasMatchingGameplayTag(T_Action_Dodge)
-        || asc->HasMatchingGameplayTag(T_Action_Block)){
+        || asc->HasMatchingGameplayTag(T_Action_Block)
+        || asc->HasMatchingGameplayTag(T_Locomotion_State_Climb)       // Doc R07 guide Step 5 item 9b
+        || asc->HasMatchingGameplayTag(T_Locomotion_State_RopeRide)){
         failReason = T_Combat_FailReason_NotAllowed.GetTag();
         return false;
     }

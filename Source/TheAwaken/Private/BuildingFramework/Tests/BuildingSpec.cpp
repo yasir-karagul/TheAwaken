@@ -1,5 +1,6 @@
 // Doc B01 guide BU14.5: the tier-2 automation of the Building framework (one Describe per section), run in R01's
 // fixture world through FBuildingTestWorld. Rows that need a full game (debris damage, input, two players) are PIE checks.
+#include "CharacterAnimationFramework/DA_ClimbKind.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -270,7 +271,7 @@ void FBuildingSpec::Define(){
             ladder->bottomAnchor = FVector::ZeroVector;
             ladder->topAnchor = FVector(0.0f, 0.0f, 300.0f);
             ladder->climbSpace = FVector(60.0f, 60.0f, 180.0f);
-            ladder->climbKind = TSoftObjectPtr<UDataAsset>(FSoftObjectPath(TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture")));
+            ladder->climbKind = TSoftObjectPtr<UDA_ClimbKind>(FSoftObjectPath(TEXT("/Game/Awaken/Character/Climb/DA_ClimbKind_Ladder.DA_ClimbKind_Ladder")));   // only IsNull is read here
             test.addPiece(TEXT("Slab"), false, FVector(40.0f, 40.0f, 10.0f), 10.0f, 0.0f, {});
             AInventoryTestPlayerState* player = test.makeBuilder(FVector(0.0f, -400.0f, 100.0f));
             const FGuid placed = test.place(player, TEXT("Ladder"), FVector::ZeroVector, 90.0f);
