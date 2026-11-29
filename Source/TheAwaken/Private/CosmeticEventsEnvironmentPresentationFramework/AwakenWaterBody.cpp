@@ -67,6 +67,14 @@ void AAwakenWaterBody::PostActorCreated(){
     }
 }
 
+#if WITH_EDITOR
+// A copy or a paste of a placed body must not keep the original's id: the data check would only report the clash.
+void AAwakenWaterBody::PostEditImport(){
+    Super::PostEditImport();
+    bodyId = FGuid::NewGuid();
+}
+#endif
+
 float AAwakenWaterBody::getSurfaceHeight() const{
     if(!useVolumeTopAsSurface){
         return surfaceHeight;
@@ -207,7 +215,8 @@ void AAwakenWaterBody::bindOverlaps(){
         component->GetOverlappingComponents(overlapping);
         for(UPrimitiveComponent* other : overlapping){
             if(other != nullptr){
-                noteActorEntered(other->GetOwner());
+                // Actors already inside when the body loads: Water.Entered is raised, but not a splash (they did not just jump in).
+                noteActorEntered(other->GetOwner(), false);
             }
         }
     }
@@ -228,7 +237,7 @@ void AAwakenWaterBody::onSwimVolumeBeginOverlap(UPrimitiveComponent* component, 
     if(HasAuthority() == false){
         return;
     }
-    noteActorEntered(other);
+    noteActorEntered(other, true);
 }
 
 void AAwakenWaterBody::onSwimVolumeEndOverlap(UPrimitiveComponent* component, AActor* other, UPrimitiveComponent* otherComponent, int32 bodyIndex){
@@ -240,7 +249,7 @@ void AAwakenWaterBody::onSwimVolumeEndOverlap(UPrimitiveComponent* component, AA
 
 // Count overlaps per actor. A body can have several swim volumes (an irregular lake), and an actor can overlap two of them at once.
 // Water.Entered goes out only when the count goes from 0 to 1, so crossing the join of two volumes of one body raises nothing.
-void AAwakenWaterBody::noteActorEntered(AActor* actor){
+void AAwakenWaterBody::noteActorEntered(AActor* actor, bool withSplash){
     if(isTrackedActor(actor) == false){
         return;
     }
@@ -261,7 +270,9 @@ void AAwakenWaterBody::noteActorEntered(AActor* actor){
     message.isFreezing = isFreezingNow();
     message.isFrozenSurface = isIceSolid;
     UGameplayMessageSubsystem::Get(this).BroadcastMessage(T_Water_Entered.GetTag(), message);
-    raiseSplash(actor);
+    if(withSplash){
+        raiseSplash(actor);
+    }
 }
 
 void AAwakenWaterBody::noteActorLeft(AActor* actor){

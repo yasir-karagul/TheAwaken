@@ -22,8 +22,9 @@ float UMMC_StaminaDelta::CalculateBaseMagnitude_Implementation(const FGameplayEf
     float regenMultiplier = 1.0f;
     GetCapturedAttributeMagnitude(drainDefinition, spec, params, drainMultiplier);
     GetCapturedAttributeMagnitude(regenDefinition, spec, params, regenMultiplier);
+    // Doc B03 guide Step 11.6: survival tiers add to these multipliers and nothing clamps the attributes, so the floor is applied where they are used.
     if(delta < 0.0f){
-        return delta * drainMultiplier;
+        return delta * UAS_CoreVitals::clampStaminaMultiplier(drainMultiplier);
     }
-    return delta * regenMultiplier;
+    return delta * UAS_CoreVitals::clampStaminaMultiplier(regenMultiplier);
 }

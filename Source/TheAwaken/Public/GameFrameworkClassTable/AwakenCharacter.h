@@ -2,6 +2,8 @@
 #pragma once
 #include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
+#include "InteractionCoreFramework/03Interfaces/BPI_Interactable.h"
+#include "InteractionFrameworkExtension/03Interfaces/BPI_InteractableHoldToActivate.h"
 #include "AwakenCharacter.generated.h"
 
 class UInputComponent;
@@ -11,14 +13,14 @@ class UHeldItemComponent;
 class UCombatComponent;
 class UCarryComponent;
 class UCraftingComponent;
-class UBuildToolComponent;
+class UBPC_BuildComponent;
 class UInteractionComponent;
 class UDownedComponent;
 class UShelterComponent;
 class UFirstPersonCameraComponent;
 
 UCLASS()
-class THEAWAKEN_API AAwakenCharacter : public ACharacter, public IAbilitySystemInterface{
+class THEAWAKEN_API AAwakenCharacter : public ACharacter, public IAbilitySystemInterface, public IBPI_Interactable, public IBPI_InteractableHoldToActivate{
     GENERATED_BODY()
 public:
     AAwakenCharacter(const FObjectInitializer& objectInitializer);
@@ -26,19 +28,36 @@ public:
     virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
     virtual void PossessedBy(AController* newController) override;
     virtual void OnRep_PlayerState() override;
-    virtual void BeginPlay() override;
-    // Doc B04 steps 4 and 7: runs on the server and on the owning client whenever the controller changes (possess and release).
-    virtual void NotifyControllerChanged() override;
     // Doc B18 guide Step 4 and 9: input binding on the local pawn, and the cleanup when control is lost.
     virtual void SetupPlayerInputComponent(UInputComponent* playerInputComponent) override;
     virtual void UnPossessed() override;
+    // Doc B04 steps 4 and 7: the camera rig is attached to the head socket here, and the local-only work
+    // (listening, settings, owner head hiding) starts and stops when the controller changes.
+    virtual void BeginPlay() override;
+    virtual void NotifyControllerChanged() override;
 
     UShelterComponent* getShelter() const{
         return shelter;
     }
 
+    // ---- Doc B02 3.5: a Downed character offers Interaction.Revive to a living teammate (forwards to `downed`) ----
+    virtual FGameplayTag getInteractionTag_Implementation() const override;
+    virtual E_InteractionKind getInteractionKind_Implementation() const override;
+    virtual bool canInteract_Implementation(AActor* instigator, FGameplayTag& failReason) const override;
+    virtual FS_InteractionPrompt getPrompt_Implementation(AActor* instigator) const override;
+    virtual void interact_Implementation(AActor* instigator) override;
+    virtual E_InteractionLockPolicy getLockPolicy_Implementation() const override;
+    virtual bool getNoise_Implementation(FS_InteractionNoise& noise) const override;
+    virtual int32 getInteractionPriority_Implementation() const override;
+    virtual bool isInteractableBy_Implementation(AActor* instigator) const override;
+    virtual float getHoldDuration_Implementation(AActor* instigator) const override;
+    virtual bool canActivate_Implementation(AActor* instigator, FGameplayTag& failReason) const override;
+    virtual void onActivationComplete_Implementation(AActor* instigator) override;
+
 private:
     void bindAbilitySystem();
+    // The camera is a Blueprint child (BPC_FirstPersonCameraComponent) added in the editor, so the Character holds no pointer to it (Camera guide, Open items row 33).
+    UFirstPersonCameraComponent* findCamera() const;
 
     // ---- TEMPORARY move and look (2026-11-14) so the game can be play-tested. No framework guide covers them yet; the owner
     // (Camera / Game Framework Class Table) replaces these with the real bindings and deletes this block, the two functions and
@@ -64,8 +83,9 @@ private:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UCraftingComponent> crafting;
 
+    // Doc B01 4.3 (was the TEMPORARY UBuildToolComponent). Name kept so Blueprint children keep their subobject.
     UPROPERTY(VisibleAnywhere)
-    TObjectPtr<UBuildToolComponent> buildTool;
+    TObjectPtr<UBPC_BuildComponent> buildTool;
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UInteractionComponent> interaction;

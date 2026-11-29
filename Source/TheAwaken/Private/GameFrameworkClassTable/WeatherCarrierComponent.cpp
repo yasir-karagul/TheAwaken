@@ -2,6 +2,7 @@
 #include "GameFrameworkClassTable/WeatherCarrierComponent.h"
 #include "WeatherFramework/WeatherSubsystem.h"
 #include "Net/UnrealNetwork.h"
+#include "GameFramework/Actor.h"
 
 UWeatherCarrierComponent::UWeatherCarrierComponent(){
     SetIsReplicatedByDefault(true);
@@ -10,12 +11,16 @@ UWeatherCarrierComponent::UWeatherCarrierComponent(){
 
 void UWeatherCarrierComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME_CONDITION(UWeatherCarrierComponent, initialized, COND_None);
     DOREPLIFETIME_CONDITION(UWeatherCarrierComponent, weatherState, COND_None);
     DOREPLIFETIME_CONDITION(UWeatherCarrierComponent, waterBodies, COND_None);
 }
 
 void UWeatherCarrierComponent::BeginPlay(){
     Super::BeginPlay();
+    if(GetOwner() != nullptr && GetOwner()->HasAuthority()){
+        initialized = true;   // G7: the host (and the offline player) always has its state
+    }
     if(UWeatherSubsystem* subsystem = UWeatherSubsystem::get(this)){
         subsystem->registerCarrier(this);
     }

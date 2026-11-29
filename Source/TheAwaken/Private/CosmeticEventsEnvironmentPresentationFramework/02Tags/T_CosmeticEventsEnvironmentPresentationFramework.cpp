@@ -4,6 +4,10 @@ UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Received, "Cosmetic.Received");
 
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_Hit, "Cosmetic.Event.Combat.Hit");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_ArmorBroken, "Cosmetic.Event.Combat.ArmorBroken");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_Blood, "Cosmetic.Event.Combat.Blood");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_Death, "Cosmetic.Event.Combat.Death");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_WeaponBroke, "Cosmetic.Event.Combat.WeaponBroke");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Combat_Shot, "Cosmetic.Event.Combat.Shot");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Craft_Started, "Cosmetic.Event.Craft.Started");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Craft_Finished, "Cosmetic.Event.Craft.Finished");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Interaction_Door, "Cosmetic.Event.Interaction.Door");
@@ -15,6 +19,8 @@ UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Interaction_NPCVoice, "Cosmetic.Event.In
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_PiecePlaced, "Cosmetic.Event.Building.PiecePlaced");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_LinkPlaced, "Cosmetic.Event.Building.LinkPlaced");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_PacketSent, "Cosmetic.Event.Building.PacketSent");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_PieceCollapsed, "Cosmetic.Event.Building.PieceCollapsed");   // Doc B01 guide BU1.4
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_BlueprintStep, "Cosmetic.Event.Building.BlueprintStep");     // Doc B01 guide BU1.4
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_AI_ThreatWarned, "Cosmetic.Event.AI.ThreatWarned");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_AI_ZoneCleared, "Cosmetic.Event.AI.ZoneCleared");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Carry_Picked, "Cosmetic.Event.Carry.Picked");
@@ -42,6 +48,10 @@ namespace CosmeticEnvironmentTags{
         if(tags.Num() == 0){
             tags.Add(T_Cosmetic_Event_Combat_Hit.GetTag());
             tags.Add(T_Cosmetic_Event_Combat_ArmorBroken.GetTag());
+            tags.Add(T_Cosmetic_Event_Combat_Blood.GetTag());
+            tags.Add(T_Cosmetic_Event_Combat_Death.GetTag());
+            tags.Add(T_Cosmetic_Event_Combat_WeaponBroke.GetTag());
+            tags.Add(T_Cosmetic_Event_Combat_Shot.GetTag());
             tags.Add(T_Cosmetic_Event_Craft_Started.GetTag());
             tags.Add(T_Cosmetic_Event_Craft_Finished.GetTag());
             tags.Add(T_Cosmetic_Event_Interaction_Door.GetTag());
@@ -53,6 +63,8 @@ namespace CosmeticEnvironmentTags{
             tags.Add(T_Cosmetic_Event_Building_PiecePlaced.GetTag());
             tags.Add(T_Cosmetic_Event_Building_LinkPlaced.GetTag());
             tags.Add(T_Cosmetic_Event_Building_PacketSent.GetTag());
+            tags.Add(T_Cosmetic_Event_Building_PieceCollapsed.GetTag());
+            tags.Add(T_Cosmetic_Event_Building_BlueprintStep.GetTag());
             tags.Add(T_Cosmetic_Event_AI_ThreatWarned.GetTag());
             tags.Add(T_Cosmetic_Event_AI_ZoneCleared.GetTag());
             tags.Add(T_Cosmetic_Event_Carry_Picked.GetTag());

@@ -125,7 +125,7 @@ E_InteractionLockPolicy ATestHold::getLockPolicy_Implementation() const{
     return E_InteractionLockPolicy::Exclusive;
 }
 
-float ATestHold::getHoldDuration_Implementation() const{
+float ATestHold::getHoldDuration_Implementation(AActor* instigator) const{
     return holdSeconds;
 }
 

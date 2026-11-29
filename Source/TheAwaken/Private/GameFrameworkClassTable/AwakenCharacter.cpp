@@ -6,15 +6,18 @@
 #include "CombatFramework/CombatComponent.h"
 #include "CarryEncumbranceFramework/UCarryComponent.h"
 #include "CraftingFramework/UCraftingComponent.h"
-#include "BuildingFramework/BuildToolComponent.h"
+#include "BuildingFramework/BPC_BuildComponent.h"
 #include "InteractionCoreFramework/InteractionComponent.h"
 #include "CheckpointRespawnFramework/DownedComponent.h"
 #include "WeatherFramework/ShelterComponent.h"
-#include "CameraFramework/FirstPersonCameraComponent.h"
 #include "AbilitySystemComponent.h"
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
+#include "CameraFramework/CameraFramework.h"
+#include "CameraFramework/FirstPersonCameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "InteractionFrameworkExtension/02Tags/T_InteractionFrameworkExtension.h"
 
 AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     : Super(objectInitializer.SetDefaultSubobjectClass<UAwakenMovementComponent>(ACharacter::CharacterMovementComponentName)){
@@ -22,7 +25,7 @@ AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     combat = CreateDefaultSubobject<UCombatComponent>(TEXT("Combat"));
     carry = CreateDefaultSubobject<UCarryComponent>(TEXT("Carry"));
     crafting = CreateDefaultSubobject<UCraftingComponent>(TEXT("Crafting"));
-    buildTool = CreateDefaultSubobject<UBuildToolComponent>(TEXT("BuildTool"));
+    buildTool = CreateDefaultSubobject<UBPC_BuildComponent>(TEXT("BuildTool"));
     interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
     downed = CreateDefaultSubobject<UDownedComponent>(TEXT("Downed"));
     shelter = CreateDefaultSubobject<UShelterComponent>(TEXT("Shelter"));
@@ -34,33 +37,6 @@ UAbilitySystemComponent* AAwakenCharacter::GetAbilitySystemComponent() const{
         return nullptr;
     }
     return awakenState->GetAbilitySystemComponent();
-}
-
-void AAwakenCharacter::BeginPlay(){
-    Super::BeginPlay();
-    // The camera is the Blueprint child BPC_FirstPersonCameraComponent, added in the editor. Attach it to the head socket without scale.
-    UFirstPersonCameraComponent* camera = FindComponentByClass<UFirstPersonCameraComponent>();
-    if(camera != nullptr){
-        camera->attachToHeadSocket(GetMesh());
-    }
-}
-
-void AAwakenCharacter::NotifyControllerChanged(){
-    Super::NotifyControllerChanged();
-    UFirstPersonCameraComponent* camera = FindComponentByClass<UFirstPersonCameraComponent>();
-    if(camera == nullptr){
-        return;
-    }
-    if(IsLocallyControlled()){
-        // Same moment as setLocalListening(true) (step 4). Only the owner's machine hides the head.
-        camera->setLocalListening(true);
-        camera->applyControllerSettings();
-        camera->applyOwnerHeadHidingFromConfig(GetMesh());
-    }else{
-        // Released, or a remote Character: nothing registered, head always shown.
-        camera->setLocalListening(false);
-        camera->clearOwnerHeadHiding();
-    }
 }
 
 void AAwakenCharacter::PossessedBy(AController* newController){
@@ -101,6 +77,8 @@ void AAwakenCharacter::SetupPlayerInputComponent(UInputComponent* playerInputCom
     // Doc B18 guide Step 4: Unreal calls this on the locally controlled pawn only. The Interaction component binds IA_Interact
     // and starts its focus timer. Camera look and movement binding belong to their own frameworks.
     interaction->bindInput(playerInputComponent);
+    combat->bindInput(playerInputComponent);
+    buildTool->bindInput(playerInputComponent);
 
     // TEMPORARY move and look (see the header). Triggered fires every frame while the key or mouse moves, which is what an axis needs.
     UEnhancedInputComponent* input = Cast<UEnhancedInputComponent>(playerInputComponent);
@@ -130,8 +108,97 @@ void AAwakenCharacter::tempLook(const FInputActionValue& value){
     AddControllerPitchInput(-axis.Y);
 }
 
+UFirstPersonCameraComponent* AAwakenCharacter::findCamera() const{
+    return FindComponentByClass<UFirstPersonCameraComponent>();
+}
+
+void AAwakenCharacter::BeginPlay(){
+    Super::BeginPlay();
+    // Camera guide step 4 item 2: the rig sits on the head socket of the body mesh. Every machine does it, so no camera is left floating on a remote Character.
+    UFirstPersonCameraComponent* camera = findCamera();
+    if(camera != nullptr){
+        camera->attachToHeadSocket(GetMesh());
+    }
+}
+
+void AAwakenCharacter::NotifyControllerChanged(){
+    Super::NotifyControllerChanged();
+    UFirstPersonCameraComponent* camera = findCamera();
+    if(camera == nullptr){
+        if(IsLocallyControlled()){
+            UE_LOG(LogAwakenCamera, Warning, TEXT("Local: no UFirstPersonCameraComponent on this Character Blueprint, so there is no first-person camera. Add BPC_FirstPersonCameraComponent."));
+        }
+        return;
+    }
+    if(IsLocallyControlled()){
+        // Only the owner's machine. A remote Character, and the host's copy of a client's Character, never get here, so they register nothing and keep the whole head.
+        camera->setLocalListening(true);
+        camera->applyControllerSettings();
+        camera->applyOwnerHeadHidingFromConfig(GetMesh());
+    }else{
+        // Controller released (or never local): stop listening and show the head again.
+        camera->setLocalListening(false);
+        camera->clearOwnerHeadHiding();
+    }
+}
+
 void AAwakenCharacter::UnPossessed(){
     // Doc B18 guide Step 4 and 11: stop focus, send a lost key release, end any hold and free the locks.
     interaction->onUnpossessed();
     Super::UnPossessed();
+}
+
+// ---- Doc B02 CP5.4: a Downed character offers Interaction.Revive (forwards to `downed`) ----
+
+FGameplayTag AAwakenCharacter::getInteractionTag_Implementation() const{
+    return T_Interaction_Revive;
+}
+
+E_InteractionKind AAwakenCharacter::getInteractionKind_Implementation() const{
+    return E_InteractionKind::Hold;   // B11's hold-to-activate pattern (3.5)
+}
+
+bool AAwakenCharacter::canInteract_Implementation(AActor* instigator, FGameplayTag& failReason) const{
+    return downed != nullptr && downed->canBeRevivedBy(instigator, failReason);
+}
+
+FS_InteractionPrompt AAwakenCharacter::getPrompt_Implementation(AActor* instigator) const{
+    FS_InteractionPrompt prompt;
+    prompt.verbText = TEXT("Checkpoint.Prompt.Revive");   // a text key (R10 3.3)
+    prompt.isHold = true;
+    return prompt;
+}
+
+void AAwakenCharacter::interact_Implementation(AActor* instigator){
+    // A Hold object completes through onActivationComplete (B18 3.2); nothing happens on the press itself.
+}
+
+E_InteractionLockPolicy AAwakenCharacter::getLockPolicy_Implementation() const{
+    return E_InteractionLockPolicy::None;   // CD14: a second reviver finds the player already up
+}
+
+bool AAwakenCharacter::getNoise_Implementation(FS_InteractionNoise& noise) const{
+    return false;
+}
+
+int32 AAwakenCharacter::getInteractionPriority_Implementation() const{
+    return 10;   // a teammate on the ground wins over the object behind them
+}
+
+bool AAwakenCharacter::isInteractableBy_Implementation(AActor* instigator) const{
+    return downed != nullptr && downed->isDowned() && instigator != this;   // a standing character is not an interactable
+}
+
+float AAwakenCharacter::getHoldDuration_Implementation(AActor* instigator) const{
+    return downed != nullptr ? downed->getReviveHoldSeconds() : 0.0f;
+}
+
+bool AAwakenCharacter::canActivate_Implementation(AActor* instigator, FGameplayTag& failReason) const{
+    return downed != nullptr && downed->canBeRevivedBy(instigator, failReason);   // at the start and again at completion (B11)
+}
+
+void AAwakenCharacter::onActivationComplete_Implementation(AActor* instigator){
+    if(downed != nullptr){
+        downed->reviveFromDowned(instigator);
+    }
 }

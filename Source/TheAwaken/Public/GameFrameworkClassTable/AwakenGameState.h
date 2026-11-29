@@ -12,6 +12,10 @@ class UCutTreesCarrierComponent;
 class UTimeSaveParticipant;
 class UWeatherSaveParticipant;
 class UProgressionSaveParticipant;
+class UDifficultySaveParticipant;
+class USessionSaveParticipant;
+class UDialogueSaveParticipant;
+class UBuildingSaveParticipant;
 
 UCLASS()
 class THEAWAKEN_API AAwakenGameState : public AGameStateBase{
@@ -55,6 +59,22 @@ public:
         return progressionSave;
     }
 
+    UDifficultySaveParticipant* getDifficultySave() const{
+        return difficultySave;
+    }
+
+    USessionSaveParticipant* getSessionSave() const{
+        return sessionSave;
+    }
+
+    UDialogueSaveParticipant* getDialogueSave() const{
+        return dialogueSave;
+    }
+
+    UBuildingSaveParticipant* getBuildingSave() const{
+        return buildingSave;
+    }
+
 private:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UTimeCarrierComponent> timeCarrier;
@@ -85,4 +105,20 @@ private:
     // World-scope save participant of Doc R06 (Progression guide, Step 9). It exists on every machine and registers with Save on the host only.
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UProgressionSaveParticipant> progressionSave;
+
+    // World-scope save participant of Doc B13 (Difficulty guide, Step 10). It exists on every machine and registers with Save on the host only.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UDifficultySaveParticipant> difficultySave;
+
+    // World-scope save participant of Doc B20 (Session guide, G3): the server password hash and the ban list. Key Session. It exists on every machine and registers with Save on the host only.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<USessionSaveParticipant> sessionSave;
+
+    // World-scope save participant of Doc R11 (Dialogue guide, G3): the granting nodes reached, per NPC. Key DialogueSeen. It exists on every machine and registers with Save on the host only.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UDialogueSaveParticipant> dialogueSave;
+
+    // World-scope save participant of Doc B01 (Building guide BU13). Key Building. It exists on every machine and registers with Save on the host only.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UBuildingSaveParticipant> buildingSave;
 };

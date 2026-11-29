@@ -27,6 +27,14 @@ void AEnvironmentZoneVolume::PostActorCreated(){
     }
 }
 
+#if WITH_EDITOR
+// A copy or a paste of a placed volume must not keep the original's id: the data check would only report the clash.
+void AEnvironmentZoneVolume::PostEditImport(){
+    Super::PostEditImport();
+    zoneId = FGuid::NewGuid();
+}
+#endif
+
 void AEnvironmentZoneVolume::BeginPlay(){
     Super::BeginPlay();
 

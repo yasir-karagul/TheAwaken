@@ -26,6 +26,10 @@ public:
     bool isReady() const;
     FGameplayTagContainer getEveryUnlockTag() const;
 
+    // Pure rule, no state: a grantable tag is below Blueprint, Recipe, Ability, Discovery or Story (a root is not an unlock).
+    // Public so the Dialogue validator and tests ask the same question the host asks.
+    static bool isGrantableTag(const FGameplayTag& tag);
+
     // ---- Commands: host only ----
     FS_ProgressionResult grantUnlock(const FGameplayTag& tag);
     bool seedNewWorld();
@@ -76,7 +80,6 @@ private:
 
     bool isServer() const;
     const TCHAR* roleName() const;
-    bool isGrantableTag(const FGameplayTag& tag) const;
     void ensureAssetsLoaded();
     const FS_StoryChainRow* findStoryRow(const FGameplayTag& tag) const;
     FGameplayTag checkStoryGrant(const FGameplayTag& tag, bool& grantsComplete) const;

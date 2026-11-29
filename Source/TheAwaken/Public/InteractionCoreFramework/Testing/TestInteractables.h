@@ -105,7 +105,7 @@ public:
     virtual E_InteractionKind getInteractionKind_Implementation() const override;
     virtual E_InteractionLockPolicy getLockPolicy_Implementation() const override;
 
-    virtual float getHoldDuration_Implementation() const override;
+    virtual float getHoldDuration_Implementation(AActor* instigator) const override;
     virtual bool canActivate_Implementation(AActor* instigator, FGameplayTag& failReason) const override;
     virtual void onActivationComplete_Implementation(AActor* instigator) override;
 

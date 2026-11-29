@@ -15,6 +15,10 @@ public:
     /** The Epic Online Services id of the signed-in local user, or empty when signed out. Query, answers at once from what the SDK already knows. */
     virtual FString getLocalAccountId() const;
 
+    /** The id of the local user in the STORE itself (the Steam id as decimal text, the Epic account id): what a guest's claim carries as storeAccountId, so the host's provider
+     *  can check the token against it (Doc B20 Step 12). Empty when signed out. Query, answers at once. The base class has none. */
+    virtual FString getLocalStoreAccountId() const;
+
     /** Guest side. Produce the proof the host will check: a Steam auth ticket or an Epic id token, as text. Empty text means it could not. */
     virtual void requestLocalAuthToken(TFunction<void(const FString& authToken)> onDone);
 

@@ -4,21 +4,54 @@
 #include "DialogueFramework/DialogueComponent.h"
 #include "AbilityActionFramework/ActionInputComponent.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEventRelayComponent.h"
+#include "CinematicFramework/CinematicRelayComponent.h"
+#include "SessionLobbyFramework/SessionRelayComponent.h"
+#include "SessionLobbyFramework/SessionSubsystem.h"
+#include "GameplayTagContainer.h"
 #include "CameraFramework/ScreenEffectComponent.h"
+#include "CameraFramework/FirstPersonCameraComponent.h"
+#include "CameraFramework/01Structs/S_CameraFramework.h"
 #include "AudioFramework/AudioListenerComponent.h"
 #include "DevToolsTestingFramework/AwakenCheatManager.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputMappingContext.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "InteractionCoreFramework/InteractionComponent.h"
+#include "UIHUDSettingsFramework/LocalUIManager.h"
+#include "UIHUDSettingsFramework/AwakenGameUserSettings.h"
+#include "UIHUDSettingsFramework/AwakenUISettings.h"
+#include "UIHUDSettingsFramework/DA_UIConfig.h"
+#include "EnhancedInputComponent.h"
+#include "InputAction.h"
 
 AAwakenPlayerController::AAwakenPlayerController(){
     dialogue = CreateDefaultSubobject<UDialogueComponent>(TEXT("Dialogue"));
     actionInput = CreateDefaultSubobject<UActionInputComponent>(TEXT("ActionInput"));
     cosmeticRelay = CreateDefaultSubobject<UCosmeticEventRelayComponent>(TEXT("CosmeticRelay"));
+    cinematicRelay = CreateDefaultSubobject<UCinematicRelayComponent>(TEXT("CinematicRelay"));   // Doc R17 5
+    sessionRelay = CreateDefaultSubobject<USessionRelayComponent>(TEXT("SessionRelay"));   // Doc B20
+    screenEffects = CreateDefaultSubobject<UScreenEffectComponent>(TEXT("ScreenEffects"));
 #if UE_WITH_CHEAT_MANAGER
     CheatClass = UAwakenCheatManager::StaticClass();
 #endif
+}
+
+void AAwakenPlayerController::ClientWasKicked_Implementation(const FText& kickReason){
+    // The host sends the reason as the kick text: a Session.EndReason.* tag, or a join-refusal tag (Doc B20 G8).
+    if(USessionSubsystem* session = USessionSubsystem::get(this)){
+        session->handleKickedByHost(FGameplayTag::RequestGameplayTag(FName(*kickReason.ToString()), false));
+    }
+    Super::ClientWasKicked_Implementation(kickReason);
+}
+
+void AAwakenPlayerController::PawnLeavingGame(){
+    // Only when this controller is going away. When the session owns the leave it has already dealt with the pawn (kept it frozen or destroyed it).
+    USessionSubsystem* session = USessionSubsystem::get(this);
+    if(session != nullptr && IsActorBeingDestroyed() && session->handleLeaving(this)){
+        return;
+    }
+    Super::PawnLeavingGame();
 }
 
 void AAwakenPlayerController::BeginPlay(){
@@ -29,16 +62,118 @@ void AAwakenPlayerController::BeginPlay(){
     if(!IsLocalController()){
         return;
     }
-    screenEffects = NewObject<UScreenEffectComponent>(this);
-    screenEffects->RegisterComponent();
     audioListener = NewObject<UAudioListenerComponent>(this);
     audioListener->RegisterComponent();
     addInputMappings();
+
+    // Doc B17 3.5: a fresh layout is attached to every local controller, so a level change builds a new one.
+    ULocalPlayer* localPlayer = GetLocalPlayer();
+    ULocalUIManager* manager = localPlayer != nullptr ? localPlayer->GetSubsystem<ULocalUIManager>() : nullptr;
+    if(manager != nullptr){
+        manager->attachToController(this);
+    }
 }
 
 void AAwakenPlayerController::SetupInputComponent(){
     Super::SetupInputComponent();
     actionInput->bindToInputComponent(InputComponent);
+
+    // Doc B17 5.5: the four UI keys. The action assets come from DA_UIConfig.
+    UEnhancedInputComponent* enhanced = Cast<UEnhancedInputComponent>(InputComponent);
+    ULocalPlayer* localPlayer = GetLocalPlayer();
+    ULocalUIManager* manager = localPlayer != nullptr ? localPlayer->GetSubsystem<ULocalUIManager>() : nullptr;
+    const UDA_UIConfig* config = GetDefault<UAwakenUISettings>()->config.LoadSynchronous();
+    if(enhanced == nullptr || manager == nullptr || config == nullptr){
+        return;
+    }
+    UInputAction* pause = config->pauseAction.LoadSynchronous();
+    if(pause != nullptr){
+        enhanced->BindAction(pause, ETriggerEvent::Started, manager, &ULocalUIManager::pauseKeyPressed);
+    }
+    UInputAction* bag = config->openBagAction.LoadSynchronous();
+    if(bag != nullptr){
+        enhanced->BindAction(bag, ETriggerEvent::Started, manager, &ULocalUIManager::bagKeyPressed);
+    }
+    UInputAction* map = config->openMapAction.LoadSynchronous();
+    if(map != nullptr){
+        enhanced->BindAction(map, ETriggerEvent::Started, manager, &ULocalUIManager::mapKeyPressed);
+    }
+    UInputAction* chat = config->chatAction.LoadSynchronous();
+    if(chat != nullptr){
+        enhanced->BindAction(chat, ETriggerEvent::Started, manager, &ULocalUIManager::chatKeyPressed);
+    }
+}
+
+FS_CameraComfortSettings AAwakenPlayerController::readComfortSettings() const{
+    FS_CameraComfortSettings comfort;   // the defaults of the struct: field of view 90, every scale 1
+    const UAwakenGameUserSettings* settings = UAwakenGameUserSettings::get();
+    // A field of view below 1 means the settings store has no ranges yet (DA_SettingsConfig not set): keep the defaults.
+    if(settings != nullptr && settings->getValue(E_SettingsValue::FieldOfView) >= 1.0f){
+        comfort.fieldOfView = settings->getValue(E_SettingsValue::FieldOfView);
+        comfort.shakeScale = settings->getValue(E_SettingsValue::CameraShakeScale);
+        comfort.headBobScale = settings->getValue(E_SettingsValue::HeadBobScale);
+        comfort.screenEffectIntensity = settings->getValue(E_SettingsValue::ScreenEffectIntensity);
+    }
+    return comfort;
+}
+
+void AAwakenPlayerController::applyInteractionSettings(){
+    if(!IsLocalController()){
+        return;
+    }
+    const APawn* controlledPawn = GetPawn();
+    UInteractionComponent* interaction = controlledPawn != nullptr ? controlledPawn->FindComponentByClass<UInteractionComponent>() : nullptr;
+    const UAwakenGameUserSettings* settings = UAwakenGameUserSettings::get();
+    if(interaction != nullptr && settings != nullptr){
+        interaction->setPressOnceMode(settings->getValue(E_SettingsValue::PressOnceInsteadOfHold) > 0.5f);
+    }
+}
+
+void AAwakenPlayerController::refreshSettings(){
+    applyComfortSettings();
+    applyInteractionSettings();
+}
+
+void AAwakenPlayerController::applyComfortSettings(){
+    if(screenEffects == nullptr || !IsLocalController()){
+        return;
+    }
+    screenEffects->setComfortSettings(readComfortSettings());
+}
+
+void AAwakenPlayerController::AcknowledgePossession(APawn* possessedPawn){
+    Super::AcknowledgePossession(possessedPawn);
+    // The new Character has a fresh camera component after a respawn, so the settings are applied again, not only once.
+    applyComfortSettings();
+    applyInteractionSettings();
+
+    // Doc B17 9.1: the UI follows the new pawn's incapacitated state.
+    ULocalPlayer* localPlayer = GetLocalPlayer();
+    ULocalUIManager* manager = localPlayer != nullptr ? localPlayer->GetSubsystem<ULocalUIManager>() : nullptr;
+    if(manager != nullptr){
+        manager->onPawnChanged(possessedPawn);
+    }
+}
+
+void AAwakenPlayerController::UpdateRotation(float deltaTime){
+    Super::UpdateRotation(deltaTime);
+    APawn* controlledPawn = GetPawn();
+    if(controlledPawn == nullptr){
+        return;
+    }
+    if(!lookCamera.IsValid() || lookCamera->GetOwner() != controlledPawn){
+        lookCamera = controlledPawn->FindComponentByClass<UFirstPersonCameraComponent>();
+    }
+    if(!lookCamera.IsValid()){
+        return;
+    }
+    // Yaw only. Pitch stays free (rope ride and climb, Camera guide step 8). clampYaw returns the yaw unchanged when no limit is active.
+    FRotator rotation = GetControlRotation();
+    const float clampedYaw = lookCamera->clampYaw(rotation.Yaw);
+    if(!FMath::IsNearlyEqual(clampedYaw, rotation.Yaw)){
+        rotation.Yaw = clampedYaw;
+        SetControlRotation(rotation);
+    }
 }
 
 void AAwakenPlayerController::stampInputOnHost(){

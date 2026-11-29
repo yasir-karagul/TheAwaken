@@ -187,3 +187,117 @@ None. The stub station shows the engine cube.
 - **Build failure, cause 2 (environment):** the machine runs out of commit memory (16 GB RAM + ~11 GB page file) with Unreal Editor + Rider open; UBA reports "Failed to create shared memory" and Windows killed `cl.exe` (low-virtual-memory event). Not a code issue; enlarging the page file is recommended (user action).
 - **Rider "Toolset, Environment" (58 × MSB4236):** Visual Studio Community 2026 lacked its .NET SDK component, so its MSBuild had no .NET SDK resolver and the engine's C# programs could not load. Fixed by adding `Microsoft.NetCore.Component.SDK` with the VS Installer; the solution now loads 60/60 projects. Remaining 3 items are NuGet vulnerability notices in Epic's engine tool programs (not game code).
 - **Tests:** `Awaken.Inventory` 36/36 and `Awaken.Equipment` 12/12 pass; live standalone run on TestMap_Inventory exercising both systems is clean.
+
+---
+
+# Integration — Mohamed's frameworks (2026-11-26)
+
+Source: `C:\Users\tr\Desktop\TheAwaken\TheAwaken` (full copy of the module). Every change beyond a plain copy is in `INTEGRATION_CHANGES_Mohamed.md`.
+
+## What came in
+- 28 frameworks (R03, R04, R06–R15, R17, B03–B06, B11, B13–B22, R07 in progress): 199 new files, 144 updated, 4 empty placeholders removed (`BPC_FirstPersonCameraComponent`, `WaterBody`). Localization, Time, Spawn, Weather, Dev Tools and Character Animation were already current.
+- Files that differed only in line endings were not copied (122, mostly in R01 / R05 / R13).
+- Yasir's frameworks unchanged except 3 R01 files (Mohamed's edits: `DamageType.Illness` now owned by R03; the Inventory fixture re-registers the Survival / Health stubs that B03 / R03 now replace).
+
+## Integration fixes (forced by the merge)
+- `TheAwaken.Build.cs`: Mohamed's module list; the NVIDIA `DLSSBlueprint` / `StreamlineDLSSGBlueprint` are added only when their plugin is enabled in `TheAwaken.uproject` (not installed on this machine).
+- `TheAwaken.uproject`: CommonUI plugin enabled.
+- Unity-build collisions (C2084 / C2086): `CombatCheatCommands`, `GameFlowDevCommands`, `CinematicCheatCommands` nested in file-named namespaces; `AudioValidation::findTag` → `findAudioTag`; Settings `dumpCommand` → `settings_dumpCommand`.
+- VFX crash: `UVFXCosmeticBridge` / `UVFXWeatherPresenter::Initialize` skip listener registration when the world has no game instance (bare spec worlds) instead of hitting `check(Router)`.
+
+## Open / handoffs
+- **Mohamed's Config / Content were not delivered.** At game-instance start his frameworks log errors for the missing setup: no Difficulty profiles (plus an ensure), no Survival tuning asset, `GameUserSettingsClassName` not `AwakenGameUserSettings`, no `DA_UIConfig` / `DA_SettingsConfig`, no Cinematic test scene tag. Automation fails every spec that starts a game instance on those logged errors, **including R01 / R05 / B07 / R02's** — their own assertions all pass.
+- **Carry crash in a full `Awaken` run (Yasir's B07, not changed):** after the Carry specs, Mohamed's `Awaken.Cinematic.HostRecord` starts PIE; a leftover spec world's `UCarryComponent::EndPlay → interruptCarry → raiseEnded` calls `UGameplayMessageSubsystem::HasInstance(this)` with no world, and `HasInstance` asserts (`World && bSupported`). Run the groups separately until fixed (guard with `GetWorld() != nullptr` before `HasInstance`; the same pattern is in `UCraftingComponent`).
+- `Awaken.Environment.NightMinimum` (B21) fails an assertion in code this integration did not touch — for Mohamed.
+- NVIDIA DLSS / Streamline plugins: install + enable if the DLSS and frame-generation settings are wanted.
+
+## Build / test log
+- Editor Development build clean, no compiler warnings (`-NoUBA -MaxParallelActions=2 -DisableAdaptiveUnity`: the full UBA build runs out of commit memory with Rider open).
+- Automation, each group in its own editor process: 168 tests, 85 pass, 83 fail. Of the 83, 79 fail only on the logged missing-setup errors above (R01 33, R05 11, B07 10, R02 13, Audio 4, Loading 3, GameFlow 2, SessionHandshake 2, UI 1); 4 fail an assertion — `Cinematic.HostRecord` (test tag missing), `Settings.PresetTable` / `RangeClamp` (`DA_SettingsConfig` not set), `Environment.NightMinimum` (pre-existing). Fully green: Combat, Cosmetic, Dialogue, Interaction (+Extension), Localization, Progression, Save, SessionLobby, Survival, Time, Weather.
+- Rebuilt 2026-11-27 after withdrawing `0f6f565` / `46372a4` (an older integration plus Enhanced Input assets and config entries, see `INTEGRATION_CHANGES_Mohamed.md`, History note): normal build and whole-module unity stress build clean. With logged errors not counted (`bSuppressLogErrors=True`), each group in its own process: **164/168 pass**, no crashes. R01 36/36, R05 12/12, B07 10/10, R02 13/13. The 4 failures are the assertion failures above (`Cinematic.HostRecord`, `Settings.PresetTable`, `Settings.RangeClamp`, `Environment.NightMinimum`).
+
+---
+
+# Implementation Status — Doc B01 Building
+
+Guide: `TheAwaken_DocB01_StepByStep_Implementation_Guide.md` · Folder `BuildingFramework` · Report: `Reports/DocB01_Building_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| BU0 Scaffolding | done — `LogAwakenBuilding`, `UBuildingSettings` (Project Settings → Game → Awaken Building); `Landscape` added to Build.cs |
+| BU1 Types, tags, interfaces | done — `IBPI_Buildable`, `IBPI_StructuralNode`, `IBPI_BuildKeepOut`; two B21 cosmetic tags added |
+| BU2 Support graph, geometry | done — tier-1 tests pass |
+| BU3 Piece / blueprint data, catalog, data checks | done — 12 `DA_Piece_*`, `DA_Blueprint_LogShelter`, 12 `SM_Build_*` box meshes, LogHalf / LogQuarter items; catalog loads 12 + 1; `Awaken.Build.Validate` 0 errors |
+| BU4 Carrier, subsystem core, piece actor | done — B19 carrier shell filled |
+| BU5 Placement | done |
+| BU6 Integrity, collapse, damage | done — R03 `routeHitToObject` patched |
+| BU7 Demolition, refunds, repair | done |
+| BU8 Prebuilt blueprints | done (LogShelter content created; deposit flow not played live) |
+| BU9 Two-point lines | done (code) |
+| BU10 Lights and fuel | done (code) |
+| BU11 Ladders, climbing ropes | done (code) |
+| BU12 Build component, preview, input | done — replaces TEMPORARY `UBuildToolComponent` (deleted); `IA_Build*` + `IMC_Building`, toggle on B in `IMC_Gameplay`; preview uses the engine `BasicShapeMaterial` (no `M_BuildPreview`, see deviations) |
+| BU13 Save and restore | done — `buildingSave` on `AAwakenGameState`; B06 restore-order key and safe-spot patch |
+| BU14 Dev tools, tests | dev commands, debug view, tier 1 + tier 2 done; `TestMap_Building` in `/Game/Awaken/Tests`; BU14.7 steps 1–2 only; BU14.8 not done |
+
+## Deviations from the guide
+- Tier-2 test floor: UE 5.8 refuses `SetStaticMesh` on a registered Static component, so the floor is spawned Movable (object type still WorldStatic) and pushed into the Chaos query structure (the fixture never steps physics).
+- `BuildingSpec.cpp` written from the guide's two examples + table: 11 tests (Place 3, Collapse 3, Demolish 2, Lights 1, Climb 1, Save 1). Blueprint, Lines, Data, keep-out, ice and movePiece rows not yet written.
+- Interim stubs of BU5/BU6/BU8 skipped (all sections applied before the first compile).
+- No other code change was needed: the guide's code compiled clean as written.
+- Content: `M_BuildPreview` not created — compiling its shaders crashed the editor (out of commit memory); the settings point at `/Engine/BasicShapes/BasicShapeMaterial` (`Color`), so the preview is opaque. `climbKind` uses a TEMPORARY `DA_ClimbKind_Placeholder` (PrimaryAssetLabel) until R07. Test map in `/Game/Awaken/Tests`, no frozen water body (ice follows Weather), no per-map kit (use `Awaken.Item.Give`). A second editor crash was caused by `duplicate_asset` + `load_level` of the same map; the map was then made headless.
+
+## Open / handoffs outside B01
+- A translucent `M_BuildPreview` (when the page file allows a shader compile).
+- BU14.7 steps 2–8 (the dev commands aim along the view, so they need a player at the mouse or a PIE run driven from the editor) and BU14.8 two-player check.
+- Handoffs (guide Appendix C): B21 `DT_CosmeticEvents` rows; B09, B10, B11, B02/R14, R07, R12, R13, B12, B17, Doc02 18.1 streaming.
+- Appendix C designer questions open (BD7, BD11, BD16, BD31–33, BD35–37, BD39, log weights, explosions, debris damage, Demolished message).
+
+## Build / test log
+- Editor Development build clean, no warnings. Whole-module unity stress build clean.
+- Content pass, standalone `-game` on TestMap_Building: catalog 12 pieces + 1 blueprint, `Awaken.Build.Validate` 0 errors, a mid-air foundation refused `NoValidSupport`.
+- Automation (each group in its own process, logged foreign errors suppressed): Building 18/18, Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Cosmetic 2/2, Combat 4/4, GameFlow 5/5, Save 8/8.
+
+## Imported FAB assets
+None.
+
+---
+
+# Implementation Status — Doc B02 Checkpoint & Respawn
+
+Guide: `TheAwaken_DocB02_StepByStep_Implementation_Guide.md` · Folder `CheckpointRespawnFramework` · Report: `Reports/DocB02_CheckpointRespawn_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| CP0 Scaffolding | done — `LogAwakenCheckpoint`, `UCheckpointSettings` (Project Settings → Game → Awaken Checkpoint) |
+| CP1 Types, tags, seams, stubs | done — `IBPI_CheckpointGuardService`, `IBPI_AwayDeathResolver` + stubs; `E_PlayerLifeState` now B02's own |
+| CP2 Rules, vibes, checkpoints, list, data checks | done — content in `/Game/Awaken/Checkpoint` (rules, 4 vibes, `DT_DungeonDefinition` with CaveA, `DA_CheckpointList_TestMap_Checkpoint`); `CheckpointRules` asset type in DefaultGame.ini |
+| CP3 Checkpoint subsystem | done — B06 game start from `getGameStartTransform` (TODO_B02 removed) |
+| CP4 Life component, services | done — `UPlayerLifeComponent` on `AAwakenPlayerState` (getLifeState / setLifeState forward to it); `UCheckpointServices` is R01's player-state query and bag service, R13's bag provider and a save gate |
+| CP5 Downed and revive | done — `AAwakenCharacter` is the revive target |
+| CP6 Death, bag, respawn, arrival ladder | done — B03 respawn meters are minimums |
+| CP7 Restrained and escape | done |
+| CP8 Death bag registry and actor | done (no bag mesh yet) |
+| CP9 Save, away players, returns | done on the B02 side; B20 must make the CP9.6 calls |
+| CP10 Dev tools, tests, acceptance | dev commands, debug view, tier 1 + tier 2 done; `TestMap_Checkpoint`; offline step 1 + Death.Force friendly/enemy/dungeon verified; multiplayer steps not done |
+
+## Deviations from the guide
+- UHT include order: two headers had includes after `.generated.h` (fixed). Otherwise the guide's code compiled as written.
+- Tier-2 floor uses B01's Movable-mesh fix; `runTimers` advances `GFrameCounter` (FTimerManager ticks once per frame and the fixture never steps one).
+- `CheckpointSpec.cpp` written from the guide's table: 12 tests (single-player reload, Bagless death, retry limit, the full ladder to Released, guard count, the away-resolver rows not written).
+- Content made headlessly (`-run=pythonscript`); test map in `/Game/Awaken/Tests`; no underwater checkpoint (needs a water volume); no `BP_DeathBag`.
+
+## Open / handoffs outside B02
+- Patches to Mohamed's frameworks (B19, B03, B06) are final (no approval needed, user 2026-11-29). Still to do on his side: B20 (`IBPI_AwayDeathResolver`, CP9.6 calls), B13 Difficulty profiles (guard count is 0 without them), B19 check the capsule overlaps the interaction channel in PIE, B06 an underwater flag in `isUsable`.
+- B12 / R14 guard service; R04 selective clear; R07 animations; B09 / R07 end a ride or climb before death; B01 `resettleBagsNear` + keep-out on the bag; B14 thaw; B17 UI; R13 capture paths; R17 vibe scenes.
+- CP10.6 multiplayer steps 3–10 and the single-player reload (step 2) not run.
+
+## Build / test log
+- Editor Development build clean, no warnings (`MaxParallelActions=2`: 4 ran out of compiler heap). Whole-module unity stress build clean.
+- Automation, each group in its own process: Checkpoint 16/16, Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Building 18/18, Survival 6/6, GameFlow 5/5, Save 8/8, Combat 4/4, Interaction 9/9, Session 6/6, Dialogue 6/6.
+- Standalone `-game` on TestMap_Checkpoint: 4 records / 1 dungeon, Validate 0 errors; Death.Force friendly → bag + respawn at the checkpoint, Healthy; enemy → Restrained at the camp (guards requested, count 0); dungeon CaveA → Restrained at the cave, no guards.
+
+## Imported FAB assets
+None.

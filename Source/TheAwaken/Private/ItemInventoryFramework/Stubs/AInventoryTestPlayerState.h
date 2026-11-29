@@ -9,6 +9,7 @@ class UContainerViewComponent;
 class UEquipmentComponent;
 class UInventoryRequestComponent;
 class UPlayerInventoryComponent;
+class UPlayerLifeComponent;
 
 UCLASS()
 class AInventoryTestPlayerState : public APlayerState{
@@ -22,4 +23,6 @@ public:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UContainerViewComponent> containerViewComponent;
     // Doc R05 guide E3.7.
     UPROPERTY(VisibleAnywhere) TObjectPtr<UEquipmentComponent> equipmentComponent;
+    // Doc B02 guide CP4.3: the life state lives on the PlayerState.
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UPlayerLifeComponent> lifeComponent;
 };

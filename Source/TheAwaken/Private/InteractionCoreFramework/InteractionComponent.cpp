@@ -7,10 +7,18 @@
 #include "InteractionCoreFramework/03Interfaces/BPI_Interactable.h"
 #include "InteractionFrameworkExtension/02Tags/T_InteractionFrameworkExtension.h"
 #include "InteractionFrameworkExtension/03Interfaces/BPI_InteractableHoldToActivate.h"
+#include "InteractionFrameworkExtension/03Interfaces/BPI_InteractableGrabbable.h"
+#include "InteractionFrameworkExtension/InteractionExtension.h"
+#include "InteractionFrameworkExtension/InteractionGrabRules.h"
+#include "CinematicFramework/01Structs/S_CinematicFramework.h"
+#include "CinematicFramework/02Tags/T_CinematicFramework.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
+#include "CameraFramework/FirstPersonCameraComponent.h"
 #include "CarryEncumbranceFramework/02Tags/T_CarryEncumbranceFramework.h"
 #include "StatsFramework/AS_CoreVitals.h"
 #include "LocalizationFramework/LocalizationService.h"
+#include "UIHUDSettingsFramework/01Structs/S_UIHUDSettingsFramework.h"
+#include "UIHUDSettingsFramework/02Tags/T_UIHUDSettingsFramework.h"
 #include "GameFrameworkClassTable/AwakenPlayerController.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
@@ -64,14 +72,22 @@ UInteractionComponent::UInteractionComponent(){
 void UInteractionComponent::BeginPlay(){
     Super::BeginPlay();
     ensureSettings();
+    // Doc R17 9e: a scene for this pawn's player locks the interaction (setLockedIntoScene) and its end unlocks it.
+    UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(this);
+    sceneStartHandle = router.RegisterListener(T_Cinematic_SceneStarted.GetTag(), this, &UInteractionComponent::onSceneMessage);
+    sceneEndHandle = router.RegisterListener(T_Cinematic_SceneEnded.GetTag(), this, &UInteractionComponent::onSceneMessage);
 }
 
 void UInteractionComponent::EndPlay(const EEndPlayReason::Type endPlayReason){
+    // The handles' own Unregister is safe while the world is torn down (same as the PlayerState listener).
+    sceneStartHandle.Unregister();
+    sceneEndHandle.Unregister();
     sendReleaseIfNeeded();
     stopFocus();
     AActor* owner = GetOwner();
     if(owner != nullptr && owner->HasAuthority()){
-        // A destroyed pawn never leaves a hold or a lock behind (guide Step 9).
+        // A destroyed pawn never leaves a hold, a grab or a lock behind (guide Step 9). The grab is ended first so the object is told while it is still locked.
+        endGrab(E_InteractionGrabEndReason::Disconnected);
         cancelHold(E_InteractionHoldCancelReason::Disconnected);
         releaseLocksFor(owner);
     }
@@ -81,6 +97,7 @@ void UInteractionComponent::EndPlay(const EEndPlayReason::Type endPlayReason){
         timers.ClearTimer(holdTimer);
         timers.ClearTimer(finishTimer);
         timers.ClearTimer(watchTimer);
+        timers.ClearTimer(grabSendTimer);
     }
     Super::EndPlay(endPlayReason);
 }
@@ -155,6 +172,7 @@ void UInteractionComponent::onUnpossessed(){
     stopFocus();
     AActor* owner = GetOwner();
     if(owner != nullptr && owner->HasAuthority()){
+        endGrab(E_InteractionGrabEndReason::Disconnected);
         cancelHold(E_InteractionHoldCancelReason::Disconnected);
         releaseLocksFor(owner);
     }
@@ -190,21 +208,42 @@ void UInteractionComponent::setLockedIntoScene(bool isLocked){
     if(isLocked && owner != nullptr && owner->HasAuthority()){
         // A scene start cancels holds and releases every lock (B18 3.8, 3.7).
         cancelHold(E_InteractionHoldCancelReason::Scene);
+        endGrab(E_InteractionGrabEndReason::Scene);
         releaseLocksFor(owner);
     }
 }
 
+void UInteractionComponent::onSceneMessage(FGameplayTag channel, const FS_CinematicSceneMessage& message){
+    const APlayerController* controller = getOwnerController();
+    if(controller == nullptr || message.player != controller->PlayerState){
+        return;   // another pawn's player. A host-side listener picks its target from player (R17 decision 4)
+    }
+    setLockedIntoScene(channel == T_Cinematic_SceneStarted.GetTag());
+}
+
 void UInteractionComponent::onPlayerLeft(){
     cancelHold(E_InteractionHoldCancelReason::Disconnected);
+    endGrab(E_InteractionGrabEndReason::Disconnected);
     releaseLocksFor(GetOwner());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// Aim (client) and eye (host). TEMPORARY until Doc B04 exists.
+// Aim (client) and eye (host)
 // ---------------------------------------------------------------------------------------------------------------------------
 
+UFirstPersonCameraComponent* UInteractionComponent::findCamera() const{
+    // The camera is a Blueprint child (BPC_FirstPersonCameraComponent) added in the editor, so it is found by class.
+    const AActor* owner = GetOwner();
+    return owner != nullptr ? owner->FindComponentByClass<UFirstPersonCameraComponent>() : nullptr;
+}
+
 FVector UInteractionComponent::getAimTraceOrigin() const{
-    // TEMPORARY (Doc B04 3.1 getAimTraceOrigin): the camera location of the owning player.
+    // Doc B04 3.1: the one aim origin. It is the rendered view's origin, so what the player sees is what the sweep starts from.
+    if(const UFirstPersonCameraComponent* camera = findCamera()){
+        return camera->getAimTraceOrigin();
+    }
+    // Fallback only for a Character Blueprint that has no camera rig yet (the camera framework already warns about that):
+    // the controller's view point, then the pawn position.
     FVector location = FVector::ZeroVector;
     FRotator rotation = FRotator::ZeroRotator;
     if(APlayerController* controller = getOwnerController()){
@@ -216,7 +255,11 @@ FVector UInteractionComponent::getAimTraceOrigin() const{
 }
 
 FVector UInteractionComponent::getAimTraceDirection() const{
-    // TEMPORARY (Doc B04 3.1 getAimTraceDirection): the camera's forward vector.
+    // Doc B04 3.1: the one aim direction (recoil included, shake not).
+    if(const UFirstPersonCameraComponent* camera = findCamera()){
+        return camera->getAimTraceDirection();
+    }
+    // Same fallback as the origin.
     FVector location = FVector::ZeroVector;
     FRotator rotation = FRotator::ZeroRotator;
     if(APlayerController* controller = getOwnerController()){
@@ -303,6 +346,13 @@ void UInteractionComponent::updateFocus(){
     UWorld* world = GetWorld();
     if(world == nullptr || GetOwner() == nullptr || !ensureSettings()){
         return;
+    }
+    // Lost key release (guide Step 4, test 24). When IA_Interact leaves the active mapping contexts (a bag screen opens, a scene
+    // starts) during a hold-style hold, no key-up may reach us, and the host would keep completing a hold nobody is holding.
+    // No key mapped to IA_Interact means the input is gone, so send the release now. Doc B17's broadcast replaces this check
+    // when it exists. Harmless next to a real Completed or Canceled event: the host ignores a release when no hold runs.
+    if(!pressOnceMode && (releaseExpected || localHoldTarget.IsValid() || localGrabTarget.IsValid()) && !getInteractKey().IsValid()){
+        sendReleaseIfNeeded();
     }
     const FVector origin = getAimTraceOrigin();
     const FVector direction = getAimTraceDirection();
@@ -445,10 +495,10 @@ void UInteractionComponent::onInteractPressed(){
     if(!ensureSettings()){
         return;
     }
-    // Press-once mode: a second press while the hold runs is a cancel. It is sent for the target being held, and the server treats a
-    // request for the target already being held as a cancel.
-    if(pressOnceMode && localHoldTarget.IsValid()){
-        serverRequestInteract(localHoldTarget.Get());
+    // Press-once mode: a second press while a hold or a grab runs is a cancel. It is sent for the target being held, and the server
+    // treats a request for the target already being held as a cancel (a second press ending a grab is PROPOSED, B11 guide section 14, question 1).
+    if(pressOnceMode && (localHoldTarget.IsValid() || localGrabTarget.IsValid())){
+        serverRequestInteract(localHoldTarget.IsValid() ? localHoldTarget.Get() : localGrabTarget.Get());
         return;
     }
     AActor* target = getFocusedTarget();
@@ -456,7 +506,8 @@ void UInteractionComponent::onInteractPressed(){
         return;
     }
     // Sent even when the prompt is blocked: the host's check decides, and a refusal shows the reason line (guide Step 5).
-    releaseExpected = !pressOnceMode && IBPI_Interactable::Execute_getInteractionKind(target) == E_InteractionKind::Hold;
+    const E_InteractionKind kind = IBPI_Interactable::Execute_getInteractionKind(target);
+    releaseExpected = !pressOnceMode && (kind == E_InteractionKind::Hold || kind == E_InteractionKind::Grab);
     serverRequestInteract(target);
 }
 
@@ -465,7 +516,7 @@ void UInteractionComponent::onInteractReleased(){
     if(pressOnceMode){
         return;
     }
-    if(releaseExpected || localHoldTarget.IsValid()){
+    if(releaseExpected || localHoldTarget.IsValid() || localGrabTarget.IsValid()){
         releaseExpected = false;
         serverReleaseInteract();
     }
@@ -473,11 +524,16 @@ void UInteractionComponent::onInteractReleased(){
 
 void UInteractionComponent::sendReleaseIfNeeded(){
     // A key release must never be lost and leave the host completing a hold nobody is holding (guide Step 4).
-    if(!pressOnceMode && isLocalOwner() && (releaseExpected || localHoldTarget.IsValid())){
+    if(!pressOnceMode && isLocalOwner() && (releaseExpected || localHoldTarget.IsValid() || localGrabTarget.IsValid())){
         serverReleaseInteract();
     }
     releaseExpected = false;
     localHoldTarget.Reset();
+    localGrabTarget.Reset();
+    localGrabDistance = 0.0f;
+    if(UWorld* world = GetWorld()){
+        world->GetTimerManager().ClearTimer(grabSendTimer);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -506,6 +562,13 @@ void UInteractionComponent::serverRequestInteract_Implementation(AActor* target)
     if(hasHold()){
         if(target != nullptr && target == activeHold.target.Get()){
             cancelHold(E_InteractionHoldCancelReason::Released);
+        }
+        return;
+    }
+    // Same for a grab: the same target ends it (press-once mode, PROPOSED), another target is ignored and the grab continues.
+    if(hasGrab()){
+        if(target != nullptr && target == activeGrab.target.Get()){
+            endGrab(E_InteractionGrabEndReason::Released);
         }
         return;
     }
@@ -602,8 +665,7 @@ void UInteractionComponent::runInteraction(AActor* target){
             beginHold(target);
             break;
         case E_InteractionKind::Grab:
-            // Doc B11 3.3 owns the grab: acquire the Exclusive lock and call its beginGrab once that interface is built.
-            UE_LOG(LogAwakenInteraction, Warning, TEXT("%s is a Grab object, but IBPI_InteractableGrabbable is not built yet (Doc B11 pass)."), *GetNameSafe(target));
+            beginGrab(target);
             break;
     }
 }
@@ -615,22 +677,16 @@ void UInteractionComponent::clientInteractRefused_Implementation(AActor* target,
 }
 
 void UInteractionComponent::showReasonLine(const FGameplayTag& reason) const{
-    // TEMPORARY stub for the Doc B17 notice line. Text comes from the tag through DT_ReasonText (Doc R10 3.9).
-    FText text = FText::FromString(reason.ToString());
+    // Doc B17 3.8: the notice line is the UI framework's. The text comes from the tag through DT_ReasonText (Doc R10 3.9).
+    UE_LOG(LogAwakenInteraction, Log, TEXT("reason line: %s"), *reason.ToString());
     const UWorld* world = GetWorld();
-    const UGameInstance* gameInstance = world != nullptr ? world->GetGameInstance() : nullptr;
-    if(gameInstance != nullptr){
-        if(const ULocalizationService* localization = gameInstance->GetSubsystem<ULocalizationService>()){
-            text = localization->getReasonText(reason);
-        }
+    UGameInstance* gameInstance = world != nullptr ? world->GetGameInstance() : nullptr;
+    UGameplayMessageSubsystem* router = gameInstance != nullptr ? gameInstance->GetSubsystem<UGameplayMessageSubsystem>() : nullptr;
+    if(router != nullptr){
+        FS_UIShowRefusalMessage message;
+        message.reasonTag = reason;
+        router->BroadcastMessage(T_UI_Request_ShowRefusal, message);
     }
-    UE_LOG(LogAwakenInteraction, Log, TEXT("reason line: %s (%s)"), *text.ToString(), *reason.ToString());
-#if !UE_BUILD_SHIPPING
-    if(GEngine != nullptr && settings != nullptr){
-        // One key per component, so a new line replaces the old one.
-        GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), settings->reasonLineSeconds, FColor::Yellow, text.ToString());
-    }
-#endif
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -707,6 +763,9 @@ void UInteractionComponent::notifyTargetDestroyed(AActor* target){
     if(hasHold() && activeHold.target.Get() == target){
         cancelHold(E_InteractionHoldCancelReason::InUse);
     }
+    if(hasGrab() && activeGrab.target.Get() == target){
+        endGrab(E_InteractionGrabEndReason::Destroyed);
+    }
     lockedTargets.RemoveAll([target](const TWeakObjectPtr<AActor>& entry){
         return !entry.IsValid() || entry.Get() == target;
     });
@@ -722,7 +781,7 @@ void UInteractionComponent::updateWatch(){
         return;
     }
     FTimerManager& timers = world->GetTimerManager();
-    const bool isNeeded = owner->HasAuthority() && (hasHold() || !lockedTargets.IsEmpty());
+    const bool isNeeded = owner->HasAuthority() && (hasHold() || hasGrab() || !lockedTargets.IsEmpty());
     if(isNeeded){
         if(!timers.IsTimerActive(watchTimer)){
             timers.SetTimer(watchTimer, this, &UInteractionComponent::watchTick, FMath::Max(settings->lockWatchInterval, UE_KINDA_SMALL_NUMBER), true);
@@ -750,6 +809,23 @@ void UInteractionComponent::watchTick(){
                 cancelHold(E_InteractionHoldCancelReason::OutOfRange);
             }else if(!hasClearLine(eye, closest, holdTarget)){
                 cancelHold(E_InteractionHoldCancelReason::NoLineOfSight);
+            }
+        }
+    }
+
+    // The running grab: range and line, the same check a hold gets (B18 3.8). Runs BEFORE the lock loop below, so the grab ends cleanly
+    // instead of the loop freeing the lock under a grab that still runs.
+    if(hasGrab()){
+        AActor* grabbed = activeGrab.target.Get();
+        if(grabbed == nullptr){
+            endGrab(E_InteractionGrabEndReason::Destroyed);
+        }else{
+            FVector closest = FVector::ZeroVector;
+            const float distance = measureDistance(grabbed, eye, closest);
+            if(!FInteractionRules::isWithinRange(distance, settings->interactionRange, settings->rangeSlack)){
+                endGrab(E_InteractionGrabEndReason::OutOfRange);
+            }else if(!hasClearLine(eye, closest, grabbed)){
+                endGrab(E_InteractionGrabEndReason::NoLineOfSight);
             }
         }
     }
@@ -810,7 +886,7 @@ void UInteractionComponent::beginHold(AActor* target){
     // 2: the lock. A None object has no lock, and the hold still runs.
     acquireLock(target);
     // 3: the record. World time on the host: a short gameplay timer that does not touch GameTime (Doc02 19.4).
-    const float duration = FMath::Max(IBPI_InteractableHoldToActivate::Execute_getHoldDuration(target), 0.0f);
+    const float duration = FMath::Max(IBPI_InteractableHoldToActivate::Execute_getHoldDuration(target, owner), 0.0f);
     activeHold.target = target;
     activeHold.interactionTag = IBPI_Interactable::Execute_getInteractionTag(target);
     activeHold.endTime = world->GetTimeSeconds() + duration;
@@ -954,12 +1030,18 @@ void UInteractionComponent::onHPChanged(const FOnAttributeChangeData& data){
     if(data.NewValue < data.OldValue){
         onDamaged();
     }
+    // HP 0 is the death stand-in the Core already uses. Damage alone does not end a grab (B18 ties "damage cancels" to holds only).
+    if(data.NewValue <= 0.0f){
+        endGrab(E_InteractionGrabEndReason::Downed);
+    }
 }
 
 void UInteractionComponent::onIncapacitatedChanged(const FGameplayTag tag, int32 count){
     if(count <= 0){
         return;
     }
+    // Before the locks are freed, so the object is told while it is still locked.
+    endGrab(E_InteractionGrabEndReason::Downed);
     // A Restrained player is Incapacitated by design, so Escape is excluded inside shouldCancelForState.
     E_InteractionHoldCancelReason reason = E_InteractionHoldCancelReason::Downed;
     if(hasHold() && shouldCancelForState(reason)){
@@ -970,6 +1052,7 @@ void UInteractionComponent::onIncapacitatedChanged(const FGameplayTag tag, int32
 
 void UInteractionComponent::serverReleaseInteract_Implementation(){
     cancelHold(E_InteractionHoldCancelReason::Released);
+    endGrab(E_InteractionGrabEndReason::Released);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1040,4 +1123,137 @@ void UInteractionComponent::raiseHoldMessageOnServer(const FGameplayTag& channel
         return;
     }
     raiseHoldMessage(channel, target, reason);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Grabs (Doc B11 3.3, Index A100). The host simulates the object; a client only sends the target position of what it holds.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+bool UInteractionComponent::hasGrab() const{
+    // IsExplicitlyNull is false for a target that was set and has since been destroyed, so a stale grab is still found and ended.
+    return !activeGrab.target.IsExplicitlyNull();
+}
+
+void UInteractionComponent::beginGrab(AActor* target){
+    UWorld* world = GetWorld();
+    AActor* owner = GetOwner();
+    if(world == nullptr || owner == nullptr){
+        return;
+    }
+    if(!target->GetClass()->ImplementsInterface(UBPI_InteractableGrabbable::StaticClass())){
+        UE_LOG(LogAwakenInteraction, Error, TEXT("%s is a Grab object but does not implement IBPI_InteractableGrabbable."), *GetNameSafe(target));
+        clientInteractRefused(target, T_Interaction_FailReason_NotAllowedInState);
+        return;
+    }
+    // B18 3.7: a grabbed object is Exclusive. Anything else would let two players pull one object.
+    if(IBPI_Interactable::Execute_getLockPolicy(target) != E_InteractionLockPolicy::Exclusive){
+        UE_LOG(LogAwakenInteraction, Error, TEXT("%s is a Grab object and must return an Exclusive lock policy (B18 3.7)."), *GetNameSafe(target));
+        clientInteractRefused(target, T_Interaction_FailReason_NotAllowedInState);
+        return;
+    }
+    // Read the noise before the object moves (PROPOSED: dragging furniture is loud, B18 3.9). Reported once the grab has begun.
+    const FPendingNoise pendingNoise = capturePendingNoise(target);
+    acquireLock(target);
+    activeGrab.target = target;
+    activeGrab.lastOffset = target->GetActorLocation() - getHostEyeLocation();
+    activeGrab.lastUpdateTime = world->GetTimeSeconds();
+    updateWatch();
+    IBPI_InteractableGrabbable::Execute_beginGrab(target, owner);
+
+    // The object is held where it is now, between the nearest and the farthest hold distance, in front of the eye. FVector::Dist is a double in UE5 and FMath::Clamp needs one type for all three arguments, hence the cast.
+    const float holdDistance = FMath::Clamp(static_cast<float>(FVector::Dist(getHostEyeLocation(), target->GetActorLocation())), settings->minGrabDistance, settings->maxGrabReach);
+    UE_LOG(LogAwakenInteraction, Log, TEXT("grab started: %s on %s (hold distance %.0f)"), *GetNameSafe(owner), *GetNameSafe(target), holdDistance);
+    FInteractionExtension::raiseGrabMessage(this, T_Interaction_GrabBegun, target, owner, E_InteractionGrabEndReason::Released);
+    FInteractionExtension::raiseGrabCosmetic(target, owner, true);
+    reportNoise(pendingNoise);
+    clientGrabStarted(target, holdDistance);
+}
+
+void UInteractionComponent::clearGrabState(){
+    TWeakObjectPtr<AActor> grabTarget = activeGrab.target;
+    activeGrab = FS_ActiveGrab();
+    if(AActor* target = grabTarget.Get()){
+        releaseLock(target);   // also updates the watch
+    }else{
+        lockedTargets.RemoveAll([](const TWeakObjectPtr<AActor>& entry){
+            return !entry.IsValid();
+        });
+        updateWatch();
+    }
+}
+
+void UInteractionComponent::endGrab(E_InteractionGrabEndReason reason){
+    if(!hasGrab()){
+        return;
+    }
+    AActor* target = activeGrab.target.Get();
+    UE_LOG(LogAwakenInteraction, Log, TEXT("grab ended: %s on %s (reason %d)"), *GetNameSafe(GetOwner()), *GetNameSafe(target), static_cast<int32>(reason));
+    // Destroyed means the target is destroyed or collapsing: it is not called. For every other reason the object settles and writes its
+    // record while it is still Exclusive, and only then is the lock freed.
+    if(target != nullptr && reason != E_InteractionGrabEndReason::Destroyed){
+        IBPI_InteractableGrabbable::Execute_endGrab(target);
+    }
+    clearGrabState();
+    FInteractionExtension::raiseGrabMessage(this, T_Interaction_GrabEnded, target, GetOwner(), reason);
+    FInteractionExtension::raiseGrabCosmetic(target, GetOwner(), false);
+    clientGrabEnded(target, reason);
+}
+
+void UInteractionComponent::serverUpdateGrabTarget_Implementation(FVector_NetQuantize10 targetLocation){
+    UWorld* world = GetWorld();
+    if(world == nullptr || !hasGrab() || !ensureSettings() || targetLocation.ContainsNaN()){
+        return;
+    }
+    AActor* grabbed = activeGrab.target.Get();
+    if(grabbed == nullptr){
+        endGrab(E_InteractionGrabEndReason::Destroyed);
+        return;
+    }
+    // Doc02 19.6: the target is checked against the HOST's eye, never the client's camera. A bad packet is pulled back, not obeyed,
+    // and does not end the grab: the next packet replaces it.
+    const double now = world->GetTimeSeconds();
+    const float elapsed = static_cast<float>(FMath::Max(now - activeGrab.lastUpdateTime, 0.0));
+    const FVector eye = getHostEyeLocation();
+    const FVector reachable = FInteractionGrabRules::clampToReach(eye, FVector(targetLocation), settings->maxGrabReach);
+    // The speed limit applies to the offset from the eye, not to the world position. The target is anchored to the player, so a player
+    // who simply walks carries it along without using any of the limit. Limiting the world position would let the held object fall
+    // behind a walking player until the lock watch ends the grab with OutOfRange.
+    const FVector offset = FInteractionGrabRules::limitStep(activeGrab.lastOffset, reachable - eye, settings->maxGrabSpeed * elapsed);
+    activeGrab.lastOffset = offset;
+    activeGrab.lastUpdateTime = now;
+    IBPI_InteractableGrabbable::Execute_updateGrabPosition(grabbed, eye + offset);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Client reactions to the grab. The client sends the target from a timer at grabUpdateInterval, not from a tick (Doc02 5). The target
+// is the aim origin plus the aim direction times the hold distance, read from the one aim of Doc B04 that focus already uses.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+void UInteractionComponent::clientGrabStarted_Implementation(AActor* target, float holdDistance){
+    localGrabTarget = target;
+    localGrabDistance = holdDistance;
+    UWorld* world = GetWorld();
+    if(world != nullptr && ensureSettings()){
+        // A zero rate would clear the timer, so the interval is kept above zero.
+        world->GetTimerManager().SetTimer(grabSendTimer, this, &UInteractionComponent::sendGrabTarget, FMath::Max(settings->grabUpdateInterval, UE_KINDA_SMALL_NUMBER), true);
+    }
+}
+
+void UInteractionComponent::clientGrabEnded_Implementation(AActor* target, E_InteractionGrabEndReason reason){
+    localGrabTarget.Reset();
+    localGrabDistance = 0.0f;
+    releaseExpected = false;
+    if(UWorld* world = GetWorld()){
+        world->GetTimerManager().ClearTimer(grabSendTimer);
+    }
+}
+
+void UInteractionComponent::sendGrabTarget(){
+    if(!localGrabTarget.IsValid()){
+        if(UWorld* world = GetWorld()){
+            world->GetTimerManager().ClearTimer(grabSendTimer);
+        }
+        return;
+    }
+    serverUpdateGrabTarget(getAimTraceOrigin() + getAimTraceDirection() * localGrabDistance);
 }

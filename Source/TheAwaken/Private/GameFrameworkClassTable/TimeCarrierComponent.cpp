@@ -1,6 +1,7 @@
 #include "GameFrameworkClassTable/TimeCarrierComponent.h"
 #include "TimeFramework/TimeSubsystem.h"
 #include "Net/UnrealNetwork.h"
+#include "GameFramework/Actor.h"
 
 UTimeCarrierComponent::UTimeCarrierComponent(){
     SetIsReplicatedByDefault(true);
@@ -9,6 +10,7 @@ UTimeCarrierComponent::UTimeCarrierComponent(){
 
 void UTimeCarrierComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME_CONDITION(UTimeCarrierComponent, initialized, COND_None);
     DOREPLIFETIME_CONDITION(UTimeCarrierComponent, syncState, COND_None);
     DOREPLIFETIME_CONDITION(UTimeCarrierComponent, calendar, COND_None);
     DOREPLIFETIME_CONDITION(UTimeCarrierComponent, sleepState, COND_None);
@@ -17,6 +19,9 @@ void UTimeCarrierComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 
 void UTimeCarrierComponent::BeginPlay(){
     Super::BeginPlay();
+    if(GetOwner() != nullptr && GetOwner()->HasAuthority()){
+        initialized = true;   // G7: the host (and the offline player) always has its state
+    }
     if(UTimeSubsystem* subsystem = UTimeSubsystem::get(this)){
         subsystem->registerCarrier(this);
     }

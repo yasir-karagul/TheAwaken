@@ -8,14 +8,18 @@
 #include "AbilitySystemInterface.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "CinematicFramework/01Structs/S_CinematicFramework.h"
+#include "CinematicFramework/02Tags/T_CinematicFramework.h"
+#include "GameFramework/PlayerState.h"
 #include "StatsFramework/01Structs/S_StatsFramework.h"
 #include "StatsFramework/02Tags/T_StatsFramework.h"
 #include "WeatherFramework/01Structs/S_WeatherFramework.h"
 #include "WeatherFramework/02Tags/T_WeatherFramework.h"
 
 // =============================================================================================
-// STATUS: wired so far: Stats.HPChanged (low health) and Weather.Changed (wetness), plus the low-health start-up snapshot.
-// NOT wired (the owning frameworks do not exist yet in the project): Cosmetic.Received, Cinematic.SceneStarted/Ended,
+// STATUS: wired so far: Stats.HPChanged (low health) and Weather.Changed (wetness), plus the low-health start-up snapshot,
+// and Cinematic.SceneStarted/Ended (Doc R17, Cinematic guide Step 9a).
+// NOT wired (the owning frameworks do not exist yet in the project): Cosmetic.Received,
 // UI.Screen.Opened/Closed, Survival tier and blood. Those still log one Warning each.
 //
 // A Gameplay Message listener is typed by the payload struct the sender uses. The senders (Survival B03, Stats R08,
@@ -60,6 +64,13 @@ namespace{
         return abilitySystem->HasMatchingGameplayTag(T_Stats_State_LowHealth) ? 1.0f : 0.0f;
     }
 
+    // True when the scene is for the player this camera's Character belongs to, and this machine controls that Character (R17 decision 4).
+    // The host also holds a guest's pawn: it matches the player but is not locally controlled, so its camera does not yield.
+    bool isOwnPlayer(const UFirstPersonCameraComponent* camera, const APlayerState* player){
+        const APawn* pawn = camera != nullptr ? Cast<APawn>(camera->GetOwner()) : nullptr;
+        return pawn != nullptr && player != nullptr && pawn->IsLocallyControlled() && pawn->GetPlayerState() == player;
+    }
+
     void reportUnwired(const TCHAR* listener, FName tagName){
         const FGameplayTag tag = CameraFramework::lookupExternalTag(tagName);
         if(tag.IsValid()){
@@ -74,9 +85,21 @@ void CameraMessageBindings::bindFirstPersonCamera(UFirstPersonCameraComponent* c
     }
     // Step 7 item 1: one Cosmetic.Received listener, registered only while listening. Calls camera->onCosmeticEvent(tag, location, magnitude).
     reportUnwired(TEXT("shake"), TEXT("Cosmetic.Received"));
-    // Step 12: the scene takes the view and gives it back (R17). Calls camera->onSceneStarted() and camera->onSceneEnded().
-    reportUnwired(TEXT("scene start"), TEXT("Cinematic.SceneStarted"));
-    reportUnwired(TEXT("scene end"), TEXT("Cinematic.SceneEnded"));
+    // Doc R17: the scene takes the view and gives it back. Filtered to this camera's own player (R17 decision 4).
+    UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(camera);
+    const TWeakObjectPtr<UFirstPersonCameraComponent> weakCamera(camera);
+    handles.Add(router.RegisterListener<FS_CinematicSceneMessage>(T_Cinematic_SceneStarted.GetTag(), [weakCamera](FGameplayTag, const FS_CinematicSceneMessage& payload){
+        UFirstPersonCameraComponent* target = weakCamera.Get();
+        if(target != nullptr && isOwnPlayer(target, payload.player)){
+            target->onSceneStarted();
+        }
+    }));
+    handles.Add(router.RegisterListener<FS_CinematicSceneMessage>(T_Cinematic_SceneEnded.GetTag(), [weakCamera](FGameplayTag, const FS_CinematicSceneMessage& payload){
+        UFirstPersonCameraComponent* target = weakCamera.Get();
+        if(target != nullptr && isOwnPlayer(target, payload.player)){
+            target->onSceneEnded();
+        }
+    }));
     // Step 12: the bag screen really opened or closed (B17, PROPOSED names). Filter to the bag screen's tag.
     // Calls camera->onBagScreenOpened() and camera->onBagScreenClosed().
     reportUnwired(TEXT("bag opened"), TEXT("UI.Screen.Opened"));

@@ -16,10 +16,37 @@ public class TheAwaken : ModuleRules
 			"GameplayTags", "DeveloperSettings",
 			"Json", "JsonUtilities",
 			"GameplayMessageRuntime",
-			"NetCore",      // FFastArraySerializer: the inventory mirror (Doc R01 guide S0.2)
-			"PhysicsCore"   // UPhysicalMaterial (DA_GroundTypeMap bake and property)
+			"NetCore",          // FFastArraySerializer, push model (FS_InventoryEntryList)
+			"PhysicsCore",  // UPhysicalMaterial (DA_GroundTypeMap bake and property)
+			"LevelSequence", "MovieScene",  // Doc R17: ULevelSequencePlayer, ALevelSequenceActor, ULevelSequence
+			"UMG", "Slate", "SlateCore", "CommonUI",   // Doc B16: the widget base classes sit in public headers (cover, bridge, failure dialogue)
+			"CommonInput",      // Doc B17: FUIInputConfig and the input mode types used by the screens
+			"Niagara",          // Doc R15: UNiagaraSystem, UNiagaraComponent, UNiagaraFunctionLibrary (VFX framework)
+			"Landscape"         // Doc B01 (BD36): ALandscapeProxy is real ground for building pieces
 		});
-		PrivateDependencyModuleNames.AddRange(new string[] {  });
+		PrivateDependencyModuleNames.AddRange(new string[] { "AssetRegistry" });   // Camera guide step 1: DA_ScreenEffectMapping data check
+		PrivateDependencyModuleNames.Add("MoviePlayer");   // Doc B16: the engine-level loading screen of the MoviePlayer bridge
+
+		// Doc B17 (settings framework, guide Step 1.2 and 13.x): the monitor list (FDisplayMetrics), the DLSS and
+		// frame generation capability checks, and the audio output device subsystem. DLSSBlueprint and
+		// StreamlineDLSSGBlueprint belong to the NVIDIA plugins: enable them in TheAwaken.uproject first.
+		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "AudioMixer" });
+
+		// Integration change (see Implementation Guide/INTEGRATION_CHANGES_Mohamed.md): the two NVIDIA modules are added only
+		// when their plugin is enabled in TheAwaken.uproject, because UBT stops the build on a module it cannot find (or on a module
+		// of a plugin that is not enabled). AwakenGameUserSettings.cpp already checks the headers with __has_include, so without the
+		// plugins DLSS / frame generation simply report "not supported".
+		if(IsProjectPluginEnabled(Target, "DLSS")){
+			PrivateDependencyModuleNames.Add("DLSSBlueprint");
+		}
+		if(IsProjectPluginEnabled(Target, "StreamlineDLSSG")){
+			PrivateDependencyModuleNames.Add("StreamlineDLSSGBlueprint");
+		}
+
+		// Doc R17 (Cinematic guide step 1): the editor test helpers of the tier 2 test. Editor builds only, so shipping and server builds never see it.
+		if(Target.bBuildEditor){
+			PrivateDependencyModuleNames.Add("UnrealEd");
+		}
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
@@ -28,5 +55,23 @@ public class TheAwaken : ModuleRules
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 
 		// To include OnlineSubsystemSteam, add it to the plugins section in your uproject file with the Enabled attribute set to true
+	}
+
+	// Integration change: true when TheAwaken.uproject lists the plugin as enabled.
+	private static bool IsProjectPluginEnabled(ReadOnlyTargetRules Target, string pluginName)
+	{
+		if(Target.ProjectFile == null){
+			return false;
+		}
+		ProjectDescriptor project = ProjectDescriptor.FromFile(Target.ProjectFile);
+		if(project.Plugins == null){
+			return false;
+		}
+		foreach(PluginReferenceDescriptor plugin in project.Plugins){
+			if(plugin.bEnabled && string.Equals(plugin.Name, pluginName, System.StringComparison.OrdinalIgnoreCase)){
+				return true;
+			}
+		}
+		return false;
 	}
 }

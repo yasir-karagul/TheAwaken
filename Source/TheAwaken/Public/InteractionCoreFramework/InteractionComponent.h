@@ -8,15 +8,21 @@
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
 #include "TimerManager.h"
+#include "GameFramework/GameplayMessageSubsystem.h"
 #include "InteractionCoreFramework/00Enums/E_InteractionCoreFramework.h"
 #include "InteractionCoreFramework/01Structs/S_InteractionCoreFramework.h"
+#include "Engine/NetSerialization.h"   // FVector_NetQuantize10. Verify the header against 5.8.
+#include "InteractionFrameworkExtension/00Enums/E_InteractionFrameworkExtension.h"
+#include "InteractionFrameworkExtension/01Structs/S_InteractionFrameworkExtension.h"
 #include "InteractionComponent.generated.h"
 
+struct FS_CinematicSceneMessage;
 class UInputComponent;
 class UAbilitySystemComponent;
 class UDA_InteractionSettings;
 class UInteractionLockComponent;
 class APlayerController;
+class UFirstPersonCameraComponent;
 struct FOnAttributeChangeData;
 
 // Doc B22 3.9 assigns this category to B11 and B18.
@@ -77,6 +83,7 @@ public:
     void setLockedIntoScene(bool isLocked);
 
     // TEMPORARY stand-in for the Doc B17 3.13 accessibility setting: true = "press once instead of hold". Local machine only.
+    // Until B17 exists the only caller is the dev command Awaken.Interaction.PressOnce <0|1> (DevTools/InteractionDevCommands.cpp).
     void setPressOnceMode(bool isPressOnce);
 
     // ---- RPCs (Unreal-forced _Implementation names, Doc02 20.5). The component replicates; it has no replicated properties. ----
@@ -103,6 +110,22 @@ public:
     UFUNCTION(Client, Reliable)
     void clientHoldCompleted(AActor* target);
 
+    // ---- Grabs (Doc B11 3.3, Index A100) ----
+
+    // Server. Ends the player's grab: tells the object, frees the lock, raises Interaction.GrabEnded. No-op when nothing is grabbed.
+    void endGrab(E_InteractionGrabEndReason reason);
+
+    // Client to server, unreliable, every grabUpdateInterval while a grab runs: the TARGET position of the held object. The host validates
+    // it (Doc02 19.6) and moves the object. Authority never moves to the client. A lost packet costs nothing: the next one replaces it.
+    UFUNCTION(Server, Unreliable)
+    void serverUpdateGrabTarget(FVector_NetQuantize10 targetLocation);
+
+    UFUNCTION(Client, Reliable)
+    void clientGrabStarted(AActor* target, float holdDistance);
+
+    UFUNCTION(Client, Reliable)
+    void clientGrabEnded(AActor* target, E_InteractionGrabEndReason reason);
+
 private:
     // ---- Settings and wiring ----
     bool ensureSettings();
@@ -111,9 +134,17 @@ private:
     APlayerController* getOwnerController() const;
     bool isLocalOwner() const;
 
-    // ---- Aim (client) and eye (host). TEMPORARY until Doc B04 exists (B04 files are empty). Swap the bodies, never read the camera elsewhere. ----
+    // Doc R17 9e: a scene starts or ends for this pawn's player. Registered on every machine and for every pawn (the host locks its copy of a guest's pawn).
+    void onSceneMessage(FGameplayTag channel, const FS_CinematicSceneMessage& message);
+    FGameplayMessageListenerHandle sceneStartHandle;
+    FGameplayMessageListenerHandle sceneEndHandle;
+
+    // ---- Aim (client) and eye (host) ----
+    // The aim is the one origin and direction of Doc B04 3.1, read from the camera rig. Never read the camera from anywhere else.
+    UFirstPersonCameraComponent* findCamera() const;
     FVector getAimTraceOrigin() const;
     FVector getAimTraceDirection() const;
+    // TEMPORARY until the server knows the stance (Doc R07): the host eye is the pawn position plus a stance eye height, never a camera.
     FVector getHostEyeLocation() const;
 
     // ---- Geometry shared by focus (client) and the server checks ----
@@ -153,6 +184,14 @@ private:
     void updateWatch();
     void releaseLocksExceptEscapeTarget();
 
+    // ---- Grabs (server) ----
+    void beginGrab(AActor* target);
+    void clearGrabState();
+    bool hasGrab() const;
+
+    // ---- Grabs (client) ----
+    void sendGrabTarget();
+
     // ---- Ability System signals (server) ----
     void onHPChanged(const FOnAttributeChangeData& data);
     void onIncapacitatedChanged(const FGameplayTag tag, int32 count);
@@ -188,12 +227,20 @@ private:
     TArray<TWeakObjectPtr<AActor>> lockedTargets;
     bool lockedIntoScene = false;
 
+    // Host: one grab per player (B18 3.7).
+    FS_ActiveGrab activeGrab;
+
     // Client: the hold the server told us about, and what the key was doing.
     TWeakObjectPtr<AActor> localHoldTarget;
     double localHoldStartTime = 0.0;
     float localHoldDuration = 0.0f;
     bool releaseExpected = false;
     bool pressOnceMode = false;
+
+    // Client: the grab the server told us about, and the distance in front of the eye the object is held at.
+    TWeakObjectPtr<AActor> localGrabTarget;
+    float localGrabDistance = 0.0f;
+    FTimerHandle grabSendTimer;
 
     TWeakObjectPtr<UAbilitySystemComponent> boundAbilitySystem;
     FDelegateHandle hpChangedHandle;

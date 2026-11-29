@@ -1,6 +1,8 @@
 #include "ProgressionFramework/ProgressionComponent.h"
 #include "ProgressionFramework/02Tags/T_ProgressionFramework.h"
 #include "TimeFramework/TimeSubsystem.h"   // readDaysPassed (Step 5.2). Time is built; this is a soft dependency (Doc00 §7)
+#include "DifficultyFramework/DifficultySubsystem.h"   // readUnlockEverything and readQuestsEnabled (Doc B13)
+#include "DifficultyFramework/DifficultyProfile.h"
 #include "Engine/Engine.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Engine/GameInstance.h"
@@ -151,7 +153,7 @@ FS_ProgressionResult UProgressionComponent::grantUnlock(const FGameplayTag& tag)
     return result;
 }
 
-bool UProgressionComponent::isGrantableTag(const FGameplayTag& tag) const{
+bool UProgressionComponent::isGrantableTag(const FGameplayTag& tag){
     if(!tag.IsValid()){
         return false;
     }
@@ -424,20 +426,17 @@ FGameplayTagContainer UProgressionComponent::getEveryUnlockTag() const{
 }
 
 bool UProgressionComponent::readUnlockEverything() const{
-    // SWAP POINT (Doc B13). When UDifficultySubsystem exists, replace the body with a read of the Peaceful flag.
-    // B13 lists GetProfile() and a flag named bUnlockEverything; both become camelCase under Doc02 section 20:
-    //     const UDifficultySubsystem* difficulty = GetWorld()->GetGameInstance()->GetSubsystem<UDifficultySubsystem>();
-    //     return difficulty != nullptr && difficulty->getProfile() != nullptr && difficulty->getProfile()->unlockEverything;
-    // Until then this returns false. To try the Peaceful path before B13 exists, return true here for one test run.
-    return false;
+    // Doc B13: Peaceful grants everything. Null subsystem or no profile loaded: false, as before B13 existed.
+    const UDifficultySubsystem* difficulty = UDifficultySubsystem::get(this);
+    const UDifficultyProfile* profile = difficulty != nullptr ? difficulty->getProfile() : nullptr;
+    return profile != nullptr && profile->unlockEverything;
 }
 
 bool UProgressionComponent::readQuestsEnabled() const{
-    // SWAP POINT (Doc B13). When UDifficultySubsystem exists, replace the body with a read of the quests flag. B13 names it bQuestsEnabled; under Doc02 section 20 it becomes questsEnabled:
-    //     const UDifficultySubsystem* difficulty = GetWorld()->GetGameInstance()->GetSubsystem<UDifficultySubsystem>();
-    //     return difficulty == nullptr || difficulty->getProfile() == nullptr || difficulty->getProfile()->questsEnabled;
-    // Until then this returns true, so no story grant is refused. To try the Peaceful refusal before B13 exists, return false here for one test run.
-    return true;
+    // Doc B13: story parts are off on Peaceful. Null subsystem or no profile loaded: true, so no story grant is refused.
+    const UDifficultySubsystem* difficulty = UDifficultySubsystem::get(this);
+    const UDifficultyProfile* profile = difficulty != nullptr ? difficulty->getProfile() : nullptr;
+    return profile == nullptr || profile->questsEnabled;
 }
 
 FS_ProgressionSaveRecord UProgressionComponent::getSnapshotForSave() const{

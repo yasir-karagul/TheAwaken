@@ -27,7 +27,7 @@ FGameplayTag ASavePoint::getInteractionTag_Implementation() const{
     return T_Interaction_Save;
 }
 
-float ASavePoint::getHoldDuration_Implementation() const{
+float ASavePoint::getHoldDuration_Implementation(AActor* instigator) const{
     return UAwakenSaveSettings::get()->saveHoldSeconds;
 }
 

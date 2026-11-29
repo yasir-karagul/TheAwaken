@@ -1,5 +1,9 @@
 #include "SessionHandshakeFramework/PlatformAuthProvider.h"
 
+FString UPlatformAuthProvider::getLocalStoreAccountId() const{
+    return FString();
+}
+
 E_StoreKind UPlatformAuthProvider::getStoreKind() const{
     return E_StoreKind::None;
 }
