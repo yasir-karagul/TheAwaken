@@ -25,6 +25,8 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Interaction_NPCVoice);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Building_PiecePlaced);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Building_LinkPlaced);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Building_PacketSent);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Building_PieceCollapsed);   // Doc B01 (A89); added by the B01 guide
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Building_BlueprintStep);    // Doc B01 (A89); added by the B01 guide
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_AI_ThreatWarned);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_AI_ZoneCleared);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Carry_Picked);

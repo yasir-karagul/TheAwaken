@@ -1,15 +1,29 @@
 #include "GameFlowSaveSlotFramework/GameFlowSafeSpot.h"
 #include "GameFlowSaveSlotFramework/AwakenGameFlowSettings.h"
 #include "SaveFramework/SavePoint.h"
+#include "BuildingFramework/BuildingSubsystem.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "CollisionQueryParams.h"
 
 namespace{
-    // TODO_B01: Save Points are placed pieces and the Building registry owns their records. Until it exists the search sees only the
-    // ASavePoint actors that are loaded. When B01 is built, read the nearest record from the registry instead, so an unloaded area counts too.
+    // Save Points are placed pieces and the Building registry owns their records (Doc B01 guide BU13.4): the registry is asked first,
+    // so an unloaded area counts too. Without Building records (no Save Point piece yet) the loaded ASavePoint actors are used.
     void collectSavePoints(const UWorld* world, TArray<FS_GameFlowSpotCandidate>& candidates){
+        if(const UBuildingSubsystem* building = UBuildingSubsystem::get(world)){
+            TArray<TPair<FVector, int64>> spots;
+            building->getSavePointSpots(spots);
+            if(spots.Num() > 0){
+                for(const TPair<FVector, int64>& spot : spots){
+                    FS_GameFlowSpotCandidate candidate;
+                    candidate.location = spot.Key;
+                    candidate.placementOrder = spot.Value;
+                    candidates.Add(candidate);
+                }
+                return;
+            }
+        }
         for(TActorIterator<ASavePoint> iterator(const_cast<UWorld*>(world)); iterator; ++iterator){
             FS_GameFlowSpotCandidate candidate;
             candidate.location = iterator->GetActorLocation();

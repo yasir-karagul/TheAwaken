@@ -19,6 +19,8 @@ UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Interaction_NPCVoice, "Cosmetic.Event.In
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_PiecePlaced, "Cosmetic.Event.Building.PiecePlaced");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_LinkPlaced, "Cosmetic.Event.Building.LinkPlaced");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_PacketSent, "Cosmetic.Event.Building.PacketSent");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_PieceCollapsed, "Cosmetic.Event.Building.PieceCollapsed");   // Doc B01 guide BU1.4
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_BlueprintStep, "Cosmetic.Event.Building.BlueprintStep");     // Doc B01 guide BU1.4
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_AI_ThreatWarned, "Cosmetic.Event.AI.ThreatWarned");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_AI_ZoneCleared, "Cosmetic.Event.AI.ZoneCleared");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Carry_Picked, "Cosmetic.Event.Carry.Picked");
@@ -61,6 +63,8 @@ namespace CosmeticEnvironmentTags{
             tags.Add(T_Cosmetic_Event_Building_PiecePlaced.GetTag());
             tags.Add(T_Cosmetic_Event_Building_LinkPlaced.GetTag());
             tags.Add(T_Cosmetic_Event_Building_PacketSent.GetTag());
+            tags.Add(T_Cosmetic_Event_Building_PieceCollapsed.GetTag());
+            tags.Add(T_Cosmetic_Event_Building_BlueprintStep.GetTag());
             tags.Add(T_Cosmetic_Event_AI_ThreatWarned.GetTag());
             tags.Add(T_Cosmetic_Event_AI_ZoneCleared.GetTag());
             tags.Add(T_Cosmetic_Event_Carry_Picked.GetTag());

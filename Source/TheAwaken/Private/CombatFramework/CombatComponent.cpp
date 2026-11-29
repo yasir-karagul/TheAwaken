@@ -1,4 +1,5 @@
 #include "CombatFramework/CombatComponent.h"
+#include "BuildingFramework/03Interfaces/BPI_Buildable.h"   // Doc B01 guide BU6.5
 #include "CombatFramework/CombatLibrary.h"
 #include "CombatFramework/CombatMath.h"
 #include "CombatFramework/DA_CombatTuning.h"
@@ -430,7 +431,10 @@ void UCombatComponent::resetLifeState(){
 }
 
 bool UCombatComponent::routeHitToObject(AActor* hitActor, const FS_DamageEvent& damageEvent){
-    // Doc B01 (IBPI_Buildable::applyDamage on a building piece) and Doc B08 (a harvestable) are not built, and BPI_Buildable.h is still an empty file.
-    // When they exist, call them here and return true. Until then the hit is only an obstacle.
+    // Doc B01 6.1: a building piece turns the hit into durability loss. Doc B08 (a harvestable) is not built yet.
+    if(hitActor != nullptr && hitActor->Implements<UBPI_Buildable>()){
+        IBPI_Buildable::Execute_applyDamage(hitActor, damageEvent.amount, damageEvent.damageTypeTag);
+        return true;
+    }
     return false;
 }

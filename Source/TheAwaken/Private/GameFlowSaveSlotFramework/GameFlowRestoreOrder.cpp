@@ -21,7 +21,7 @@ const TArray<FS_GameFlowRestoreStep>& FGameFlowRestoreOrder::world(){
         rows.Add(makeStep(TEXT("3"),  TEXT("Time: clock, day count, season, Snowy flag (R12)"), TEXT("Time")));   // first simulation system: every later timer is an absolute time on this clock (Doc02 19.4)
         rows.Add(makeStep(TEXT("4"),  TEXT("Weather and water bodies (B14)"), TEXT("Weather")));
         rows.Add(makeStep(TEXT("5"),  TEXT("Spawn records and enemy zones (R14, B12)"), nullptr));   // TODO_R14_B12: before any pawn spawns
-        rows.Add(makeStep(TEXT("6"),  TEXT("Buildings: registry, blueprint sites, one integrity pass (B01)"), nullptr));   // TODO_B01
+        rows.Add(makeStep(TEXT("6"),  TEXT("Buildings: registry, blueprint sites, one integrity pass (B01)"), TEXT("Building")));   // Doc B01 guide BU13.4
         rows.Add(makeStep(TEXT("7"),  TEXT("Processing jobs, soil plots, station stacks (B10)"), nullptr));   // TODO_B10
         rows.Add(makeStep(TEXT("8"),  TEXT("Container contents (R01); rope and slider lines (B09)"), TEXT("Inventory.World")));   // rope and slider lines: TODO_B09
         rows.Add(makeStep(TEXT("9"),  TEXT("Trees: cut state and regrowth (B08)"), nullptr));   // TODO_B08

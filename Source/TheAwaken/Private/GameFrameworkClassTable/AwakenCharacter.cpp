@@ -6,7 +6,7 @@
 #include "CombatFramework/CombatComponent.h"
 #include "CarryEncumbranceFramework/UCarryComponent.h"
 #include "CraftingFramework/UCraftingComponent.h"
-#include "BuildingFramework/BuildToolComponent.h"
+#include "BuildingFramework/BPC_BuildComponent.h"
 #include "InteractionCoreFramework/InteractionComponent.h"
 #include "CheckpointRespawnFramework/DownedComponent.h"
 #include "WeatherFramework/ShelterComponent.h"
@@ -24,7 +24,7 @@ AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     combat = CreateDefaultSubobject<UCombatComponent>(TEXT("Combat"));
     carry = CreateDefaultSubobject<UCarryComponent>(TEXT("Carry"));
     crafting = CreateDefaultSubobject<UCraftingComponent>(TEXT("Crafting"));
-    buildTool = CreateDefaultSubobject<UBuildToolComponent>(TEXT("BuildTool"));
+    buildTool = CreateDefaultSubobject<UBPC_BuildComponent>(TEXT("BuildTool"));
     interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
     downed = CreateDefaultSubobject<UDownedComponent>(TEXT("Downed"));
     shelter = CreateDefaultSubobject<UShelterComponent>(TEXT("Shelter"));
@@ -77,6 +77,7 @@ void AAwakenCharacter::SetupPlayerInputComponent(UInputComponent* playerInputCom
     // and starts its focus timer. Camera look and movement binding belong to their own frameworks.
     interaction->bindInput(playerInputComponent);
     combat->bindInput(playerInputComponent);
+    buildTool->bindInput(playerInputComponent);
 
     // TEMPORARY move and look (see the header). Triggered fires every frame while the key or mouse moves, which is what an axis needs.
     UEnhancedInputComponent* input = Cast<UEnhancedInputComponent>(playerInputComponent);

@@ -215,3 +215,47 @@ Source: `C:\Users\tr\Desktop\TheAwaken\TheAwaken` (full copy of the module). Eve
 - Editor Development build clean, no compiler warnings (`-NoUBA -MaxParallelActions=2 -DisableAdaptiveUnity`: the full UBA build runs out of commit memory with Rider open).
 - Automation, each group in its own editor process: 168 tests, 85 pass, 83 fail. Of the 83, 79 fail only on the logged missing-setup errors above (R01 33, R05 11, B07 10, R02 13, Audio 4, Loading 3, GameFlow 2, SessionHandshake 2, UI 1); 4 fail an assertion — `Cinematic.HostRecord` (test tag missing), `Settings.PresetTable` / `RangeClamp` (`DA_SettingsConfig` not set), `Environment.NightMinimum` (pre-existing). Fully green: Combat, Cosmetic, Dialogue, Interaction (+Extension), Localization, Progression, Save, SessionLobby, Survival, Time, Weather.
 - Rebuilt 2026-11-27 after withdrawing `0f6f565` / `46372a4` (an older integration plus Enhanced Input assets and config entries, see `INTEGRATION_CHANGES_Mohamed.md`, History note): normal build and whole-module unity stress build clean. With logged errors not counted (`bSuppressLogErrors=True`), each group in its own process: **164/168 pass**, no crashes. R01 36/36, R05 12/12, B07 10/10, R02 13/13. The 4 failures are the assertion failures above (`Cinematic.HostRecord`, `Settings.PresetTable`, `Settings.RangeClamp`, `Environment.NightMinimum`).
+
+---
+
+# Implementation Status — Doc B01 Building
+
+Guide: `TheAwaken_DocB01_StepByStep_Implementation_Guide.md` · Folder `BuildingFramework` · Report: `Reports/DocB01_Building_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| BU0 Scaffolding | done — `LogAwakenBuilding`, `UBuildingSettings` (Project Settings → Game → Awaken Building); `Landscape` added to Build.cs |
+| BU1 Types, tags, interfaces | done — `IBPI_Buildable`, `IBPI_StructuralNode`, `IBPI_BuildKeepOut`; two B21 cosmetic tags added |
+| BU2 Support graph, geometry | done — tier-1 tests pass |
+| BU3 Piece / blueprint data, catalog, data checks | code done; asset types in DefaultGame.ini; **starter content not created** |
+| BU4 Carrier, subsystem core, piece actor | done — B19 carrier shell filled |
+| BU5 Placement | done |
+| BU6 Integrity, collapse, damage | done — R03 `routeHitToObject` patched |
+| BU7 Demolition, refunds, repair | done |
+| BU8 Prebuilt blueprints | code done; LogShelter content not created |
+| BU9 Two-point lines | done (code) |
+| BU10 Lights and fuel | done (code) |
+| BU11 Ladders, climbing ropes | done (code) |
+| BU12 Build component, preview, input | code done — replaces TEMPORARY `UBuildToolComponent` (deleted); **input assets / preview material not created** |
+| BU13 Save and restore | done — `buildingSave` on `AAwakenGameState`; B06 restore-order key and safe-spot patch |
+| BU14 Dev tools, tests | dev commands, debug view, tier 1 + tier 2 done; test map, BU14.7, BU14.8 not done |
+
+## Deviations from the guide
+- Tier-2 test floor: UE 5.8 refuses `SetStaticMesh` on a registered Static component, so the floor is spawned Movable (object type still WorldStatic) and pushed into the Chaos query structure (the fixture never steps physics).
+- `BuildingSpec.cpp` written from the guide's two examples + table: 11 tests (Place 3, Collapse 3, Demolish 2, Lights 1, Climb 1, Save 1). Blueprint, Lines, Data, keep-out, ice and movePiece rows not yet written.
+- Interim stubs of BU5/BU6/BU8 skipped (all sections applied before the first compile).
+- No other code change was needed: the guide's code compiled clean as written.
+
+## Open / handoffs outside B01
+- **Editor content (all of it):** piece and blueprint assets, LogHalf/LogQuarter items, `M_BuildPreview`, `IA_Build*` / `IMC_Building` (+ settings), `Interaction.Deposit` in `DA_InteractionSettings`, `TestMap_Building`. unreal-mcp was not reachable.
+- BU14.7 offline acceptance and BU14.8 two-player check not run (need the content).
+- Handoffs (guide Appendix C): B06, R03, B21 (Mohamed) accept patches / add DT rows; B09, B10, B11, B02/R14, R07, R12, R13, B12, B17, Doc02 18.1 streaming.
+- Appendix C designer questions open (BD7, BD11, BD16, BD31–33, BD35–37, BD39, log weights, explosions, debris damage, Demolished message).
+
+## Build / test log
+- Editor Development build clean, no warnings. Whole-module unity stress build clean.
+- Automation (each group in its own process, logged foreign errors suppressed): Building 18/18, Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Cosmetic 2/2, Combat 4/4, GameFlow 5/5, Save 8/8.
+
+## Imported FAB assets
+None.

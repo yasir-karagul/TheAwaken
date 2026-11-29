@@ -15,6 +15,7 @@ class UProgressionSaveParticipant;
 class UDifficultySaveParticipant;
 class USessionSaveParticipant;
 class UDialogueSaveParticipant;
+class UBuildingSaveParticipant;
 
 UCLASS()
 class THEAWAKEN_API AAwakenGameState : public AGameStateBase{
@@ -70,6 +71,10 @@ public:
         return dialogueSave;
     }
 
+    UBuildingSaveParticipant* getBuildingSave() const{
+        return buildingSave;
+    }
+
 private:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UTimeCarrierComponent> timeCarrier;
@@ -112,4 +117,8 @@ private:
     // World-scope save participant of Doc R11 (Dialogue guide, G3): the granting nodes reached, per NPC. Key DialogueSeen. It exists on every machine and registers with Save on the host only.
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UDialogueSaveParticipant> dialogueSave;
+
+    // World-scope save participant of Doc B01 (Building guide BU13). Key Building. It exists on every machine and registers with Save on the host only.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UBuildingSaveParticipant> buildingSave;
 };

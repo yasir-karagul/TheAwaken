@@ -12,6 +12,7 @@
 #include "DifficultyFramework/DifficultySaveParticipant.h"
 #include "SessionLobbyFramework/SessionSaveParticipant.h"
 #include "DialogueFramework/DialogueSaveParticipant.h"
+#include "BuildingFramework/BuildingSaveParticipant.h"
 
 AAwakenGameState::AAwakenGameState(){
     timeCarrier = CreateDefaultSubobject<UTimeCarrierComponent>(TEXT("TimeCarrier"));
@@ -26,4 +27,5 @@ AAwakenGameState::AAwakenGameState(){
     difficultySave = CreateDefaultSubobject<UDifficultySaveParticipant>(TEXT("DifficultySave"));
     sessionSave = CreateDefaultSubobject<USessionSaveParticipant>(TEXT("SessionSave"));
     dialogueSave = CreateDefaultSubobject<UDialogueSaveParticipant>(TEXT("DialogueSave"));
+    buildingSave = CreateDefaultSubobject<UBuildingSaveParticipant>(TEXT("BuildingSave"));
 }

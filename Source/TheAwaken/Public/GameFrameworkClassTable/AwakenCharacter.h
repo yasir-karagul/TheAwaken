@@ -11,7 +11,7 @@ class UHeldItemComponent;
 class UCombatComponent;
 class UCarryComponent;
 class UCraftingComponent;
-class UBuildToolComponent;
+class UBPC_BuildComponent;
 class UInteractionComponent;
 class UDownedComponent;
 class UShelterComponent;
@@ -67,8 +67,9 @@ private:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UCraftingComponent> crafting;
 
+    // Doc B01 4.3 (was the TEMPORARY UBuildToolComponent). Name kept so Blueprint children keep their subobject.
     UPROPERTY(VisibleAnywhere)
-    TObjectPtr<UBuildToolComponent> buildTool;
+    TObjectPtr<UBPC_BuildComponent> buildTool;
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UInteractionComponent> interaction;
