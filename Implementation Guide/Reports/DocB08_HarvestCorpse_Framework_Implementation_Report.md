@@ -20,7 +20,7 @@ The Harvest & Corpse framework is built as the guide describes:
 | Result | State |
 | --- | --- |
 | Editor Development build | Clean on the first compile, **no code fixes needed**, 0 warnings |
-| Whole-module unity stress build | **Not verified**: failed with C1060 (compiler out of heap space) while Rider was open; the same check passed for B10 with Rider closed |
+| Whole-module unity stress build | Clean (with Rider closed; two earlier runs with Rider open failed with C1060, out of compiler heap) |
 | `Awaken.Harvest` automation | **12 / 12** (4 Math + 8 spec) |
 | Groups re-run | Combat 4/4, Inventory 36/36, Carry 10/10, Interaction 9/9, Building 18/18, Processing 13/13, Transport 16/16, Equipment 12/12, Crafting 13/13, Checkpoint 16/16, GameFlow 5/5, Save 8/8, Time 3/3 |
 | Data checks (standalone `-game -nullrhi`) | `Harvest framework started (3 profiles, 1 tree types)`; Harvest / Item / Build / Processing / Transport Validate all 0 errors |
@@ -140,7 +140,7 @@ Not done.
 ## 7. Build log
 
 - Editor Development (`-NoUBA -MaxParallelActions=2 -DisableAdaptiveUnity`): **Result: Succeeded**, 0 warnings; all 22 Harvest .cpp files are in the unity files.
-- Whole-module unity stress build: **failed on memory, not code**. `fatal error C1060: compiler is out of heap space` while compiling the single whole-module file, with Rider open (about 5 GB of commit memory free). Rerun with Rider closed to verify.
+- Whole-module unity stress build (`-StressTestUnity -DisableAdaptiveUnity`): **Result: Succeeded** with Rider fully closed. Two earlier runs with Rider open failed with `fatal error C1060: compiler is out of heap space` (memory, not code).
 
 ---
 

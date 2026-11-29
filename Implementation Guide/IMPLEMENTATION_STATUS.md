@@ -425,10 +425,9 @@ Guide: `TheAwaken_DocB08_StepByStep_Implementation_Guide.md` · Folder `HarvestC
 - Follow-up (Yasir): register B09's line sink (`destroyLinesTouchingBox`) and a B01 records-based spot query.
 - B12 / R16 / R14 source component on NPCs; B17 / R04 carry-body input, popup, reason lines; R07 montages; R09 / R15 presentation; R10 strings and reason rows; R13 / B06 participant list.
 - HV13.6 steps 2–13 and HV13.7 two-player check NOT done.
-- Whole-module unity stress build not verified (C1060 out of heap with Rider open).
 
 ## Build / test log
-- Editor Development build clean, 0 warnings. Unity stress build: C1060 compiler out of heap space with Rider open (memory, not code; not rerun).
+- Editor Development build clean, 0 warnings. Whole-module unity stress build clean with Rider closed (two runs with Rider open failed with C1060, out of compiler heap).
 - Automation, each group in its own process, logged foreign errors suppressed: Harvest 12/12, Combat 4/4, Inventory 36/36, Carry 10/10, Interaction 9/9, Building 18/18, Processing 13/13, Transport 16/16, Equipment 12/12, Crafting 13/13, Checkpoint 16/16, GameFlow 5/5, Save 8/8, Time 3/3.
 - Standalone `-game -nullrhi` on TestMap_Inventory: `Harvest framework started (3 profiles, 1 tree types)`; Harvest / Item / Build / Processing / Transport Validate all 0 errors.
 
