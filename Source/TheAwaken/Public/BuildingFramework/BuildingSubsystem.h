@@ -20,6 +20,11 @@ class UBuildingRegistryCarrierComponent;
 class UDA_BlueprintDefinition;
 class UDA_BuildingPieceDefinition;
 
+// Doc B09 guide TR4. Host only. Raised just before a line record is removed, while it can still be read.
+DECLARE_MULTICAST_DELEGATE_TwoParams(FD_BuildingLineRemoved, const FS_LineRecord&, E_LineRemovalCause);
+// Doc B09 guide TR4. Host only. Raised at the start of clearAll() (a restore), while every record can still be read.
+DECLARE_MULTICAST_DELEGATE(FD_BuildingLinesCleared);
+
 // What the placement checks know about one nearby piece: on the host from a record, on a client from a loaded actor.
 struct FS_BuildingNeighbour{
     FGuid id;
@@ -196,6 +201,16 @@ public:
     // 3.13 steps 4 and 5. endA / endB may be invalid (a prebuilt line before its ends exist).
     // ignoreActor: the requester's pawn, standing at one end.
     FGameplayTag checkLineGeometry(const UDA_BuildingPieceDefinition& definition, const FVector& pointA, const FVector& pointB, const FGuid& endA, const FGuid& endB, const AActor* ignoreActor = nullptr) const;
+    // Doc B09 guide TR4. Host. Removes one line record and its view. No refund of its own (S4-F16).
+    // Raises onLineRemoved first, so Transport drops what is on the line at the break point (ST-06).
+    void removeLine(const FGuid& lineId, E_LineRemovalCause cause);
+    // Doc B09 guide TR4. Host: the loaded view of a line, or null.
+    ABuildingLineActor* findLineActor(const FGuid& lineId) const;
+    // Doc B09 guide TR4. Host only. Bound by UTransportSubsystem.
+    FD_BuildingLineRemoved onLineRemoved;
+    // Doc B09 guide TR4. Host only. clearAll() empties carrier->lines without removeLine (no per-line message, no drops):
+    // Transport discards every packet and ends every ride, because nothing in transit survives a load (B09 3.9, 8, A93).
+    FD_BuildingLinesCleared onLinesCleared;
 
     // ---- Section 10: lights (3.7) ----
     FS_BuildCommandResult setLightLit(APlayerState* player, const FGuid& pieceId, bool lit, const FS_BuildCheckOptions& options = FS_BuildCheckOptions());

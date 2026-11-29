@@ -10,6 +10,7 @@
 #include "InteractionCoreFramework/InteractionComponent.h"
 #include "CheckpointRespawnFramework/DownedComponent.h"
 #include "WeatherFramework/ShelterComponent.h"
+#include "ItemTransportFramework/TransportRiderComponent.h"
 #include "AbilitySystemComponent.h"
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
@@ -29,6 +30,7 @@ AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
     downed = CreateDefaultSubobject<UDownedComponent>(TEXT("Downed"));
     shelter = CreateDefaultSubobject<UShelterComponent>(TEXT("Shelter"));
+    transportRider = CreateDefaultSubobject<UTransportRiderComponent>(TEXT("TransportRider"));
 }
 
 UAbilitySystemComponent* AAwakenCharacter::GetAbilitySystemComponent() const{

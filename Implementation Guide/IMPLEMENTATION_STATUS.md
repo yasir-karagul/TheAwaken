@@ -301,3 +301,45 @@ Guide: `TheAwaken_DocB02_StepByStep_Implementation_Guide.md` · Folder `Checkpoi
 
 ## Imported FAB assets
 None.
+
+---
+
+# Implementation Status — Doc B09 Item Transport
+
+Guide: `TheAwaken_DocB09_StepByStep_Implementation_Guide.md` · Folder `ItemTransportFramework` · Report: `Reports/DocB09_ItemTransport_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| TR0 Scaffolding | done — `LogAwakenTransport`, `UTransportSettings` (Project Settings → Game → Awaken Transport) |
+| TR1 Types, tags, ride seam | done — `IBPI_RideMovement` + `UStubRideMovement` |
+| TR2 Line definition, asset type, content | done — `DA_Transport_Rope/Slider/AdvancedSlider` in `/Game/Awaken/Transport`; `TransportLink` asset type in DefaultGame.ini; new `DA_Piece_Slider` / `DA_Piece_AdvancedSlider`; `lineActorClass` = `TransportLinkActor` on all three line pieces. Slider blueprints not made |
+| TR3 Pure rules | done — `FTransportMath`, 4 tier-1 tests |
+| TR4 B01 patch | done — `removeLine`, `findLineActor`, `onLineRemoved`, `onLinesCleared` (first line of `clearAll`) |
+| TR5 Subsystem core | done |
+| TR6 Line actor | done |
+| TR7 Send from storage, arrival | done |
+| TR8 Send carried | done |
+| TR9 Riding | done — TEMPORARY `UDefaultRideMovement` until R07; `UTransportRiderComponent` |
+| TR10 Line removed, regrown tree | done |
+| TR11 Patches outside | done — Character + test character component, GameMode leave cleanups, B06 save position, B07 debug view. TR11.5 needed no change (`Interaction.Rope` already allowed while carrying) |
+| TR12 Networking | done (compiled); client-side rows not verified |
+| TR13 Dev tools, tests | dev commands, debug view, 16 tests done; TR13.7 step 1 only; TR13.8 not done |
+
+## Deviations from the guide
+- The guide's code compiled clean as written; no fixes. TR5.3's TEMPORARY bodies were skipped (all sections written before the first compile).
+- Slider pieces are copies of `DA_Piece_Rope` (maxLineDistance 6000, not manually buildable); the B01 slider blueprints (storage / no-storage ends) are not created. TR13.6 map additions not made (pieces are runtime records).
+- Content made headlessly (`-run=pythonscript`).
+
+## Open / handoffs outside B09
+- Designer questions: guide Appendix C 1–10.
+- R07 RopeRide mover (replaces `UDefaultRideMovement`) and look-limit data; R03/R07 fall damage; R04/B17 jump binding and blocks while riding; B17 Send button + refusal lines; B08 `destroyLinesTouchingBox` on regrowth; R09/R15 presentation; R10 strings and reason rows; B04 stance eye.
+- TR13.7 steps 2–8 (need placed walls and a player at the mouse) and TR13.8 two-player check NOT done.
+
+## Build / test log
+- Editor Development build clean, 0 warnings (`-NoUBA -MaxParallelActions=2 -DisableAdaptiveUnity`). Whole-module unity stress build clean.
+- Automation, each group in its own process, logged foreign errors suppressed: Transport 16/16, Building 18/18, Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Checkpoint 16/16, GameFlow 5/5, Save 8/8, Interaction 9/9, Combat 4/4.
+- Standalone `-game` on TestMap_Building: 3 line types loaded, `Awaken.Transport.Validate` 0 errors.
+
+## Imported FAB assets
+None. Packets use the engine cube.

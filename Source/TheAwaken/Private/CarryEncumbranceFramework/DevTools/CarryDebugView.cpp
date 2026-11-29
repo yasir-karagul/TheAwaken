@@ -11,6 +11,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
 #include "CarryEncumbranceFramework/UCarryComponent.h"
+#include "ItemTransportFramework/DevTools/TransportDebugView.h"
 
 // The file-named outer namespace keeps these helpers apart from other DevTools files in a unity build.
 namespace CarryDebugView{
@@ -41,6 +42,7 @@ namespace{
                     GEngine->AddOnScreenDebugMessage(messageKey++, 0.3f, FColor::White, FString::Printf(TEXT("   [%d] %s%s%s"), index, slot.isOccupied() ? *slot.itemId.ToString() : TEXT("-"), slot.holdsActor ? TEXT(" (actor)") : TEXT(""), index == activeIndex ? TEXT("  <- active") : TEXT("")));
                 }
             }
+            TransportDebugView::appendCarryView(world, messageKey);   // Doc B09: each line, its direction, packets and rider
         }
         return true;
     }

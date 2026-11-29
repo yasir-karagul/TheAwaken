@@ -217,6 +217,27 @@ const FS_LineRecord* UBuildingSubsystem::findLineRecord(const FGuid& lineId) con
     return carrier != nullptr ? carrier->lines.Find(lineId) : nullptr;
 }
 
+void UBuildingSubsystem::removeLine(const FGuid& lineId, E_LineRemovalCause cause){
+    UBuildingRegistryCarrierComponent* carrier = getCarrier();
+    const FS_LineRecord* found = carrier != nullptr ? carrier->lines.Find(lineId) : nullptr;
+    if(found == nullptr){
+        return;
+    }
+    const FS_LineRecord record = *found;   // a copy: listeners read it while the map changes
+    onLineRemoved.Broadcast(record, cause);   // Doc B09: the rider falls, packets drop at the break point
+    carrier->lines.Remove(lineId);   // no refund of its own (S4-F16)
+    TWeakObjectPtr<ABuildingLineActor> actor;
+    if(lineViews.RemoveAndCopyValue(lineId, actor) && actor.IsValid()){
+        actor->Destroy();
+    }
+    BUILD_LOG(Log, this, "Line %s removed (%s)", *lineId.ToString(), *UEnum::GetValueAsString(cause));
+}
+
+ABuildingLineActor* UBuildingSubsystem::findLineActor(const FGuid& lineId) const{
+    const TWeakObjectPtr<ABuildingLineActor>* found = lineViews.Find(lineId);
+    return found != nullptr ? found->Get() : nullptr;
+}
+
 void UBuildingSubsystem::removeLinesAttachedTo(const FGuid& pieceId){
     UBuildingRegistryCarrierComponent* carrier = getCarrier();
     if(carrier == nullptr){
@@ -229,12 +250,7 @@ void UBuildingSubsystem::removeLinesAttachedTo(const FGuid& pieceId){
         }
     }
     for(const FGuid& lineId : doomed){
-        carrier->lines.Remove(lineId);   // no refund of its own (S4-F16)
-        TWeakObjectPtr<ABuildingLineActor> actor;
-        if(lineViews.RemoveAndCopyValue(lineId, actor) && actor.IsValid()){
-            actor->Destroy();   // Doc B09's EndPlay drops what was on it at the break point (ST-06)
-        }
-        BUILD_LOG(Log, this, "Line %s removed: its end %s is gone (3.13)", *lineId.ToString(), *pieceId.ToString());
+        removeLine(lineId, E_LineRemovalCause::EndRemoved);   // 3.13: a line whose end goes away is removed
     }
     // A held first point on that piece is discarded too (S4-F33).
     for(auto iterator = pendingLineStarts.CreateIterator(); iterator; ++iterator){

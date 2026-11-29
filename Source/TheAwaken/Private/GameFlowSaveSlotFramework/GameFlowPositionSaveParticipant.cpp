@@ -3,6 +3,7 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
+#include "ItemTransportFramework/TransportSubsystem.h"
 
 UGameFlowPositionSaveParticipant::UGameFlowPositionSaveParticipant(){
     saveKey = TEXT("Position.Character");   // PROPOSED (decision D8). Never rename or reuse after release (Doc02 19.3)
@@ -18,6 +19,13 @@ bool UGameFlowPositionSaveParticipant::getSnapshotForSave_Implementation(FInstan
     }
     FS_GameFlowPositionRecord record;
     record.location = pawn->GetActorLocation();
+    // Doc B09 3.11 (S4-F11) / Doc R13 3.3: a rider is written at the end the ride heads to; the ride itself continues.
+    if(const UTransportSubsystem* transport = UTransportSubsystem::get(pawn)){
+        FVector rideEnd = FVector::ZeroVector;
+        if(transport->getSavePositionFor(pawn, rideEnd)){
+            record.location = rideEnd;
+        }
+    }
     const AController* controller = pawn->GetController();
     record.yaw = controller != nullptr ? controller->GetControlRotation().Yaw : pawn->GetActorRotation().Yaw;
     snapshot = FInstancedStruct::Make(record);

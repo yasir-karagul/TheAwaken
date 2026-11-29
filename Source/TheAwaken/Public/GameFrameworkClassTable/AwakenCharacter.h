@@ -17,6 +17,7 @@ class UBPC_BuildComponent;
 class UInteractionComponent;
 class UDownedComponent;
 class UShelterComponent;
+class UTransportRiderComponent;
 class UFirstPersonCameraComponent;
 
 UCLASS()
@@ -95,4 +96,8 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UShelterComponent> shelter;
+
+    // Doc B09 guide TR11.1: jump to let go of a line (127b) and the Send request of a line end's storage (3.2).
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UTransportRiderComponent> transportRider;
 };

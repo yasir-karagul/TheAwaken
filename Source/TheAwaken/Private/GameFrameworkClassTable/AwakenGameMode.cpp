@@ -14,6 +14,7 @@
 #include "GameFlowSaveSlotFramework/GameFlowSubsystem.h"
 #include "InteractionCoreFramework/InteractionComponent.h"
 #include "DialogueFramework/DialogueComponent.h"
+#include "ItemTransportFramework/TransportSubsystem.h"
 #include "CarryEncumbranceFramework/UBFL_Carry.h"
 #include "ItemInventoryFramework/UBFL_Inventory.h"
 #include "CraftingFramework/UBFL_Crafting.h"
@@ -176,6 +177,10 @@ void AAwakenGameMode::runStandInCleanups(AController* exiting){
         dialogue->closeDialogue(E_DialogueEndReason::PlayerLeft);
     }
     if(exiting != nullptr && exiting->PlayerState != nullptr){
+        // Doc B09 3.11 (127e): the same, for a leave the session does not own.
+        if(UTransportSubsystem* transport = UTransportSubsystem::get(this)){
+            transport->handlePlayerLeft(exiting->PlayerState);
+        }
         if(UTimeSubsystem* time = UTimeSubsystem::get(this)){
             time->cancelSleepWait(exiting->PlayerState);
         }
@@ -207,6 +212,10 @@ void AAwakenGameMode::runLeaveCleanups(APlayerState* player){
     // while the pawn and the PlayerState still exist. Safe to run twice (the stand-in in runStandInCleanups calls it too).
     if(UDialogueComponent* dialogue = UDialogueComponent::findForPlayerState(player)){
         dialogue->closeDialogue(E_DialogueEndReason::PlayerLeft);
+    }
+    // Doc B09 3.11 (127e): a rider whose connection drops is placed at the end the ride heads to, while the pawn exists.
+    if(UTransportSubsystem* transport = UTransportSubsystem::get(this)){
+        transport->handlePlayerLeft(player);
     }
     if(const APawn* pawn = player->GetPawn()){
         if(UInteractionComponent* interaction = pawn->FindComponentByClass<UInteractionComponent>()){
