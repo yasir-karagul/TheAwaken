@@ -204,7 +204,7 @@ private:
     };
     FPendingNoise capturePendingNoise(AActor* target) const;
     void reportNoise(const FPendingNoise& pending) const;
-    // PLACEHOLDER for Doc B12's hearing entry point (B12 files are empty): logs the call. B12 decides what an enemy does about it.
+    // B18 3.9 noises reach Doc B12 through UCombatServices::reportNoise (the one hearing entry point). B12 decides what an enemy does about it.
     static void reportHearingStimulus(const FVector& location, float loudness, const FGameplayTag& noiseTag, AActor* instigator);
 
     // ---- Messages (Doc02 11) ----

@@ -39,8 +39,9 @@ USTRUCT(BlueprintType)
 struct THEAWAKEN_API FS_InteractionNoise{
     GENERATED_BODY()
 
+    // Doc B12 problem 10: a multiplier on the noise tag's radius in B12's noise list. 1 = the listed radius.
     UPROPERTY(BlueprintReadWrite, Category = "Interaction")
-    float loudness = 0.0f;
+    float loudness = 1.0f;
 
     UPROPERTY(BlueprintReadWrite, Category = "Interaction")
     FGameplayTag noiseTag;

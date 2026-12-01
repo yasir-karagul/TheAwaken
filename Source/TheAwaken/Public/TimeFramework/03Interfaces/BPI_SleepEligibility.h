@@ -19,4 +19,8 @@ public:
 
     UFUNCTION(BlueprintNativeEvent, BlueprintCallable)
     bool hasAwareHostileNearby();
+
+    // Doc B12 guide problem 12 (PROPOSED edit to R12): measured from the sleep object, as B12 3.22 says (A106, XQ-S3-14).
+    UFUNCTION(BlueprintNativeEvent, BlueprintCallable)
+    bool hasAwareHostileNear(FVector location);
 };

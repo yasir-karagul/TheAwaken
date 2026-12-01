@@ -3,6 +3,7 @@
 #include "TimeFramework/TimeMathLibrary.h"
 #include "TimeFramework/02Tags/T_TimeFramework.h"
 #include "TimeFramework/03Interfaces/BPI_SleepEligibility.h"
+#include "InteractionCoreFramework/02Tags/T_InteractionCoreFramework.h"
 #include "GameFrameworkClassTable/TimeCarrierComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -52,6 +53,11 @@ FGameplayTag UTimeSubsystem::requestSleepTimeSkip(APlayerState* player, const FV
     }
     if(!IBPI_SleepEligibility::Execute_canRegisterToSleep(player)){
         return T_Time_FailReason_InScene;
+    }
+    // Doc B12 3.22 (guide problem 11): refused while an enemy nearby is aware, measured from the sleep object (problem 12).
+    if(IBPI_SleepEligibility::Execute_hasAwareHostileNear(player, sleepObjectLocation)){
+        UE_LOG(LogAwakenTime, Log, TEXT("[%s] Sleep refused: an aware enemy is nearby"), *roleName());
+        return T_Interaction_FailReason_EnemyAware;
     }
     // All checks passed. Now change state.
     registrations.RemoveAll([player](const FS_SleepRegistration& entry){
@@ -165,7 +171,7 @@ void UTimeSubsystem::onSleepMonitor(){
         const APawn* pawn = player ? player->GetPawn() : nullptr;
         const bool tooFar = !pawn || FVector::Dist(pawn->GetActorLocation(), registrations[index].sleepObjectLocation) > settings->sleepRegisterRadiusCm;
         const bool stillCounted = player && countStateOf(player) == E_SleepCountState::Counted;
-        const bool hostileNear = player && IBPI_SleepEligibility::Execute_hasAwareHostileNearby(player);
+        const bool hostileNear = player && IBPI_SleepEligibility::Execute_hasAwareHostileNear(player, registrations[index].sleepObjectLocation);
         if(tooFar || !stillCounted || hostileNear){
             registrations.RemoveAt(index);
             UE_LOG(LogAwakenTime, Log, TEXT("[%s] Sleep registration cancelled (tooFar=%d stillCounted=%d hostileNear=%d)"), *roleName(), tooFar, stillCounted, hostileNear);

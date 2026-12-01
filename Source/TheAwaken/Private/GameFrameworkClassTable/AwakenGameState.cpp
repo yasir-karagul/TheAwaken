@@ -5,6 +5,7 @@
 #include "GameFrameworkClassTable/DifficultyCarrierComponent.h"
 #include "GameFrameworkClassTable/BuildingRegistryCarrierComponent.h"
 #include "GameFrameworkClassTable/CutTreesCarrierComponent.h"
+#include "AINPCFramework/EnemyZoneCarrierComponent.h"
 #include "ProgressionFramework/ProgressionComponent.h"
 #include "TimeFramework/TimeSaveParticipant.h"
 #include "WeatherFramework/WeatherSaveParticipant.h"
@@ -21,6 +22,7 @@ AAwakenGameState::AAwakenGameState(){
     buildingRegistryCarrier = CreateDefaultSubobject<UBuildingRegistryCarrierComponent>(TEXT("BuildingRegistryCarrier"));
     progression = CreateDefaultSubobject<UProgressionComponent>(TEXT("Progression"));
     cutTreesCarrier = CreateDefaultSubobject<UCutTreesCarrierComponent>(TEXT("CutTreesCarrier"));
+    enemyZoneCarrier = CreateDefaultSubobject<UEnemyZoneCarrierComponent>(TEXT("EnemyZoneCarrier"));
     timeSave = CreateDefaultSubobject<UTimeSaveParticipant>(TEXT("TimeSave"));
     weatherSave = CreateDefaultSubobject<UWeatherSaveParticipant>(TEXT("WeatherSave"));
     progressionSave = CreateDefaultSubobject<UProgressionSaveParticipant>(TEXT("ProgressionSave"));

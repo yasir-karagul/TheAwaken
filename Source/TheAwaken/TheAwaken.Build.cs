@@ -22,7 +22,9 @@ public class TheAwaken : ModuleRules
 			"UMG", "Slate", "SlateCore", "CommonUI",   // Doc B16: the widget base classes sit in public headers (cover, bridge, failure dialogue)
 			"CommonInput",      // Doc B17: FUIInputConfig and the input mode types used by the screens
 			"Niagara",          // Doc R15: UNiagaraSystem, UNiagaraComponent, UNiagaraFunctionLibrary (VFX framework)
-			"Landscape"         // Doc B01 (BD36): ALandscapeProxy is real ground for building pieces
+			"Landscape",        // Doc B01 (BD36): ALandscapeProxy is real ground for building pieces
+			"AIModule", "NavigationSystem",                 // Doc B12: AAIController, AI Perception, path following, the nav mesh
+			"StateTreeModule", "GameplayStateTreeModule"    // Doc B12 §14: StateTree tasks, conditions and UStateTreeAIComponent
 		});
 		PrivateDependencyModuleNames.AddRange(new string[] { "AssetRegistry" });   // Camera guide step 1: DA_ScreenEffectMapping data check
 		PrivateDependencyModuleNames.Add("MoviePlayer");   // Doc B16: the engine-level loading screen of the MoviePlayer bridge

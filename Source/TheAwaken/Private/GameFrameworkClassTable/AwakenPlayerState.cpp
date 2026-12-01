@@ -1,5 +1,6 @@
 // Private/GameFrameworkClassTable/AwakenPlayerState.cpp
 #include "GameFrameworkClassTable/AwakenPlayerState.h"
+#include "AINPCFramework/AINPCLibrary.h"
 #include "SessionLobbyFramework/SessionSubsystem.h"
 #include "GameFrameworkClassTable/AwakenPlayerController.h"
 #include "GameFrameworkClassTable/AwakenCharacter.h"
@@ -205,8 +206,11 @@ void AAwakenPlayerState::setOpeningSceneDone_Implementation(bool done){
 }
 
 bool AAwakenPlayerState::hasAwareHostileNearby_Implementation(){
-    // Forwards to IsPlayerDetected of Doc B12 3.22 once the AI framework exists.
-    return false;
+    return UAINPCLibrary::isPlayerDetected(this);   // Doc B12 3.22, measured from the pawn
+}
+
+bool AAwakenPlayerState::hasAwareHostileNear_Implementation(FVector location){
+    return UAINPCLibrary::isPlayerDetected(this, location, true);   // Doc B12 3.22, measured from the sleep object
 }
 
 // ---- Stats (Doc R08) and Ability & Action (Doc R04) -------------------------------------------------------

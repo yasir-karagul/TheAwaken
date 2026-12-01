@@ -6,7 +6,8 @@
 #include "CheckpointRespawnFramework/03Interfaces/BPI_CheckpointGuardService.h"
 #include "CheckpointStubs.generated.h"
 
-// TEMPORARY STUB — owners: Doc B12 (zones) and Doc R14 (guards). Every zone is clear; no guard ever spawns; requests are recorded.
+// STUB — replaced by UAIServices when Doc B12 is initialized (zones; guards forwarded to Doc R14). Every zone is clear; no guard ever spawns;
+// requests are recorded. Kept for B02's own tests.
 UCLASS()
 class UStubCheckpointGuardService : public UObject, public IBPI_CheckpointGuardService{
     GENERATED_BODY()

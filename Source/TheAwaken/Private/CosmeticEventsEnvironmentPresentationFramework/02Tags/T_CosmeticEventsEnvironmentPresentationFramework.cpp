@@ -23,6 +23,8 @@ UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_PieceCollapsed, "Cosmetic.Event
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Building_BlueprintStep, "Cosmetic.Event.Building.BlueprintStep");     // Doc B01 guide BU1.4
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_AI_ThreatWarned, "Cosmetic.Event.AI.ThreatWarned");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_AI_ZoneCleared, "Cosmetic.Event.AI.ZoneCleared");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_AI_PhaseChanged, "Cosmetic.Event.AI.PhaseChanged");
+UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_AI_Pain, "Cosmetic.Event.AI.Pain");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Carry_Picked, "Cosmetic.Event.Carry.Picked");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Carry_Dropped, "Cosmetic.Event.Carry.Dropped");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_World_Splash, "Cosmetic.Event.World.Splash");
@@ -67,6 +69,8 @@ namespace CosmeticEnvironmentTags{
             tags.Add(T_Cosmetic_Event_Building_BlueprintStep.GetTag());
             tags.Add(T_Cosmetic_Event_AI_ThreatWarned.GetTag());
             tags.Add(T_Cosmetic_Event_AI_ZoneCleared.GetTag());
+            tags.Add(T_Cosmetic_Event_AI_PhaseChanged.GetTag());
+            tags.Add(T_Cosmetic_Event_AI_Pain.GetTag());
             tags.Add(T_Cosmetic_Event_Carry_Picked.GetTag());
             tags.Add(T_Cosmetic_Event_Carry_Dropped.GetTag());
             tags.Add(T_Cosmetic_Event_World_Splash.GetTag());

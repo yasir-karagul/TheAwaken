@@ -1,4 +1,5 @@
 #include "CombatFramework/CombatComponent.h"
+#include "AINPCFramework/02Tags/T_AINPCFramework.h"
 #include "CombatFramework/AwakenProjectile.h"
 #include "CombatFramework/CombatLibrary.h"
 #include "CombatFramework/CombatMath.h"
@@ -123,6 +124,10 @@ void UCombatComponent::strikeTarget(AActor* target, const FHitResult& hit, const
     // R03 3.5: every hit that reached the damage order and was not refused at step 1 wears the weapon, dodged and blocked hits included.
     if(!result.isRefused){
         applyDurabilityLoss(instanceId, weapon.itemId);
+        // Doc B12 (A87 item 82): a melee hit is a loud action, heard through the same seam as the firearm shot.
+        if(const UCombatServices* services = UCombatServices::get(this)){
+            services->reportNoise(damageEvent.hitLocation, 1.0f, T_Noise_Fight.GetTag(), GetOwner());
+        }
     }
 }
 

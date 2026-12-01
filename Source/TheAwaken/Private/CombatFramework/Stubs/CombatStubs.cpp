@@ -14,5 +14,5 @@ bool UStubCombatFaction::isEnemy_Implementation(AActor* actor){
 }
 
 void UStubCombatNoise::reportNoise_Implementation(FVector location, float loudness, FGameplayTag noiseTag, AActor* instigator){
-    UE_LOG(LogAwakenCombat, Log, TEXT("hearing stimulus (PLACEHOLDER for Doc B12): %s at %s, loudness %.2f, tag %s"), *GetNameSafe(instigator), *location.ToCompactString(), loudness, *noiseTag.ToString());
+    UE_LOG(LogAwakenCombat, Log, TEXT("hearing stimulus (stub, Doc B12 not registered): %s at %s, loudness %.2f, tag %s"), *GetNameSafe(instigator), *location.ToCompactString(), loudness, *noiseTag.ToString());
 }
