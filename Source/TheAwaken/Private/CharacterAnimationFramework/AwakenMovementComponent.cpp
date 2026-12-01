@@ -18,7 +18,9 @@
 #include "CombatFramework/CombatServices.h"
 #include "CombatFramework/01Structs/S_CombatFramework.h"
 #include "CombatFramework/02Tags/T_CombatFramework.h"
+#include "CosmeticEventsEnvironmentPresentationFramework/AwakenWaterBody.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/WaterRegistrySubsystem.h"
+#include "WeatherFramework/WeatherSubsystem.h"
 #include "DialogueFramework/02Tags/T_DialogueFramework.h"
 #include "InteractionCoreFramework/02Tags/T_InteractionCoreFramework.h"
 #include "ItemTransportFramework/TransportSubsystem.h"
@@ -100,6 +102,8 @@ void FAwakenSavedMove::Clear(){
     FSavedMove_Character::Clear();
     climbRequest = E_ClimbRequest::None;
     climbTarget = nullptr;
+    savedSprint = false;
+    savedSqueezing = false;
 }
 
 void FAwakenSavedMove::SetMoveFor(ACharacter* character, float deltaTime, const FVector& newAccel, FNetworkPredictionData_Client_Character& clientData){
@@ -107,6 +111,8 @@ void FAwakenSavedMove::SetMoveFor(ACharacter* character, float deltaTime, const 
     if(const UAwakenMovementComponent* movement = character != nullptr ? Cast<UAwakenMovementComponent>(character->GetCharacterMovement()) : nullptr){
         climbRequest = movement->pendingClimbRequest;
         climbTarget = movement->pendingClimbTarget;
+        savedSprint = movement->hasTag(T_Action_Sprint);   // the owner's own tag, which is current on the owner
+        savedSqueezing = movement->squeezing;              // SetMoveFor runs before the move, so this is the state it starts from
     }
 }
 
@@ -115,6 +121,7 @@ void FAwakenSavedMove::PrepMoveFor(ACharacter* character){
     if(UAwakenMovementComponent* movement = character != nullptr ? Cast<UAwakenMovementComponent>(character->GetCharacterMovement()) : nullptr){
         movement->pendingClimbRequest = climbRequest;
         movement->pendingClimbTarget = climbTarget;
+        movement->applySqueezeHeight(savedSqueezing);   // a replay starts from the squeeze the live move started from
     }
 }
 
@@ -123,7 +130,18 @@ bool FAwakenSavedMove::CanCombineWith(const FSavedMovePtr& newMove, ACharacter* 
     if(climbRequest != E_ClimbRequest::None || (other != nullptr && other->climbRequest != E_ClimbRequest::None)){
         return false;
     }
+    if(other != nullptr && (savedSprint != other->savedSprint || savedSqueezing != other->savedSqueezing)){
+        return false;
+    }
     return FSavedMove_Character::CanCombineWith(newMove, character, maxDelta);
+}
+
+uint8 FAwakenSavedMove::GetCompressedFlags() const{
+    uint8 flags = FSavedMove_Character::GetCompressedFlags();
+    if(savedSprint){
+        flags |= FLAG_Custom_0;   // Step 6 fallback: the host reads the owner's sprint in the same move
+    }
+    return flags;
 }
 
 FAwakenPredictionData::FAwakenPredictionData(const UCharacterMovementComponent& movement)
@@ -152,8 +170,8 @@ void UAwakenMovementComponent::BeginPlay(){
     if(CharacterOwner != nullptr){
         carry = CharacterOwner->FindComponentByClass<UCarryComponent>();
         combat = CharacterOwner->FindComponentByClass<UCombatComponent>();
+        defaultCrouchedHalfHeight = GetCrouchedHalfHeight();
         if(UCapsuleComponent* capsule = CharacterOwner->GetCapsuleComponent()){
-            standingHalfHeight = capsule->GetUnscaledCapsuleHalfHeight();
             capsule->OnComponentBeginOverlap.AddUniqueDynamic(this, &UAwakenMovementComponent::onCapsuleBeginOverlap);
             capsule->OnComponentEndOverlap.AddUniqueDynamic(this, &UAwakenMovementComponent::onCapsuleEndOverlap);
         }
@@ -255,8 +273,8 @@ void UAwakenMovementComponent::unbindAbilitySystem(){
 
 void UAwakenMovementComponent::onWatchedTagChanged(const FGameplayTag tag, int32 newCount){
     speedCacheDirty = true;
-    if(tag == T_Action_Crouch){
-        bWantsToCrouch = newCount > 0;   // the engine resizes the capsule, never the ability (Step 5 item 4)
+    if(tag == T_Action_Crouch && !squeezing){
+        bWantsToCrouch = newCount > 0;   // the engine resizes the capsule, never the ability (Step 5 item 4); a squeeze holds its own crouch
     }
     if(tag == T_Player_State_Incapacitated && newCount > 0 && CharacterOwner != nullptr && CharacterOwner->HasAuthority()){
         endClimb(E_ClimbEndReason::HealthZero);   // Downed, Restrained: the climb ends first, then B02 runs (S4-F10)
@@ -266,6 +284,48 @@ void UAwakenMovementComponent::onWatchedTagChanged(const FGameplayTag tag, int32
 bool UAwakenMovementComponent::hasTag(const FGameplayTag& tag) const{
     const UAbilitySystemComponent* ability = abilitySystem.Get();
     return ability != nullptr && tag.IsValid() && ability->HasMatchingGameplayTag(tag);
+}
+
+bool UAwakenMovementComponent::isSprintActive() const{
+    if(CharacterOwner != nullptr && CharacterOwner->HasAuthority() && CharacterOwner->GetRemoteRole() == ROLE_AutonomousProxy){
+        // The host, for a remote player: the owner's flag, but only while the host's own tag is there, or briefly after the flag rose
+        // (the tag comes a round trip late). A flag without the ability (no stamina, blocked) is refused once the grace is over.
+        if(!moveSprintFlag){
+            return false;
+        }
+        if(hasTag(T_Action_Sprint)){
+            return true;
+        }
+        const UWorld* world = GetWorld();
+        const float grace = tuning != nullptr ? tuning->sprintFlagGraceSeconds : 0.0f;
+        return world != nullptr && world->GetTimeSeconds() - sprintFlagRoseAt <= grace;
+    }
+    if(isReplayingMoves){
+        return moveSprintFlag;   // the owner's replay runs the sprint the live move ran
+    }
+    return hasTag(T_Action_Sprint);
+}
+
+void UAwakenMovementComponent::UpdateFromCompressedFlags(uint8 flags){
+    Super::UpdateFromCompressedFlags(flags);
+    // Runs on the host for every move of a remote owner, and on the owner for every replayed move.
+    const bool isFlagSet = (flags & FSavedMove_Character::FLAG_Custom_0) != 0;
+    if(isFlagSet && !moveSprintFlag){
+        const UWorld* world = GetWorld();
+        sprintFlagRoseAt = world != nullptr ? world->GetTimeSeconds() : 0.0;
+    }
+    moveSprintFlag = isFlagSet;
+}
+
+bool UAwakenMovementComponent::ClientUpdatePositionAfterServerUpdate(){
+    isReplayingMoves = true;
+    const bool result = Super::ClientUpdatePositionAfterServerUpdate();
+    isReplayingMoves = false;
+    // The replay changed no state message; the state is settled once, from where the replay left the owner.
+    if(CharacterOwner != nullptr && CharacterOwner->GetLocalRole() == ROLE_AutonomousProxy){
+        setLocomotionState(computeLocomotionState());
+    }
+    return result;
 }
 
 bool UAwakenMovementComponent::isInputLocked() const{
@@ -295,7 +355,9 @@ float UAwakenMovementComponent::GetMaxSpeed() const{
     }
     float base = Super::GetMaxSpeed();
     if(MovementMode == MOVE_Walking && tuning != nullptr){
-        if(hasTag(T_Action_Sprint)){
+        if(squeezing){
+            base = tuning->squeezeSpeed;
+        }else if(isSprintActive()){
             base = tuning->sprintSpeed;
         }else if(IsCrouching()){
             base = tuning->crouchSpeed;
@@ -376,12 +438,15 @@ E_LocomotionState UAwakenMovementComponent::computeLocomotionState() const{
     if(MovementMode == MOVE_Custom){
         return stateOfCustomMode(static_cast<E_CustomMoveMode>(CustomMovementMode));
     }
+    if(squeezing){
+        return E_LocomotionState::Squeeze;   // Walking on the squeezed crouch capsule
+    }
     if(IsCrouching()){
         return E_LocomotionState::Crouch;
     }
     const float threshold = tuning != nullptr ? tuning->movingSpeedThreshold : 10.0f;
     const bool isMoving = Velocity.Size2D() > threshold;
-    if(hasTag(T_Action_Sprint) && isMoving){
+    if(isSprintActive() && isMoving){
         return E_LocomotionState::Sprint;
     }
     return isMoving ? E_LocomotionState::Walk : E_LocomotionState::Idle;
@@ -475,8 +540,8 @@ void UAwakenMovementComponent::OnMovementUpdated(float deltaSeconds, const FVect
         fallApexZ = FMath::Max(fallApexZ, UpdatedComponent->GetComponentLocation().Z);
         lastFallVelocityZ = Velocity.Z;
     }
-    if(CharacterOwner != nullptr && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy){
-        setLocomotionState(computeLocomotionState());   // the owner and the host; a proxy takes the replicated value
+    if(CharacterOwner != nullptr && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy && !isReplayingMoves){
+        setLocomotionState(computeLocomotionState());   // the owner and the host; a proxy takes the replicated value; a replay settles once after
     }
 }
 
@@ -507,9 +572,6 @@ void UAwakenMovementComponent::PhysCustom(float deltaTime, int32 iterations){
     switch(static_cast<E_CustomMoveMode>(CustomMovementMode)){
         case E_CustomMoveMode::Climb:
             physClimb(deltaTime);
-            break;
-        case E_CustomMoveMode::Squeeze:
-            physSqueeze(deltaTime);
             break;
         case E_CustomMoveMode::Dodge:
             physDodge(deltaTime);
@@ -551,8 +613,14 @@ FGameplayTag UAwakenMovementComponent::canBeginClimb(AActor* target) const{
             return T_Interaction_FailReason_NotAllowedInState;   // 5
         }
     }
-    if(IBPI_Climbable::Execute_isOccupied(target)){
+    // A replay re-runs the move that began this climb, and by then the piece's replicated occupant may already be this character.
+    if(!isReplayingMoves && IBPI_Climbable::Execute_isOccupied(target)){
         return T_Interaction_FailReason_InUse;                // 6: someone is already on it
+    }
+    // The request rides in the move, past B18's range check, so the reach is checked here too (distance from the capsule to the route).
+    if(tuning != nullptr && tuning->climbReachDistance > 0.0f
+        && FMath::PointDistToSegment(UpdatedComponent->GetComponentLocation(), route.bottomPoint, route.topPoint) > tuning->climbReachDistance){
+        return T_Interaction_FailReason_OutOfRange;
     }
     return FGameplayTag();
 }
@@ -616,7 +684,9 @@ FGameplayTag UAwakenMovementComponent::beginClimbNow(AActor* target){
     // Validate everything first and change state last (Doc02 6).
     const FGameplayTag reason = canBeginClimb(target);
     if(reason.IsValid()){
-        CHARACTER_LOG(Log, CharacterOwner, "climb on %s refused: %s", *GetNameSafe(target), *reason.ToString());
+        if(!isReplayingMoves){   // a replay must not repeat a refusal
+            CHARACTER_LOG(Log, CharacterOwner, "climb on %s refused: %s", *GetNameSafe(target), *reason.ToString());
+        }
         return reason;
     }
     const FS_ClimbRoute route = IBPI_Climbable::Execute_getClimbRoute(target);
@@ -882,10 +952,19 @@ void UAwakenMovementComponent::CalcVelocity(float deltaTime, float friction, boo
         return;
     }
     // 3.15: always pushed; at or above the threshold also slowed and struggling, while there is move input (A100).
-    lastFlow = waterRegistry->getFlowAt(UpdatedComponent->GetComponentLocation());
+    const FVector location = UpdatedComponent->GetComponentLocation();
+    lastFlow = waterRegistry->getFlowAt(location);
     Velocity += lastFlow * tuning->currentPushScale;
-    const float strength = lastFlow.Size() / FMath::Max(1.0f, tuning->currentFullStrength);
-    const bool isStrugglingNow = strength >= tuning->strongCurrentThreshold && !Acceleration.IsNearlyZero();
+    // The strength and the threshold are Weather's (Doc B14 3.7), replicated, so the host and the owner agree.
+    bool isStrongCurrent = false;
+    const AAwakenWaterBody* body = waterRegistry->findBodyAt(location);
+    if(body != nullptr && body->hasCurrent()){
+        if(const UWeatherSubsystem* weather = UWeatherSubsystem::get(this)){
+            const float threshold = weather->getStrongCurrentThreshold();
+            isStrongCurrent = threshold > 0.0f && weather->getRiverStrength(body->bodyId) >= threshold;
+        }
+    }
+    const bool isStrugglingNow = isStrongCurrent && !Acceleration.IsNearlyZero();
     if(isStrugglingNow != isStrugglingInCurrent){
         isStrugglingInCurrent = isStrugglingNow;
         speedCacheDirty = true;
@@ -894,83 +973,86 @@ void UAwakenMovementComponent::CalcVelocity(float deltaTime, float friction, boo
 
 // ================================================================ squeeze (Step 10)
 
+// Squeeze runs inside Walking on the engine's crouch, not as a custom mode: while it lasts the crouch height is the squeezed height from data,
+// bWantsToCrouch is held and the speed is squeezeSpeed. The engine then owns the capsule resize, the mesh offset, its prediction (the crouch
+// flag rides in every move), floor finding, steps and the refusal to stand where there is no room. The locomotion state is still Squeeze.
+// E_CustomMoveMode::Squeeze stays declared for the guide's table and is unused.
+
 bool UAwakenMovementComponent::isSqueezing() const{
-    return MovementMode == MOVE_Custom && CustomMovementMode == static_cast<uint8>(E_CustomMoveMode::Squeeze);
+    return squeezing;
+}
+
+bool UAwakenMovementComponent::doesCapsuleFitAt(const FVector& feet, float unscaledHalfHeight) const{
+    const UWorld* world = GetWorld();
+    if(world == nullptr || CharacterOwner == nullptr){
+        return true;
+    }
+    const UCapsuleComponent* capsule = CharacterOwner->GetCapsuleComponent();
+    const float scale = capsule->GetShapeScale();
+    const float halfHeight = unscaledHalfHeight * scale;
+    FCollisionQueryParams params(SCENE_QUERY_STAT(AwakenSqueeze), false, CharacterOwner);
+    FCollisionResponseParams response;
+    InitCollisionParams(params, response);
+    // One centimetre of air under the probe, so touching the floor is not counted as overlapping it.
+    return !world->OverlapBlockingTestByChannel(feet + FVector(0.0f, 0.0f, halfHeight + 1.0f), FQuat::Identity, UpdatedComponent->GetCollisionObjectType(),
+        FCollisionShape::MakeCapsule(capsule->GetScaledCapsuleRadius(), halfHeight), params, response);
 }
 
 bool UAwakenMovementComponent::traceNarrowGap() const{
-    const UWorld* world = GetWorld();
-    if(world == nullptr || tuning == nullptr || CharacterOwner == nullptr){
+    if(tuning == nullptr || CharacterOwner == nullptr){
         return false;
     }
     FVector direction = Acceleration.GetSafeNormal2D();
     if(direction.IsNearlyZero()){
         direction = CharacterOwner->GetActorForwardVector().GetSafeNormal2D();
     }
-    const float radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
-    const FVector feet = getFeetLocation();
-    const FVector ahead = feet + direction * tuning->squeezeTraceDistance;
-    FCollisionQueryParams params(SCENE_QUERY_STAT(AwakenSqueeze), false, CharacterOwner);
-    const ECollisionChannel channel = UpdatedComponent->GetCollisionObjectType();
+    const FVector ahead = getFeetLocation() + direction * tuning->squeezeTraceDistance;
     // Too low to stand, wide and high enough for the squeezed capsule.
-    const bool isStandingBlocked = world->OverlapBlockingTestByChannel(ahead + FVector(0.0f, 0.0f, standingHalfHeight + 1.0f), FQuat::Identity, channel, FCollisionShape::MakeCapsule(radius, standingHalfHeight), params);
-    const bool isSqueezedFree = !world->OverlapBlockingTestByChannel(ahead + FVector(0.0f, 0.0f, tuning->squeezeCapsuleHalfHeight + 1.0f), FQuat::Identity, channel, FCollisionShape::MakeCapsule(radius, tuning->squeezeCapsuleHalfHeight), params);
-    return isStandingBlocked && isSqueezedFree;
+    return !doesCapsuleFitAt(ahead, CharacterOwner->GetDefaultHalfHeight()) && doesCapsuleFitAt(ahead, tuning->squeezeCapsuleHalfHeight);
 }
 
 bool UAwakenMovementComponent::hasRoomToStand() const{
-    const UWorld* world = GetWorld();
-    if(world == nullptr || CharacterOwner == nullptr){
-        return true;
-    }
-    const float radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
-    FCollisionQueryParams params(SCENE_QUERY_STAT(AwakenStand), false, CharacterOwner);
-    return !world->OverlapBlockingTestByChannel(getFeetLocation() + FVector(0.0f, 0.0f, standingHalfHeight + 1.0f), FQuat::Identity, UpdatedComponent->GetCollisionObjectType(), FCollisionShape::MakeCapsule(radius, standingHalfHeight), params);
+    return CharacterOwner == nullptr || doesCapsuleFitAt(getFeetLocation(), CharacterOwner->GetDefaultHalfHeight());
 }
 
 void UAwakenMovementComponent::updateSqueezeState(){
-    if(tuning == nullptr || (Acceleration.IsNearlyZero() && !isSqueezing())){
+    if(tuning == nullptr || CharacterOwner == nullptr){
         return;
     }
-    if(!isSqueezing() && MovementMode == MOVE_Walking && !hasTag(T_Carry_State_Active) && (carry == nullptr || !carry->isCarryActive()) && traceNarrowGap()){
+    if(squeezing){
+        bWantsToCrouch = true;   // the engine keeps the squeezed capsule until there is room, whatever the Crouch tag does
+    }
+    // Starts on the ground only; no trace without move input unless already squeezing.
+    if(!squeezing && (!IsMovingOnGround() || Acceleration.IsNearlyZero())){
+        return;
+    }
+    if(!squeezing && !hasTag(T_Carry_State_Active) && (carry == nullptr || !carry->isCarryActive()) && traceNarrowGap()){
         beginSqueeze();   // never while carrying (3.6, Index A93)
-    }else if(isSqueezing() && hasRoomToStand() && !traceNarrowGap()){
+    }else if(squeezing && hasRoomToStand() && !traceNarrowGap()){
         endSqueeze();
     }
+}
+
+void UAwakenMovementComponent::applySqueezeHeight(bool isSqueezed){
+    squeezing = isSqueezed && tuning != nullptr;
+    SetCrouchedHalfHeight(squeezing ? tuning->squeezeCapsuleHalfHeight : defaultCrouchedHalfHeight);
 }
 
 void UAwakenMovementComponent::beginSqueeze(){
-    UCapsuleComponent* capsule = CharacterOwner->GetCapsuleComponent();
-    const FVector feet = getFeetLocation();
-    standingHalfHeight = capsule->GetUnscaledCapsuleHalfHeight();
-    capsule->SetCapsuleSize(capsule->GetUnscaledCapsuleRadius(), tuning->squeezeCapsuleHalfHeight);
-    UpdatedComponent->SetWorldLocation(feet + FVector(0.0f, 0.0f, tuning->squeezeCapsuleHalfHeight + 1.0f), false, nullptr, ETeleportType::TeleportPhysics);
-    SetMovementMode(MOVE_Custom, static_cast<uint8>(E_CustomMoveMode::Squeeze));
+    if(IsCrouching()){
+        UnCrouch(false);   // crouched at the normal height: stand first, so the engine crouches again at the squeezed height
+    }
+    applySqueezeHeight(true);
+    bWantsToCrouch = true;
 }
 
 void UAwakenMovementComponent::endSqueeze(){
-    UCapsuleComponent* capsule = CharacterOwner->GetCapsuleComponent();
-    const FVector feet = getFeetLocation();
-    capsule->SetCapsuleSize(capsule->GetUnscaledCapsuleRadius(), standingHalfHeight);
-    UpdatedComponent->SetWorldLocation(feet + FVector(0.0f, 0.0f, standingHalfHeight + 1.0f), false, nullptr, ETeleportType::TeleportPhysics);
-    SetMovementMode(MOVE_Walking);
-}
-
-void UAwakenMovementComponent::physSqueeze(float deltaTime){
-    if(tuning == nullptr){
-        endSqueeze();
-        return;
+    applySqueezeHeight(false);
+    if(IsCrouching()){
+        UnCrouch(false);   // the engine re-crouches at the normal height next move if the Crouch tag still asks for it
     }
-    Velocity = Acceleration.GetSafeNormal2D() * tuning->squeezeSpeed * getSpeedMultiplier();
-    const FVector delta = Velocity * deltaTime;
-    if(delta.IsNearlyZero()){
-        return;
-    }
-    FHitResult hit;
-    SafeMoveUpdatedComponent(delta, UpdatedComponent->GetComponentQuat(), true, hit);
-    if(hit.IsValidBlockingHit()){
-        SlideAlongSurface(delta, 1.0f - hit.Time, hit.Normal, hit, true);
-    }
+    // Back to what the Crouch tag asks for. On the host for a remote player the owner's flag in the next move decides.
+    bWantsToCrouch = hasTag(T_Action_Crouch);
 }
 
 // ================================================================ rope ride (Step 10, through Doc B09's IBPI_RideMovement)

@@ -138,7 +138,7 @@ Patches to Mohamed's frameworks are applied directly (no approval needed). They 
 5. **The climb press:** B18 runs `interact` on the host, so a press reaches the host first. The climbable then sends a Client RPC to the owner, which writes the request into its next move (`handleClimbPress`). The begin is predicted from there, one round trip after the press, and B18 is not changed.
 6. **Jump lets go** of a climb through the jump flag inside the predicted move, not a separate Release request. `requestReleaseClimb` still exists for code. On a rope ride the jump asks B09 (`releaseRide`) on the host.
 7. **Swimming:** `AAwakenWaterBody` is not an engine water volume, so `IsInWater` and `ImmersionDepth` are overridden from the water registry; the engine's swimming mode does the rest. The overlap count uses the body's `SwimVolume` component tag.
-8. **Strong current strength:** the flow speed divided by `currentFullStrength` (data), because Doc B14's `getRiverStrength(BodyId)` does not exist in the project.
+8. **Strong current strength:** ~~the flow speed divided by `currentFullStrength`, because B14's `getRiverStrength` does not exist~~. **Corrected 2026-12-01 (section 10):** that function does exist (`UWeatherSubsystem::getRiverStrength`), and the strength and threshold now come from Weather.
 9. **Context montages:** the message router's untyped listener is private, so only payloads R07 knows can start a montage. That means `Cosmetic.Received` rows (matched on `matchEventTag`) and `Interaction.HoldStarted` / `HoldCancelled` rows (matched on the target's interaction tag). This covers harvest, the escape hold, the build gesture and weapon break; any other row logs a Warning.
 10. **The speed rules** in content are PROPOSED: Hunger T2 0.95, Thirst T2 0.95, Fatigue T2 0.9, Illness T3 0.9, LowHealth 0.85, WeaponCharge 0.6 (the designer's numbers to confirm, problem 7).
 11. **Movement noise tags** are empty in content (Doc B12 has not named the `Noise.*` leaves).
@@ -238,3 +238,33 @@ Not covered by automation: guide 8.4 tests 4 (river map), 5 (ragdoll), and 6–1
 ## 9. Imported FAB assets
 
 None.
+
+---
+
+## 10. Follow-up 2026-12-01: five fixes taken from the comparison with Mohamed's version
+
+Source: `Reports/DocR07_Comparison_Mohamed_vs_Yasir.md`, section 5. Mohamed's zip itself was **not** applied. Only our code changed.
+
+| # | Fix | Where |
+| --- | --- | --- |
+| 1 | **Strong current:** the strength is `UWeatherSubsystem::getRiverStrength(body->bodyId)` against `getStrongCurrentThreshold()` (Doc B14 3.7, replicated). This corrects deviation 8; `currentFullStrength` and R07's own `strongCurrentThreshold` are removed. The push is unchanged (`getFlowAt` × `currentPushScale`) | `AwakenMovementComponent.cpp` `CalcVelocity` |
+| 2 | **Sprint prediction:** the saved move carries the owner's `Action.Sprint` as `FLAG_Custom_0`, and a move with a different sprint is never merged. The host honours the flag for a remote player only while its own `Action.Sprint` is present, or for `sprintFlagGraceSeconds` after the flag rose, because the tag arrives a round trip late. A flag without the ability (no stamina, blocked) is refused once the grace ends. A replay uses the saved flag | `FAwakenSavedMove::GetCompressedFlags`, `UpdateFromCompressedFlags`, `isSprintActive` |
+| 3 | **Squeeze:** Walking plus the engine's crouch at `squeezeCapsuleHalfHeight`, through `SetCrouchedHalfHeight`, instead of a custom mode with a manual `SetCapsuleSize`. The engine now owns the capsule, its prediction, floor finding, steps and the stand-up check. The speed is `squeezeSpeed`, and the locomotion state is still Squeeze. The saved move keeps the squeeze it started from, so a replay restores the height. A Crouch tag change cannot drop a squeeze. `physSqueeze` is deleted; `E_CustomMoveMode::Squeeze` is kept but unused | squeeze block, `computeLocomotionState`, `GetMaxSpeed`, `onWatchedTagChanged` |
+| 4 | **Replay guard:** the owner's replay after a correction skips the occupied check, because the replicated occupant can already be this character. It logs no refusal and raises no state change mid-replay; the state is settled once after the replay (`ClientUpdatePositionAfterServerUpdate`) | `canBeginClimb`, `beginClimbNow`, `OnMovementUpdated` |
+| 5 | **Host reach check:** a climb request that rides in the move skips B18's range check, so `canBeginClimb` refuses with `Interaction.FailReason.OutOfRange` beyond `climbReachDistance` from the route | `canBeginClimb` |
+
+### Files
+
+| File | Change |
+| --- | --- |
+| `Public/CharacterAnimationFramework/AwakenMovementComponent.h` | `savedSprint` and `savedSqueezing` on the saved move, plus `GetCompressedFlags`; `UpdateFromCompressedFlags` and `ClientUpdatePositionAfterServerUpdate` overrides; `isSprintActive`, `doesCapsuleFitAt`, `applySqueezeHeight`; members `squeezing`, `defaultCrouchedHalfHeight`, `moveSprintFlag`, `sprintFlagRoseAt` and `isReplayingMoves`; `physSqueeze` and `standingHalfHeight` removed |
+| `Private/CharacterAnimationFramework/AwakenMovementComponent.cpp` | The five fixes above; includes `AwakenWaterBody.h` and `WeatherSubsystem.h` |
+| `Public/CharacterAnimationFramework/DA_MovementTuning.h` | Removed `strongCurrentThreshold` and `currentFullStrength`. Added `sprintFlagGraceSeconds` (Prediction) and `climbReachDistance` (Climb), both PROPOSED |
+| `Private/CharacterAnimationFramework/DA_MovementTuning.cpp` | The data check requires the two new fields and no longer the two removed ones |
+| `Content/Awaken/Character/DA_MovementTuning.uasset` | `sprintFlagGraceSeconds` 0.5, `climbReachDistance` 300 (B18's `interactionRange`), set headlessly (`UnrealEditor-Cmd -run=pythonscript`) |
+
+### Build and tests
+- Editor Development build: **Succeeded**, 0 warnings. The unity stress build was not re-run.
+- Each group in its own process, logged foreign errors suppressed (see the status file): Character 8/8, Combat 4/4, Transport 16/16, Building 18/18, GameFlow 5/5, Carry 10/10, Interaction 9/9, Checkpoint 16/16, Survival 6/6.
+- Still not measured: the bad-network correction counts (Step 6), which are what fixes 2–4 are for, and a squeeze through a real gap in a map.
+

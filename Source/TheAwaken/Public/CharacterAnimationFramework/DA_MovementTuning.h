@@ -27,6 +27,10 @@ public:
         });
     }
 
+    // ---- prediction (Step 6) ----
+    // PROPOSED: how long the host honours the owner's sprint flag before its own Action.Sprint arrives (the tag is a round trip late).
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prediction", meta = (ClampMin = "0")) float sprintFlagGraceSeconds = 0.0f;
+
     // ---- speeds (3.5, 3.6), cm/s ----
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Speed", meta = (ClampMin = "0")) float walkSpeed = 0.0f;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Speed", meta = (ClampMin = "0")) float sprintSpeed = 0.0f;
@@ -45,11 +49,9 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "180")) float ropeRideLookLimit = 0.0f;
 
     // ---- water (3.15) ----
-    // 0..1 of currentFullStrength. At or above it the swimmer is also slowed and struggles (A100).
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Water", meta = (ClampMin = "0", ClampMax = "1")) float strongCurrentThreshold = 0.0f;
+    // The strength and its threshold are Weather's (Doc B14 getRiverStrength and getStrongCurrentThreshold, replicated). At or above the
+    // threshold the swimmer is also slowed by this factor and struggles (A100).
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Water", meta = (ClampMin = "0", ClampMax = "1")) float strongCurrentSpeedFactor = 0.0f;
-    // PROPOSED (guide): the flow speed (cm/s) that counts as full strength, until Doc B14's getRiverStrength exists.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Water", meta = (ClampMin = "1")) float currentFullStrength = 0.0f;
     // How much of the flow is added to the swimmer's velocity.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Water", meta = (ClampMin = "0")) float currentPushScale = 0.0f;
 
@@ -61,6 +63,9 @@ public:
 
     // ---- climbing (3.17, problem 16) ----
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Climb", meta = (Categories = "DamageType")) FGameplayTagContainer climbEndingDamageTypes;
+    // PROPOSED: the farthest the capsule may be from the route for a climb to begin. The request rides in the move, past B18's range check,
+    // so the host checks it again here (cm).
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Climb", meta = (ClampMin = "0")) float climbReachDistance = 0.0f;
 
     // ---- squeeze (3.6). The spec gives no numbers ----
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Squeeze", meta = (ClampMin = "1")) float squeezeCapsuleHalfHeight = 0.0f;

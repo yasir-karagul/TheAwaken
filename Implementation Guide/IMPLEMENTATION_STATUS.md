@@ -448,11 +448,11 @@ Guide: `TheAwaken_DocR07_StepByStep_Implementation_Guide.md` · Folder `Characte
 | 3 Character parts | done — outfit mesh, visuals, breath on `AAwakenCharacter` |
 | 4 Cosmetic mesh | done (code); the pool is empty (no meshes in the project) |
 | 5 Speed, tags, state, ability blocking, getStance | done — six GA_ constructors, `canAttack`, `bindGatingEvents`, `getStance` |
-| 6 Prediction (saved move, network move data) | done (compiled); bad-network measurement not run |
+| 6 Prediction (saved move, network move data) | done — plus the sprint compressed flag (`FLAG_Custom_0`, host-checked) and replay guards (follow-up 2026-12-01); bad-network measurement not run |
 | 7 Water, ice, current, breath | done — `UBreathComponent`; `applyIceLift` closes gap G8 |
 | 8 Falling, fall damage, drop-ahead | done |
 | 9 Climbing | done — `IBPI_Climbable`, `AClimbPointActor`, `AClimbablePieceActor` (B01 ladders and ropes) |
-| 10 Squeeze, RopeRide, Dodge | done — RopeRide through B09's `IBPI_RideMovement` (`UAwakenRideMovement` replaces B09's TEMPORARY mover); `GA_Dodge` calls `beginDodge` |
+| 10 Squeeze, RopeRide, Dodge | done — Squeeze runs on the engine's crouch inside Walking (follow-up 2026-12-01); RopeRide through B09's `IBPI_RideMovement` (`UAwakenRideMovement` replaces B09's TEMPORARY mover); `GA_Dodge` calls `beginDodge` |
 | 11 Look, turn in place | done |
 | 12 AnimInstance | done (C++ base `UAwakenAnimInstance`, `UGCN_ActionAnimation`); no animation Blueprint or animations |
 | 13 Death presentation, ragdoll | done for players (B08 owns the enemy corpse) |
@@ -466,20 +466,22 @@ Guide: `TheAwaken_DocR07_StepByStep_Implementation_Guide.md` · Folder `Characte
 - The movement component moved from `GameFrameworkClassTable` (same class path); the B19 stub and the empty placeholder pair were deleted.
 - RopeRide uses B09's seam and B09's replicated ride instead of a second `FS_RopeRideState`; B01's climbing pieces get `AClimbablePieceActor`; B02's replicated life state feeds the poses; B08 owns the enemy ragdoll.
 - The climb press is routed host → client RPC → the owner's next move (B18 runs interact on the host). The jump flag in the move lets go of a climb.
-- Swimming overrides `IsInWater` / `ImmersionDepth` from the water registry. The current strength is flow / `currentFullStrength` (no B14 `getRiverStrength`).
+- Swimming overrides `IsInWater` / `ImmersionDepth` from the water registry. The strong current reads Weather's `getRiverStrength(bodyId)` against `getStrongCurrentThreshold()` (follow-up 2026-12-01; the first commit wrongly said B14's function did not exist and used flow / `currentFullStrength`).
 - B01 `climbKind` narrowed to `UDA_ClimbKind`; `DA_ClimbKind_Placeholder` deleted. The Camera's `getConfig` made public. `Progression.Ability.Climbing` declared here (TEMPORARY, owner R06).
+- Follow-up 2026-12-01 (from the comparison with Mohamed's version, `Reports/DocR07_Comparison_Mohamed_vs_Yasir.md`): Squeeze is Walking + the engine's crouch at `squeezeCapsuleHalfHeight` instead of a custom mode (`E_CustomMoveMode::Squeeze` kept, unused); sprint rides as `FLAG_Custom_0`, honoured by the host while its own `Action.Sprint` is present or for `sprintFlagGraceSeconds` after the flag rose; a replayed climb begin skips the occupied check; the host refuses a climb request beyond `climbReachDistance` of the route (`OutOfRange`). Tuning: `currentFullStrength` and `strongCurrentThreshold` removed, `sprintFlagGraceSeconds` (0.5) and `climbReachDistance` (300) added.
 - Compile fixes: `OutLifetimeProps`, a qualified `getClimbRoute`, no `IsInsideWorld` in 5.8 (teleport refuses below `KillZ`).
 
 ## Open / handoffs outside R07
 - Art: skeletal mesh, animation Blueprint, climb and weapon animations, outfit and armor meshes, GCN Blueprints per cue. `Awaken.Character.Validate` = 20 errors until then.
 - Designer decisions in guide 7.2 (firearm aim, Explosion ends a climb, diving tool, view pass, falling into water, rename, the move, `Cosmetic.Event.Combat.Swing`).
-- B12 noise tags and seam; B17 `isDropAhead` / `playLocalMontage` / bag check / breath indicator; B14 river strength; R06 the climbing tag; R10 `Character.Prompt.Climb`; B21 Swing event.
+- B12 noise tags and seam; B17 `isDropAhead` / `playLocalMontage` / bag check / breath indicator; R06 the climbing tag; R10 `Character.Prompt.Climb`; B21 Swing event.
 - Bad-network correction counts (Step 6), guide 8.4 tests 4–10, two-player check 8.5.
 
 ## Build / test log
 - Editor Development build clean, 0 warnings; whole-module unity stress build clean.
 - Automation, each group in its own process, logged foreign errors suppressed: Character 8/8, Combat 4/4, Inventory 36/36, Carry 10/10, Building 18/18, Transport 16/16, Interaction 9/9, Environment 7/8 (NightMinimum, pre-existing), Weather 7/7, Survival 6/6, Equipment 12/12, Crafting 13/13, Checkpoint 16/16, Processing 13/13, Harvest 12/12, GameFlow 5/5, Save 8/8, Time 3/3, Cosmetic 2/2, Dialogue 6/6, Progression 6/6.
 - Standalone `-game -nullrhi` on TestMap_Building: `Awaken.Character.Validate` 20 errors (all art gaps), `Awaken.Build.Validate` 0.
+- Follow-up 2026-12-01: Editor Development build clean, 0 warnings (unity stress build not re-run). Each group in its own process, logged foreign errors suppressed: Character 8/8, Combat 4/4, Transport 16/16, Building 18/18, GameFlow 5/5, Carry 10/10, Interaction 9/9, Checkpoint 16/16, Survival 6/6.
 
 ## Imported FAB assets
 None.

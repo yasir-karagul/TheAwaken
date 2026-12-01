@@ -40,12 +40,17 @@ class FAwakenSavedMove : public FSavedMove_Character{
 public:
     E_ClimbRequest climbRequest = E_ClimbRequest::None;
     TWeakObjectPtr<AActor> climbTarget;
+    // Step 6 fallback ("Done when"): the owner's Action.Sprint at the time of the move, sent as FLAG_Custom_0.
+    bool savedSprint = false;
+    // Squeeze at the start of the move, so a replay starts from the same capsule height.
+    bool savedSqueezing = false;
 
     virtual void Clear() override;
     virtual void SetMoveFor(ACharacter* character, float deltaTime, const FVector& newAccel, FNetworkPredictionData_Client_Character& clientData) override;
     virtual void PrepMoveFor(ACharacter* character) override;
-    // A move that carries a request is never merged away.
+    // A move that carries a request is never merged away, nor two moves with a different sprint or squeeze.
     virtual bool CanCombineWith(const FSavedMovePtr& newMove, ACharacter* character, float maxDelta) const override;
+    virtual uint8 GetCompressedFlags() const override;
 };
 
 class FAwakenPredictionData : public FNetworkPredictionData_Client_Character{
@@ -84,6 +89,8 @@ public:
     virtual void ProcessLanded(const FHitResult& hit, float remainingTime, int32 iterations) override;
     virtual void CalcVelocity(float deltaTime, float friction, bool isFluid, float brakingDeceleration) override;
     virtual void MoveAutonomous(float clientTimeStamp, float deltaTime, uint8 compressedFlags, const FVector& newAccel) override;
+    virtual void UpdateFromCompressedFlags(uint8 flags) override;
+    virtual bool ClientUpdatePositionAfterServerUpdate() override;
     virtual class FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 
     // ---- Step 5: speed, tags, state ----
@@ -180,6 +187,9 @@ protected:
     void syncMirrorTag(E_LocomotionState oldState, E_LocomotionState newState);
     bool hasTag(const FGameplayTag& tag) const;
     bool isInputLocked() const;
+    // Sprint for this move. The host, for a remote player: the owner's flag, honoured while the host's own Action.Sprint is present or
+    // for sprintFlagGraceSeconds after the flag rose (the tag arrives a round trip late). A replay: the flag of the saved move. Otherwise the tag.
+    bool isSprintActive() const;
     void onWatchedTagChanged(const FGameplayTag tag, int32 newCount);
     void unbindAbilitySystem();
     UFUNCTION()
@@ -188,7 +198,6 @@ protected:
     // ---- custom modes ----
     void consumeClimbRequest();
     void physClimb(float deltaTime);
-    void physSqueeze(float deltaTime);
     void physRopeRide(float deltaTime);
     void physDodge(float deltaTime);
     void endDodge();
@@ -204,8 +213,11 @@ protected:
     void updateSqueezeState();
     bool traceNarrowGap() const;
     bool hasRoomToStand() const;
+    bool doesCapsuleFitAt(const FVector& feet, float unscaledHalfHeight) const;
     void beginSqueeze();
     void endSqueeze();
+    // The engine's crouch height while squeezing, the normal one otherwise.
+    void applySqueezeHeight(bool isSqueezed);
     FVector getFeetLocation() const;
     FVector getEyeLocation() const;
     UFUNCTION()
@@ -256,7 +268,14 @@ protected:
     bool isInWaterNow = false;
     bool isDiving = false;
     FVector lastFlow = FVector::ZeroVector;
-    float standingHalfHeight = 0.0f;
+    // Squeeze runs inside Walking on the engine's crouch (the engine owns the capsule, its prediction and the stand-up check).
+    bool squeezing = false;
+    float defaultCrouchedHalfHeight = 0.0f;
+    // The sprint flag of the move being run (host: from the owner; replay: from the saved move), and when it last rose (host clock).
+    bool moveSprintFlag = false;
+    double sprintFlagRoseAt = 0.0;
+    // True while the owner replays its unacknowledged moves after a correction.
+    bool isReplayingMoves = false;
     bool hasRideTarget = false;
     FVector rideTargetLocation = FVector::ZeroVector;
     float rideYaw = 0.0f;
