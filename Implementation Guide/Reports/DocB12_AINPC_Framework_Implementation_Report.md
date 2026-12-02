@@ -148,7 +148,7 @@ All patches to Mohamed's frameworks are final (no approval needed); each owner's
 - **Content:** a `TestMap_AI` (zone, friendly NPC, river, small base), `Awaken.AI.BuildZoneList` baked on it, NPC meshes.
 - **Verify in the editor:** that a wall piece cuts the nav mesh and B01's ghost does not affect navigation (Step 17 item 1).
 - **Designer decisions (guide 7.2)**, grey-box numbers, and section 8.5 two-player check not done.
-- **Found in passing (not B12):** restore rows 7 (`Processing.World`, B10) and 9 (`Harvest.Trees`, B08) still have no save key, so those two participants are never restored on load.
+- **Found in passing (not B12), fixed 2026-12-02 in a separate commit:** restore rows 7 (`Processing.World`, B10) and 9 (`Harvest.Trees`, B08) had no save key, so those two participants were never restored on load. `GameFlowRestoreOrder.cpp` now names both; GameFlow 5/5, Save 8/8, Harvest 12/12, Processing 13/13, AI 13/13.
 
 ## 8. Imported FAB assets
 

@@ -379,7 +379,7 @@ Guide: `TheAwaken_DocB10_StepByStep_Implementation_Guide.md` · Folder `Processi
 
 ## Open / handoffs outside B10
 - Designer questions: guide Appendix C 1–12.
-- B17 station screen calling `requestInsert` / `requestCollect`, reason lines, JobReady notice; B14 daily rain hours; R09/R15 station loops and crop stages; R10 strings and reason rows; R13 round-trip test listing `Processing.World`; R01 optional keep-contents `takeOutOfBag`; B04 stance eye.
+- B17 station screen calling `requestInsert` / `requestCollect`, reason lines, JobReady notice; B14 daily rain hours; R09/R15 station loops and crop stages; R10 strings and reason rows; R13 round-trip test listing `Processing.World` (B06 restore row 7 now names it, 2026-12-02); R01 optional keep-contents `takeOutOfBag`; B04 stance eye.
 - Content: real station meshes, a SpoiledFish item if wanted, final slot positions.
 - PR15.7 steps 2–8 (need placed stations and a player at the mouse) and PR15.8 two-player check NOT done.
 
@@ -423,7 +423,7 @@ Guide: `TheAwaken_DocB08_StepByStep_Implementation_Guide.md` · Folder `HarvestC
 
 ## Open / handoffs outside B08
 - Follow-up (Yasir): register B09's line sink (`destroyLinesTouchingBox`) and a B01 records-based spot query.
-- B12 / R16 / R14 source component on NPCs; B17 / R04 carry-body input, popup, reason lines; R07 montages; R09 / R15 presentation; R10 strings and reason rows; R13 / B06 participant list.
+- B12 / R16 / R14 source component on NPCs; B17 / R04 carry-body input, popup, reason lines; R07 montages; R09 / R15 presentation; R10 strings and reason rows. (B06 restore row 9 now names `Harvest.Trees`, 2026-12-02.)
 - HV13.6 steps 2–13 and HV13.7 two-player check NOT done.
 
 ## Build / test log
@@ -505,7 +505,7 @@ Guide: `TheAwaken_DocB12_StepByStep_Implementation_Guide.md` · Folder `AINPCFra
 | 8 Dev tools, tests | 15 commands, 4 views, `Awaken.AI` 13 tests; 8.5 two-player not done |
 
 ## Deviations / open
-See the report, sections 5 and 7. Main open item: StateTree assets (Validate = 4 errors until authored); R14 population seam is a stand-in; B08/B10 restore rows 7 and 9 still keyless (found in passing).
+See the report, sections 5 and 7. Main open item: StateTree assets (Validate = 4 errors until authored); R14 population seam is a stand-in. Found in passing and fixed 2026-12-02: B06 restore rows 7 and 9 had no key, so B10's `Processing.World` and B08's `Harvest.Trees` were never restored on load; they now name them (GameFlow 5/5, Save 8/8, Harvest 12/12, Processing 13/13, AI 13/13).
 
 ## Build / test log
 - Editor Development build clean, 0 warnings. Whole-module unity stress build (`-StressTestUnity -DisableAdaptiveUnity`) clean, 2026-12-02. `graphify update .` run after the code.
