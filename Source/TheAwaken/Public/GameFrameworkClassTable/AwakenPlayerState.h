@@ -21,6 +21,7 @@ class UContainerViewComponent;
 class UGameFlowPositionSaveParticipant;
 class UPlayerIdentityComponent;
 class UCinematicSaveParticipant;
+class UDA_CharacterMeshPool;
 class USurvivalSaveParticipant;
 class UGameplayAbility;
 class UVitalsRegenComponent;
@@ -42,6 +43,10 @@ public:
 
     UFUNCTION()
     void OnRep_cosmeticMeshIndex();
+    // Doc R07 guide Step 4: the host picks a random mesh when the player joins. Players may share one; never saved.
+    void assignRandomMesh(const UDA_CharacterMeshPool* pool);
+    // Dev command Awaken.Character.SetMesh. Host.
+    bool setCosmeticMeshIndex(int32 index, const UDA_CharacterMeshPool* pool);
 
     UPROPERTY(ReplicatedUsing=OnRep_cosmeticMeshIndex)
     int32 cosmeticMeshIndex = 0;

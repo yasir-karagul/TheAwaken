@@ -1,6 +1,8 @@
 // Public/GameFrameworkClassTable/AwakenCharacter.h
 #pragma once
 #include "AbilitySystemInterface.h"
+#include "CharacterAnimationFramework/01Structs/S_CharacterAnimationFramework.h"
+#include "GameFramework/GameplayMessageSubsystem.h"
 #include "GameFramework/Character.h"
 #include "InteractionCoreFramework/03Interfaces/BPI_Interactable.h"
 #include "InteractionFrameworkExtension/03Interfaces/BPI_InteractableHoldToActivate.h"
@@ -17,7 +19,16 @@ class UBPC_BuildComponent;
 class UInteractionComponent;
 class UDownedComponent;
 class UShelterComponent;
+class UTransportRiderComponent;
+class UProcessingRequestComponent;
+class UHarvestRequestComponent;
 class UFirstPersonCameraComponent;
+class UAwakenMovementComponent;
+class UBreathComponent;
+class UCharacterVisualsComponent;
+class USkeletalMeshComponent;
+struct FS_DamageEvent;
+struct FS_DeathMessage;
 
 UCLASS()
 class THEAWAKEN_API AAwakenCharacter : public ACharacter, public IAbilitySystemInterface, public IBPI_Interactable, public IBPI_InteractableHoldToActivate{
@@ -34,7 +45,23 @@ public:
     // Doc B04 steps 4 and 7: the camera rig is attached to the head socket here, and the local-only work
     // (listening, settings, owner head hiding) starts and stops when the controller changes.
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type endPlayReason) override;
     virtual void NotifyControllerChanged() override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    // ---- Doc R07 guide Steps 3, 4, 13 ----
+    UAwakenMovementComponent* getAwakenMovement() const;
+    // Step 4: applies the PlayerState's cosmetic mesh. Called from PossessedBy, OnRep_PlayerState and the PlayerState's OnRep.
+    void refreshCosmeticMesh();
+    UCharacterVisualsComponent* getVisuals() const{
+        return visuals;
+    }
+    UBreathComponent* getBreath() const{
+        return breath;
+    }
+    bool getIsRagdolling() const{
+        return isRagdolling;
+    }
 
     UShelterComponent* getShelter() const{
         return shelter;
@@ -56,6 +83,36 @@ public:
 
 private:
     void bindAbilitySystem();
+
+    // ---- Doc R07 guide Step 13: death presentation ----
+    void onCombatDamageApplied(FGameplayTag channel, const FS_DamageEvent& damage);
+    void onCombatDeath(FGameplayTag channel, const FS_DeathMessage& death);
+    UFUNCTION()
+    void OnRep_deathPresentation();
+    void startRagdoll();
+
+    // PROPOSED (guide, problem 11): replicated once, every machine ragdolls from it.
+    UPROPERTY(ReplicatedUsing = OnRep_deathPresentation)
+    FS_DeathPresentation deathPresentation;
+    // A sentinel: index 0 must still apply the first time (Step 4).
+    int32 appliedMeshIndex = INDEX_NONE;
+    // Host only, not replicated: the last damage event while alive (Step 13).
+    FVector lastHitDirection = FVector::ZeroVector;
+    uint8 lastHitStrength = 0;
+    FName lastHitBone;
+    bool isRagdolling = false;
+    FGameplayMessageListenerHandle damageAppliedHandle;
+    FGameplayMessageListenerHandle deathHandle;
+
+    // Doc R07 guide Step 3: the outfit follows the body by leader pose.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<USkeletalMeshComponent> outfitMesh;
+
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UCharacterVisualsComponent> visuals;
+
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UBreathComponent> breath;
     // The camera is a Blueprint child (BPC_FirstPersonCameraComponent) added in the editor, so the Character holds no pointer to it (Camera guide, Open items row 33).
     UFirstPersonCameraComponent* findCamera() const;
 
@@ -95,4 +152,16 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UShelterComponent> shelter;
+
+    // Doc B09 guide TR11.1: jump to let go of a line (127b) and the Send request of a line end's storage (3.2).
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UTransportRiderComponent> transportRider;
+
+    // Doc B10 guide PR13.1: the station screen's insert and collect requests (heat sources, B17).
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UProcessingRequestComponent> processingRequests;
+
+    // Doc B08 guide HV11.3: the carry-corpse request and the Harvest.Completed client message.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UHarvestRequestComponent> harvestRequests;
 };

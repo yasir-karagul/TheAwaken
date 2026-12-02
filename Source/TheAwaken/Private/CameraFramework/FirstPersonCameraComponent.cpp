@@ -79,7 +79,19 @@ void UFirstPersonCameraComponent::applyOwnerHeadHidingFromConfig(USkeletalMeshCo
     applyOwnerHeadHiding(bodyMesh, config->headBoneName);
 }
 
+void UFirstPersonCameraComponent::applyOwnerHeadHidingToMeshes(USkeletalMeshComponent* bodyMesh, USkeletalMeshComponent* outfitMesh){
+    applyOwnerHeadHidingFromConfig(bodyMesh);
+    if(outfitMesh != nullptr && !hiddenHeadBone.IsNone() && outfitMesh->GetSkinnedAsset() != nullptr){
+        outfitMesh->HideBoneByName(hiddenHeadBone, PBO_None);
+        hiddenOutfitMesh = outfitMesh;
+    }
+}
+
 void UFirstPersonCameraComponent::clearOwnerHeadHiding(){
+    if(hiddenOutfitMesh.IsValid()){
+        hiddenOutfitMesh->UnHideBoneByName(hiddenHeadBone);
+    }
+    hiddenOutfitMesh.Reset();
     if(hiddenHeadMesh.IsValid()){
         hiddenHeadMesh->UnHideBoneByName(hiddenHeadBone);
         UE_LOG(LogAwakenCamera, Log, TEXT("Local: owner head shown"));

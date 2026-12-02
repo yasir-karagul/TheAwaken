@@ -29,7 +29,7 @@ public:
     float invulnerabilitySeconds = 0.0f;
     UPROPERTY(EditDefaultsOnly)
     float durationSeconds = 0.0f;
-    // Dodge only. The movement component (Doc R07) reads Action.Dodge and moves this far (A7 step 5).
+    // Dodge only. GA_Dodge passes it to UAwakenMovementComponent::beginDodge (Doc R07 guide Step 10), which moves this far.
     UPROPERTY(EditDefaultsOnly)
     float dashDistance = 0.0f;
     // Under the GameplayCue. root. Empty for Sprint and Crouch (A12).

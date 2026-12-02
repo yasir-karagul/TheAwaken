@@ -7,6 +7,7 @@
 #include "BuildingFramework/01Structs/S_BuildingFramework.h"
 #include "DA_BuildingPieceDefinition.generated.h"
 
+class UDA_ClimbKind;
 class ABuildingLineActor;
 class ABuildingPieceActor;
 class UStaticMesh;
@@ -96,8 +97,8 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light", meta = (EditCondition = "emitsLight")) FLinearColor lightColor = FLinearColor(1.0f, 0.6f, 0.3f);
 
     // ---- climbing (3.15, PROPOSED A117) ----
-    // Doc R07's DA_ClimbKind. R07's class is an empty file today, so the field is typed as a data asset; narrow it to UDA_ClimbKind when R07 defines it.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Climb") TSoftObjectPtr<UDataAsset> climbKind;
+    // Doc R07's DA_ClimbKind (narrowed from UDataAsset by the R07 guide). The piece's pieceActorClass is R07's AClimbablePieceActor.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Climb") TSoftObjectPtr<UDA_ClimbKind> climbKind;
     // Local points on the mesh: the bottom and the top of the climb route.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Climb") FVector bottomAnchor = FVector::ZeroVector;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Climb") FVector topAnchor = FVector::ZeroVector;

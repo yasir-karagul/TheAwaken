@@ -2,6 +2,12 @@
 #include "GameFrameworkClassTable/AwakenPlayerState.h"
 #include "SessionLobbyFramework/SessionSubsystem.h"
 #include "GameFrameworkClassTable/AwakenPlayerController.h"
+#include "GameFrameworkClassTable/AwakenCharacter.h"
+#include "CharacterAnimationFramework/CharacterAnimationLog.h"
+#include "CharacterAnimationFramework/DA_CharacterMeshPool.h"
+#include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
+#include "CharacterAnimationFramework/01Structs/S_CharacterAnimationFramework.h"
+#include "GameFramework/GameplayMessageSubsystem.h"
 #include "StatsFramework/AS_CoreVitals.h"
 #include "StatsFramework/StatsLibrary.h"
 #include "StatsFramework/VitalsRegenComponent.h"
@@ -95,7 +101,40 @@ void AAwakenPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 }
 
 void AAwakenPlayerState::OnRep_cosmeticMeshIndex(){
-    // R07 applies the mesh to this player's pawn.
+    // Doc R07 guide Step 4: Character.MeshAssigned, local on every machine; the host calls this itself after setting the value.
+    UWorld* world = GetWorld();
+    if(world != nullptr && UGameplayMessageSubsystem::HasInstance(world)){
+        FS_CharacterMeshAssigned payload;
+        payload.playerId = GetPlayerId();
+        payload.meshIndex = cosmeticMeshIndex;
+        UGameplayMessageSubsystem::Get(world).BroadcastMessage(T_Character_MeshAssigned, payload);
+    }
+    if(AAwakenCharacter* character = GetPawn<AAwakenCharacter>()){
+        character->refreshCosmeticMesh();
+    }
+}
+
+void AAwakenPlayerState::assignRandomMesh(const UDA_CharacterMeshPool* pool){
+    if(!HasAuthority()){
+        return;
+    }
+    if(pool == nullptr || pool->meshes.Num() == 0){
+        CHARACTER_LOG(Error, this, "mesh pool is empty, keeping mesh 0");
+        cosmeticMeshIndex = 0;
+    }else{
+        cosmeticMeshIndex = FMath::RandRange(0, pool->meshes.Num() - 1);
+        CHARACTER_LOG(Log, this, "%s mesh assigned: %d", *GetPlayerName(), cosmeticMeshIndex);
+    }
+    OnRep_cosmeticMeshIndex();
+}
+
+bool AAwakenPlayerState::setCosmeticMeshIndex(int32 index, const UDA_CharacterMeshPool* pool){
+    if(!HasAuthority() || pool == nullptr || !pool->meshes.IsValidIndex(index)){
+        return false;
+    }
+    cosmeticMeshIndex = index;
+    OnRep_cosmeticMeshIndex();
+    return true;
 }
 
 // ---- IBPI_SavePlayerSubject ------------------------------------------------------------------------------
@@ -255,6 +294,9 @@ void AAwakenPlayerState::bindGatingEvents(){
     abilitySystem->RegisterGameplayTagEvent(T_Player_State_Incapacitated, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &AAwakenPlayerState::onIncapacitatedChanged);
     abilitySystem->RegisterGameplayTagEvent(T_Carry_State_Active, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &AAwakenPlayerState::onBlockingTagChanged);
     abilitySystem->RegisterGameplayTagEvent(T_Dialogue_State_Active, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &AAwakenPlayerState::onBlockingTagChanged);
+    // Doc R07 guide Step 5 item 9c: a running Sprint (or any action) ends when a climb or a rope ride starts.
+    abilitySystem->RegisterGameplayTagEvent(T_Locomotion_State_Climb, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &AAwakenPlayerState::onIncapacitatedChanged);
+    abilitySystem->RegisterGameplayTagEvent(T_Locomotion_State_RopeRide, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &AAwakenPlayerState::onIncapacitatedChanged);
 }
 
 void AAwakenPlayerState::onBlockingTagChanged(const FGameplayTag tag, int32 count){

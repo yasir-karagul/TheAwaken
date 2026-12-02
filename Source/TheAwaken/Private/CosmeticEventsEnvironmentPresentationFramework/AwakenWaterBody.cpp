@@ -1,4 +1,5 @@
 #include "CosmeticEventsEnvironmentPresentationFramework/AwakenWaterBody.h"
+#include "CharacterAnimationFramework/AwakenMovementComponent.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/WaterRegistrySubsystem.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEventSubsystem.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEnvironmentLog.h"
@@ -403,12 +404,15 @@ void AAwakenWaterBody::liftSwimmersOntoIce(){
         if(character == nullptr || !computeIceLiftTarget(character, target)){
             continue;
         }
-        // Gap G8: R07's movement component should own this call and its spec does not describe it yet. Until it does, the body moves the
-        // character itself, and takes it out of Swim so the movement mode agrees with the new position.
-        character->TeleportTo(target, character->GetActorRotation(), false, false);
-        if(UCharacterMovementComponent* movement = character->GetCharacterMovement()){
-            if(movement->IsSwimming()){
-                movement->SetMovementMode(MOVE_Falling);
+        // Gap G8 closed by the R07 guide (Step 7 item 3): R07's movement component owns the lift.
+        if(UAwakenMovementComponent* awakenMovement = Cast<UAwakenMovementComponent>(character->GetCharacterMovement())){
+            awakenMovement->applyIceLift(target);
+        }else{
+            character->TeleportTo(target, character->GetActorRotation(), false, false);
+            if(UCharacterMovementComponent* movement = character->GetCharacterMovement()){
+                if(movement->IsSwimming()){
+                    movement->SetMovementMode(MOVE_Falling);
+                }
             }
         }
         UE_LOG(LogAwakenEnvironment, Log, TEXT("Lifted %s onto the ice of %s"), *GetNameSafe(character), *bodyId.ToString());

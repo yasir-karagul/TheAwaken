@@ -90,6 +90,7 @@ void UCombatComponent::sweepMelee(const FVector& origin, const FVector& directio
                 objectEvent.damageTypeTag = T_DamageType_Melee.GetTag();
                 objectEvent.weaponItemId = weapon.itemId;
                 objectEvent.hitLocation = hit.ImpactPoint;
+                objectEvent.hitDirection = rayDirection;   // Doc B08 HD18: the direction a felled tree falls
                 routeHitToObject(hitActor, objectEvent);
                 break;
             }

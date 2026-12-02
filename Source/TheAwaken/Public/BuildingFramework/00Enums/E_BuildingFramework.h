@@ -56,3 +56,11 @@ enum class E_PieceRemovalReason : uint8{
     Destroyed,      // durability reached zero: no refund, contents drop (Building.Piece.Destroyed)
     Removed         // a dev command or a line whose end went away: no refund, no debris damage
 };
+
+// Doc B09 guide TR4: why a line left the registry. Passed to onLineRemoved.
+UENUM(BlueprintType)
+enum class E_LineRemovalCause : uint8{
+    EndRemoved,     // an end piece was demolished, collapsed, destroyed or moved (3.13)
+    TreeRegrowth,   // a regrown tree touches the straight line (Doc B09 3.5, Doc B08 3.5)
+    Removed         // a dev command or a test
+};

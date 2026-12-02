@@ -301,3 +301,187 @@ Guide: `TheAwaken_DocB02_StepByStep_Implementation_Guide.md` · Folder `Checkpoi
 
 ## Imported FAB assets
 None.
+
+---
+
+# Implementation Status — Doc B09 Item Transport
+
+Guide: `TheAwaken_DocB09_StepByStep_Implementation_Guide.md` · Folder `ItemTransportFramework` · Report: `Reports/DocB09_ItemTransport_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| TR0 Scaffolding | done — `LogAwakenTransport`, `UTransportSettings` (Project Settings → Game → Awaken Transport) |
+| TR1 Types, tags, ride seam | done — `IBPI_RideMovement` + `UStubRideMovement` |
+| TR2 Line definition, asset type, content | done — `DA_Transport_Rope/Slider/AdvancedSlider` in `/Game/Awaken/Transport`; `TransportLink` asset type in DefaultGame.ini; new `DA_Piece_Slider` / `DA_Piece_AdvancedSlider`; `lineActorClass` = `TransportLinkActor` on all three line pieces. Slider blueprints not made |
+| TR3 Pure rules | done — `FTransportMath`, 4 tier-1 tests |
+| TR4 B01 patch | done — `removeLine`, `findLineActor`, `onLineRemoved`, `onLinesCleared` (first line of `clearAll`) |
+| TR5 Subsystem core | done |
+| TR6 Line actor | done |
+| TR7 Send from storage, arrival | done |
+| TR8 Send carried | done |
+| TR9 Riding | done — TEMPORARY `UDefaultRideMovement` until R07; `UTransportRiderComponent` |
+| TR10 Line removed, regrown tree | done |
+| TR11 Patches outside | done — Character + test character component, GameMode leave cleanups, B06 save position, B07 debug view. TR11.5 needed no change (`Interaction.Rope` already allowed while carrying) |
+| TR12 Networking | done (compiled); client-side rows not verified |
+| TR13 Dev tools, tests | dev commands, debug view, 16 tests done; TR13.7 step 1 only; TR13.8 not done |
+
+## Deviations from the guide
+- The guide's code compiled clean as written; no fixes. TR5.3's TEMPORARY bodies were skipped (all sections written before the first compile).
+- Slider pieces are copies of `DA_Piece_Rope` (maxLineDistance 6000, not manually buildable); the B01 slider blueprints (storage / no-storage ends) are not created. TR13.6 map additions not made (pieces are runtime records).
+- Content made headlessly (`-run=pythonscript`).
+
+## Open / handoffs outside B09
+- Designer questions: guide Appendix C 1–10.
+- R07 RopeRide mover (replaces `UDefaultRideMovement`) and look-limit data; R03/R07 fall damage; R04/B17 jump binding and blocks while riding; B17 Send button + refusal lines; B08 `destroyLinesTouchingBox` on regrowth; R09/R15 presentation; R10 strings and reason rows; B04 stance eye.
+- TR13.7 steps 2–8 (need placed walls and a player at the mouse) and TR13.8 two-player check NOT done.
+
+## Build / test log
+- Editor Development build clean, 0 warnings (`-NoUBA -MaxParallelActions=2 -DisableAdaptiveUnity`). Whole-module unity stress build clean.
+- Automation, each group in its own process, logged foreign errors suppressed: Transport 16/16, Building 18/18, Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Checkpoint 16/16, GameFlow 5/5, Save 8/8, Interaction 9/9, Combat 4/4.
+- Standalone `-game` on TestMap_Building: 3 line types loaded, `Awaken.Transport.Validate` 0 errors.
+
+## Imported FAB assets
+None. Packets use the engine cube.
+
+---
+
+# Implementation Status — Doc B10 Processing
+
+Guide: `TheAwaken_DocB10_StepByStep_Implementation_Guide.md` · Folder `ProcessingFramework` · Report: `Reports/DocB10_Processing_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| PR0 Scaffolding | done — `LogAwakenProcessing`, `UProcessingSettings` (Project Settings → Game → Awaken Processing) |
+| PR1 Types, tags, delegate | done |
+| PR2 Recipes, asset type, content | done — 6 `DA_Proc_*` in `/Game/Awaken/Processing`; `ProcessingRecipe` asset type in DefaultGame.ini; 9 new items with their own bag slots; RawMeat / UncleanWater linked |
+| PR3 Pure rules | done — `FProcessingMath`, 3 tier-1 tests |
+| PR4 B01 patch | done — `extinguishLight(…, atGameTime)`; the fuel-out timer passes its due time |
+| PR5 Subsystem core | done — host registry, R13 World participant `Processing.World` |
+| PR6 Station component | done |
+| PR7 Starting a job | done |
+| PR8 Running a job | done |
+| PR9 Crops | done |
+| PR10 Collecting / harvesting | done |
+| PR11 Station actor, request component | done — `AProcessingStationPieceActor`, `UProcessingRequestComponent` |
+| PR12 Losing a station | done |
+| PR13 Patches outside | done — request component on `AAwakenCharacter`; 5 station Blueprints in `/Game/Awaken/Processing/Stations`; new Furnace / DryingRack / SoilPlot / Sawmill pieces, Campfire repointed; `Interaction.Machine` allowed while carrying |
+| PR14 Networking | done (compiled); client-side rows not verified |
+| PR15 Dev tools, tests | dev commands, 13 tests done; PR15.7 step 1 only; PR15.8 not done |
+
+## Deviations from the guide
+- The guide's code compiled clean as written; no fixes. PR5.3 TEMPORARY bodies skipped (all sections written before the first compile).
+- Every new bag item got its own new slot in its page layout (R01 forbids undeclared sharing); positions are placeholders.
+- Food items copied from RawMeat (spoil to SpoiledMeat, no SpoiledFish item); materials from Stick; Pot from Pouch (Instanced, `Item.Category.Container`). `requiresProcessing` left off Log (also a building material).
+- Station pieces are copies of `DA_Piece_Campfire` (its mesh and cost); rack / plot / sawmill have `emitsLight` off.
+- Content made headlessly; standalone checks with `-nullrhi` (rendering runs out of commit memory).
+
+## Open / handoffs outside B10
+- Designer questions: guide Appendix C 1–12.
+- B17 station screen calling `requestInsert` / `requestCollect`, reason lines, JobReady notice; B14 daily rain hours; R09/R15 station loops and crop stages; R10 strings and reason rows; R13 round-trip test listing `Processing.World`; R01 optional keep-contents `takeOutOfBag`; B04 stance eye.
+- Content: real station meshes, a SpoiledFish item if wanted, final slot positions.
+- PR15.7 steps 2–8 (need placed stations and a player at the mouse) and PR15.8 two-player check NOT done.
+
+## Build / test log
+- Editor Development build clean, 0 warnings; whole-module unity stress build clean.
+- Automation, each group in its own process, logged foreign errors suppressed: Processing 13/13, Transport 16/16, Building 18/18, Inventory 36/36, Equipment 12/12, Carry 10/10, Crafting 13/13, Checkpoint 16/16, GameFlow 5/5, Save 8/8, Interaction 9/9, Combat 4/4, Time 3/3. (First pass: 4 groups crashed at startup on commit memory with Rider open; all passed after Rider was closed.)
+- Standalone `-game -nullrhi` on TestMap_Building: `Processing framework started (6 recipe(s))`; Processing / Item / Build / Transport Validate all 0 errors.
+
+## Imported FAB assets
+None.
+
+---
+
+# Implementation Status — Doc B08 Harvest & Corpse
+
+Guide: `TheAwaken_DocB08_StepByStep_Implementation_Guide.md` · Folder `HarvestCorpseFramework` · Report: `Reports/DocB08_HarvestCorpse_Framework_Implementation_Report.md`
+
+## Sections
+| Section | State |
+| --- | --- |
+| HV0 Scaffolding | done — `LogAwakenHarvest`, `UHarvestSettings` |
+| HV1 Types, tags, interfaces, stubs | done — `IBPI_HarvestHittable`, the two regrowth seams + stubs; R01 tool tags `Item.Tool.Harvest` / `Item.Tool.Fell` |
+| HV2 Data, catalog, content | done — 3 profiles, `DA_TreeType_Pine`; `HarvestProfile` / `TreeType` asset types; Hide, Cloth, Knife (own bag slots), StarterAxe tagged |
+| HV3 Pure rules | done — `FHarvestMath`, 4 tier-1 tests |
+| HV4 Harvest source component | done |
+| HV5 Corpse actor core | done |
+| HV6 Subsystem core (death → corpse, hold forwarding) | done |
+| HV7 Harvest in place | done |
+| HV8 Carrying a corpse | done — `UHarvestRequestComponent` |
+| HV9 Trees, falling trunk, root | done — `BP_Tree_Pine`, Geometry Script cylinder meshes |
+| HV10 Tree registry, carrier, regrowth, save | done — R13 World participant `Harvest.Trees`; B19 `UCutTreesCarrierComponent` filled |
+| HV11 Patches outside | done — R03 `routeHitToObject` (harvest branch before B01's) + `hitDirection`; Character component. HV11.5 tables not done |
+| HV12 Networking | done (compiled); client-side rows not verified |
+| HV13 Dev tools, tests | dev commands, debug view, 12 tests done; HV13.6 step 1 only; HV13.7 not done |
+
+## Deviations from the guide
+- The guide's code compiled clean as written; no fixes. TEMPORARY blocks skipped (all sections written before the first compile).
+- B01 and B09 now exist, but the regrowth seams stay on the guide's stubs (the spec asserts on them); real registration is a follow-up.
+- New bag slots M_Hide, M_Cloth, W_Knife (placeholder positions). Knife copied from Spear, Hide / Cloth from Stick.
+- Test map additions (test deer, bandit, pines) and the HV11.5 table rows not made. Content made headlessly.
+
+## Open / handoffs outside B08
+- Follow-up (Yasir): register B09's line sink (`destroyLinesTouchingBox`) and a B01 records-based spot query.
+- B12 / R16 / R14 source component on NPCs; B17 / R04 carry-body input, popup, reason lines; R07 montages; R09 / R15 presentation; R10 strings and reason rows; R13 / B06 participant list.
+- HV13.6 steps 2–13 and HV13.7 two-player check NOT done.
+
+## Build / test log
+- Editor Development build clean, 0 warnings. Whole-module unity stress build clean with Rider closed (two runs with Rider open failed with C1060, out of compiler heap).
+- Automation, each group in its own process, logged foreign errors suppressed: Harvest 12/12, Combat 4/4, Inventory 36/36, Carry 10/10, Interaction 9/9, Building 18/18, Processing 13/13, Transport 16/16, Equipment 12/12, Crafting 13/13, Checkpoint 16/16, GameFlow 5/5, Save 8/8, Time 3/3.
+- Standalone `-game -nullrhi` on TestMap_Inventory: `Harvest framework started (3 profiles, 1 tree types)`; Harvest / Item / Build / Processing / Transport Validate all 0 errors.
+
+## Imported FAB assets
+None.
+
+---
+
+# Implementation Status — Doc R07 Character & Animation
+
+Guide: `TheAwaken_DocR07_StepByStep_Implementation_Guide.md` · Folder `CharacterAnimationFramework` · Report: `Reports/DocR07_CharacterAnimation_Framework_Implementation_Report.md`
+
+## Sections
+| Step | State |
+| --- | --- |
+| 1 Folders, log, enums, structs, tags | done |
+| 2 Data assets, settings, data check | done — `UCharacterAnimationSettings` (Project Settings → Game → Awaken Character Animation); asset types `ClimbKind`, `WeaponAnimSet`; `Awaken.Character.Validate` |
+| 3 Character parts | done — outfit mesh, visuals, breath on `AAwakenCharacter` |
+| 4 Cosmetic mesh | done (code); the pool is empty (no meshes in the project) |
+| 5 Speed, tags, state, ability blocking, getStance | done — six GA_ constructors, `canAttack`, `bindGatingEvents`, `getStance` |
+| 6 Prediction (saved move, network move data) | done — plus the sprint compressed flag (`FLAG_Custom_0`, host-checked) and replay guards (follow-up 2026-12-01); bad-network measurement not run |
+| 7 Water, ice, current, breath | done — `UBreathComponent`; `applyIceLift` closes gap G8 |
+| 8 Falling, fall damage, drop-ahead | done |
+| 9 Climbing | done — `IBPI_Climbable`, `AClimbPointActor`, `AClimbablePieceActor` (B01 ladders and ropes) |
+| 10 Squeeze, RopeRide, Dodge | done — Squeeze runs on the engine's crouch inside Walking (follow-up 2026-12-01); RopeRide through B09's `IBPI_RideMovement` (`UAwakenRideMovement` replaces B09's TEMPORARY mover); `GA_Dodge` calls `beginDodge` |
+| 11 Look, turn in place | done |
+| 12 AnimInstance | done (C++ base `UAwakenAnimInstance`, `UGCN_ActionAnimation`); no animation Blueprint or animations |
+| 13 Death presentation, ragdoll | done for players (B08 owns the enemy corpse) |
+| 14 Outfit, armor, held item, head hiding | done (code) — Camera `applyOwnerHeadHidingToMeshes` |
+| 15 Context montages, bag montage, noise | done — context rows limited to Cosmetic.Received and Interaction.Hold* |
+| 16 Notifies never decide | rule kept |
+| 8 Dev tools, tests | done — `Awaken.Player.Teleport`, `Awaken.Character.*`, `Awaken.Debug.Locomotion`; 8 tests. Network tests 6–10 and 8.5 not done |
+
+## Deviations from the guide
+- The guide gives fragments, not files: most of the code was written from its steps and checked against the 5.8 engine headers.
+- The movement component moved from `GameFrameworkClassTable` (same class path); the B19 stub and the empty placeholder pair were deleted.
+- RopeRide uses B09's seam and B09's replicated ride instead of a second `FS_RopeRideState`; B01's climbing pieces get `AClimbablePieceActor`; B02's replicated life state feeds the poses; B08 owns the enemy ragdoll.
+- The climb press is routed host → client RPC → the owner's next move (B18 runs interact on the host). The jump flag in the move lets go of a climb.
+- Swimming overrides `IsInWater` / `ImmersionDepth` from the water registry. The strong current reads Weather's `getRiverStrength(bodyId)` against `getStrongCurrentThreshold()` (follow-up 2026-12-01; the first commit wrongly said B14's function did not exist and used flow / `currentFullStrength`).
+- B01 `climbKind` narrowed to `UDA_ClimbKind`; `DA_ClimbKind_Placeholder` deleted. The Camera's `getConfig` made public. `Progression.Ability.Climbing` declared here (TEMPORARY, owner R06).
+- Follow-up 2026-12-01 (from the comparison with Mohamed's version, `Reports/DocR07_Comparison_Mohamed_vs_Yasir.md`): Squeeze is Walking + the engine's crouch at `squeezeCapsuleHalfHeight` instead of a custom mode (`E_CustomMoveMode::Squeeze` kept, unused); sprint rides as `FLAG_Custom_0`, honoured by the host while its own `Action.Sprint` is present or for `sprintFlagGraceSeconds` after the flag rose; a replayed climb begin skips the occupied check; the host refuses a climb request beyond `climbReachDistance` of the route (`OutOfRange`). Tuning: `currentFullStrength` and `strongCurrentThreshold` removed, `sprintFlagGraceSeconds` (0.5) and `climbReachDistance` (300) added.
+- Compile fixes: `OutLifetimeProps`, a qualified `getClimbRoute`, no `IsInsideWorld` in 5.8 (teleport refuses below `KillZ`).
+
+## Open / handoffs outside R07
+- Art: skeletal mesh, animation Blueprint, climb and weapon animations, outfit and armor meshes, GCN Blueprints per cue. `Awaken.Character.Validate` = 20 errors until then.
+- Designer decisions in guide 7.2 (firearm aim, Explosion ends a climb, diving tool, view pass, falling into water, rename, the move, `Cosmetic.Event.Combat.Swing`).
+- B12 noise tags and seam; B17 `isDropAhead` / `playLocalMontage` / bag check / breath indicator; R06 the climbing tag; R10 `Character.Prompt.Climb`; B21 Swing event.
+- Bad-network correction counts (Step 6), guide 8.4 tests 4–10, two-player check 8.5.
+
+## Build / test log
+- Editor Development build clean, 0 warnings; whole-module unity stress build clean.
+- Automation, each group in its own process, logged foreign errors suppressed: Character 8/8, Combat 4/4, Inventory 36/36, Carry 10/10, Building 18/18, Transport 16/16, Interaction 9/9, Environment 7/8 (NightMinimum, pre-existing), Weather 7/7, Survival 6/6, Equipment 12/12, Crafting 13/13, Checkpoint 16/16, Processing 13/13, Harvest 12/12, GameFlow 5/5, Save 8/8, Time 3/3, Cosmetic 2/2, Dialogue 6/6, Progression 6/6.
+- Standalone `-game -nullrhi` on TestMap_Building: `Awaken.Character.Validate` 20 errors (all art gaps), `Awaken.Build.Validate` 0.
+- Follow-up 2026-12-01: Editor Development build clean, 0 warnings (unity stress build not re-run). Each group in its own process, logged foreign errors suppressed: Character 8/8, Combat 4/4, Transport 16/16, Building 18/18, GameFlow 5/5, Carry 10/10, Interaction 9/9, Checkpoint 16/16, Survival 6/6.
+
+## Imported FAB assets
+None.

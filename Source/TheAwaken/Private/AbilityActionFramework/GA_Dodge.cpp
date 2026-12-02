@@ -1,7 +1,10 @@
 #include "AbilityActionFramework/GA_Dodge.h"
+#include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
 #include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "AbilityActionFramework/DA_ActionDefinition.h"
+#include "CharacterAnimationFramework/AwakenMovementComponent.h"
+#include "GameFramework/Character.h"
 #include "AbilityActionFramework/GE_Cooldown_Dodge.h"
 #include "AbilityActionFramework/GE_Cost_Dodge.h"
 #include "AbilityActionFramework/GE_Dodge_Invulnerable.h"
@@ -19,6 +22,9 @@ UGA_Dodge::UGA_Dodge(){
     ActivationBlockedTags.AddTag(T_Carry_State_Active);
     ActivationBlockedTags.AddTag(T_Player_State_Incapacitated);
     ActivationBlockedTags.AddTag(T_Dialogue_State_Active);
+    // Doc R07 guide Step 5 item 9a: not while climbing or riding a rope (problem 9).
+    ActivationBlockedTags.AddTag(T_Locomotion_State_Climb);
+    ActivationBlockedTags.AddTag(T_Locomotion_State_RopeRide);
     ActivationOwnedTags.AddTag(T_Action_Dodge);
     CostGameplayEffectClass = UGE_Cost_Dodge::StaticClass();
     CooldownGameplayEffectClass = UGE_Cooldown_Dodge::StaticClass();
@@ -33,6 +39,15 @@ void UGA_Dodge::ActivateAbility(const FGameplayAbilitySpecHandle handle, const F
     applyInvulnerability();
     const UDA_ActionDefinition* definition = getDefinition();
     const float seconds = definition != nullptr ? FMath::Max(0.01f, definition->durationSeconds) : 0.3f;
+    // Doc R07 guide Step 10 (problem 14): the dash is movement. Host only; the engine grants the owned tag before this runs, so the tag
+    // cannot carry the direction. The trigger passes none today: the movement component falls back to the last input, then the facing.
+    if(HasAuthority(&CurrentActivationInfo) && definition != nullptr){
+        const ACharacter* character = Cast<ACharacter>(actorInfo->AvatarActor.Get());
+        UAwakenMovementComponent* movement = character != nullptr ? Cast<UAwakenMovementComponent>(character->GetCharacterMovement()) : nullptr;
+        if(movement != nullptr){
+            movement->beginDodge(FVector::ZeroVector, definition->dashDistance, seconds);
+        }
+    }
     UAbilityTask_WaitDelay* wait = UAbilityTask_WaitDelay::WaitDelay(this, seconds);
     wait->OnFinish.AddDynamic(this, &UGA_Dodge::onDodgeFinished);
     wait->ReadyForActivation();

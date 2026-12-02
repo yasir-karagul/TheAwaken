@@ -36,6 +36,7 @@ void UBuildingSubsystem::getSnapshotForSave(FS_BuildingWorldSnapshot& outSnapsho
 }
 
 void UBuildingSubsystem::clearAll(){
+    onLinesCleared.Broadcast();   // Doc B09 guide TR4: traffic on the lines is discarded, never saved (B09 3.9, A93)
     flushIntegrity();
     TArray<FGuid> litIds;
     lightTimers.GetKeys(litIds);

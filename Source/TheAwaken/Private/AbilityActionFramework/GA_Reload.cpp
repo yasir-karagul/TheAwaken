@@ -1,4 +1,5 @@
 #include "AbilityActionFramework/GA_Reload.h"
+#include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "AbilityActionFramework/DA_ActionDefinition.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
@@ -15,6 +16,9 @@ UGA_Reload::UGA_Reload(){
     ActivationBlockedTags.AddTag(T_Carry_State_Active);
     ActivationBlockedTags.AddTag(T_Player_State_Incapacitated);
     ActivationBlockedTags.AddTag(T_Dialogue_State_Active);
+    // Doc R07 guide Step 5 item 9a: not while climbing or riding a rope (problem 9).
+    ActivationBlockedTags.AddTag(T_Locomotion_State_Climb);
+    ActivationBlockedTags.AddTag(T_Locomotion_State_RopeRide);
     ActivationOwnedTags.AddTag(T_Action_Reload);
     holdsCue = true;
 }

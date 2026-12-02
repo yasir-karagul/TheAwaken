@@ -1,10 +1,14 @@
 #include "AbilityActionFramework/GA_Crouch.h"
+#include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
 #include "Abilities/Tasks/AbilityTask_WaitInputPress.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
 
 UGA_Crouch::UGA_Crouch(){
     SetAssetTags(FGameplayTagContainer(T_Action_Crouch));
     ActivationBlockedTags.AddTag(T_Player_State_Incapacitated);
+    // Doc R07 guide Step 5 item 9a: not while climbing or riding a rope (problem 9).
+    ActivationBlockedTags.AddTag(T_Locomotion_State_Climb);
+    ActivationBlockedTags.AddTag(T_Locomotion_State_RopeRide);
     ActivationOwnedTags.AddTag(T_Action_Crouch);
     holdsCue = false;
 }
