@@ -44,6 +44,8 @@ public:
 
     // ---- identity and behavior ----
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Identity", meta = (Categories = "Faction")) FGameplayTag factionTag;
+    // Doc R14 guide problem 39 (optional): the class Awaken.AI.Spawn creates for this profile. Empty = USpawnSettings::defaultAIClass.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Identity") TSoftClassPtr<class ABaseAICharacter> spawnClass;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Behavior") TSoftObjectPtr<UStateTree> behaviorStateTree;   // §14.1 (PROPOSED name)
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Behavior", meta = (Categories = "AI.Capability")) FGameplayTagContainer capabilities;   // 3.1
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Behavior", meta = (Categories = "AI.Duty")) FGameplayTag defaultDuty;

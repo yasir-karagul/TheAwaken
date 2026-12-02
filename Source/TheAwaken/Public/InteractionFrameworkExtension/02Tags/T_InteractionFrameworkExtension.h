@@ -15,6 +15,7 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Interaction_FireSource);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Interaction_Machine);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Interaction_Generator);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Interaction_WorldObject);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Interaction_Talk);   // PROPOSED by the Doc R16 guide (problem 6, closes Q8): the NPC Talk press
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Interaction_Throwable);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Interaction_Placeable);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Interaction_Escape);

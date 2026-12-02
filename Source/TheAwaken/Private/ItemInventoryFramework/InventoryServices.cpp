@@ -57,6 +57,13 @@ void UInventoryServices::registerSeam(UClass* interfaceClass, UObject* implement
     seams.Add(interfaceClass, implementation);
 }
 
+void UInventoryServices::unregisterSeam(UClass* interfaceClass, UObject* implementation){
+    const TObjectPtr<UObject>* found = seams.Find(interfaceClass);
+    if(found != nullptr && found->Get() == implementation){
+        seams.Remove(interfaceClass);
+    }
+}
+
 UObject* UInventoryServices::getSeam(const UClass* interfaceClass) const{
     const TObjectPtr<UObject>* found = seams.Find(const_cast<UClass*>(interfaceClass));
     return found != nullptr ? found->Get() : nullptr;

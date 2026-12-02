@@ -10,6 +10,7 @@ UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Interaction_FireSource,  "Interaction.FireSourc
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Interaction_Machine,     "Interaction.Machine",     "Toggle: on or off");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Interaction_Generator,   "Interaction.Generator",   "Toggle: on or off, consumes fuel over time");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Interaction_WorldObject, "Interaction.WorldObject", "Generic pickup");
+UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Interaction_Talk, "Interaction.Talk", "Talk to an NPC (Doc R16 3.4; PROPOSED by the R16 guide, problem 6)");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Interaction_Throwable,   "Interaction.Throwable",   "Reuses the throw pipeline (Doc B07 3.4)");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Interaction_Placeable,   "Interaction.Placeable",   "Small carried objects placed directly; not a Building piece");
 UE_DEFINE_GAMEPLAY_TAG_COMMENT(T_Interaction_Escape,      "Interaction.Escape",      "Hold to escape while Restrained (Doc B02 4.5). The one hold that damage does not cancel");

@@ -31,6 +31,10 @@ public:
     // ---- death (3.21, problem 55) ----
     void recordDeath(const FGuid& npcId);
     bool isDeadFriendly(const FGuid& npcId) const;
+    // Doc R14 guide Step 17: only the killed set (a retired placed copy is not a death: R14 spawned the NPC elsewhere).
+    bool isKilledFriendly(const FGuid& npcId) const{
+        return deadFriendlyIds.Contains(npcId);
+    }
     // R14 respawns the NPC (initializeFromSpawn with a FriendlyNPC source): the id leaves deadFriendlyIds.
     void clearDeath(const FGuid& npcId);
     // R14, before every friendly spawn: the level copy never appears beside R14's spawned one.

@@ -43,6 +43,15 @@ protected:
     UPROPERTY(BlueprintReadOnly, Category = "Awaken|Character") float climbPlayRate = 1.0f;
     UPROPERTY(BlueprintReadOnly, Category = "Awaken|Character") float chargeFraction = 0.0f;
     UPROPERTY(BlueprintReadOnly, Category = "Awaken|Character") bool isStruggling = false;
+
+    // ---- look target (PROPOSED edit by the Doc R16 guide, Step 9): the head and upper-body aim offset toward IBPI_LookTargetSource ----
+    // The body keeps following its path; the graph blends an aim offset by lookTargetAlpha. Presentation only.
+    UPROPERTY(BlueprintReadOnly, Category = "Awaken|Character") float lookTargetYaw = 0.0f;
+    UPROPERTY(BlueprintReadOnly, Category = "Awaken|Character") float lookTargetPitch = 0.0f;
+    UPROPERTY(BlueprintReadOnly, Category = "Awaken|Character") float lookTargetAlpha = 0.0f;
+    // R07 data on the animation Blueprint's class defaults. PLACEHOLDER (grey-box).
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Awaken|Character", meta = (ClampMin = "0", ClampMax = "180", Units = "deg")) float lookTargetYawLimitDegrees = 70.0f;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Awaken|Character", meta = (ClampMin = "0.1")) float lookTargetBlendSpeed = 4.0f;
     // ---- cached state (delegates, messages, OnRep) ----
     UPROPERTY(BlueprintReadOnly, Category = "Awaken|Character") E_LocomotionState locomotionState = E_LocomotionState::Idle;
     UPROPERTY(BlueprintReadOnly, Category = "Awaken|Character") E_WeaponType weaponType = E_WeaponType::Melee;
@@ -61,6 +70,7 @@ protected:
     void refreshWeaponSet();
     void refreshClimbSet();
     float computeClimbPlayRate() const;
+    void updateLookTarget(const APawn* pawn, float deltaSeconds);
     void playMontage(UAnimMontage* montage);
     void subscribeContextMontages();
 

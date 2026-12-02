@@ -6,6 +6,7 @@
 #include "CharacterAnimationFramework/DA_ContextMontageMapping.h"
 #include "CharacterAnimationFramework/DA_WeaponAnimSet.h"
 #include "CharacterAnimationFramework/UCharacterAnimationSettings.h"
+#include "CharacterAnimationFramework/03Interfaces/BPI_LookTargetSource.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
 #include "CarryEncumbranceFramework/UCarryComponent.h"
 #include "CheckpointRespawnFramework/PlayerLifeComponent.h"
@@ -67,6 +68,7 @@ void UAwakenAnimInstance::NativeUpdateAnimation(float deltaSeconds){
     Super::NativeUpdateAnimation(deltaSeconds);
     const UAwakenMovementComponent* move = movement.Get();
     const APawn* pawn = TryGetPawnOwner();
+    updateLookTarget(pawn, deltaSeconds);
     if(move == nullptr || pawn == nullptr){
         return;
     }
@@ -92,6 +94,25 @@ void UAwakenAnimInstance::NativeUpdateAnimation(float deltaSeconds){
         isWaitingForMount = false;
         playMontage(climbAlpha >= 0.5f ? climbSet->mountTop.LoadSynchronous() : climbSet->mountBottom.LoadSynchronous());
     }
+}
+
+void UAwakenAnimInstance::updateLookTarget(const APawn* pawn, float deltaSeconds){
+    const AActor* target = nullptr;
+    if(pawn != nullptr && pawn->GetClass()->ImplementsInterface(UBPI_LookTargetSource::StaticClass())){
+        target = IBPI_LookTargetSource::Execute_getLookTarget(pawn);
+    }
+    float wantedAlpha = 0.0f;
+    if(target != nullptr){
+        const FVector eyes = pawn->GetActorLocation() + FVector(0.0f, 0.0f, pawn->BaseEyeHeight);
+        const FRotator toTarget = (target->GetActorLocation() - eyes).Rotation();
+        const float yaw = FRotator::NormalizeAxis(toTarget.Yaw - pawn->GetActorRotation().Yaw);
+        if(FMath::Abs(yaw) <= lookTargetYawLimitDegrees + 30.0f){   // far behind: do not twist, let the aim offset fade out
+            lookTargetYaw = FMath::Clamp(yaw, -lookTargetYawLimitDegrees, lookTargetYawLimitDegrees);
+            lookTargetPitch = FMath::Clamp(FRotator::NormalizeAxis(toTarget.Pitch), -45.0f, 45.0f);
+            wantedAlpha = 1.0f;
+        }
+    }
+    lookTargetAlpha = FMath::FInterpTo(lookTargetAlpha, wantedAlpha, deltaSeconds, lookTargetBlendSpeed);
 }
 
 void UAwakenAnimInstance::refreshClimbSet(){

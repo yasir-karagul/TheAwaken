@@ -7,7 +7,7 @@
 
 #include "DialogueFramework/DialogueSaveParticipant.h"
 #include "DialogueFramework/DialogueSeams.h"
-#include "DialogueFramework/Testing/DialogueTestNpc.h"
+#include "DialogueFramework/03Interfaces/BPI_DialogueNpc.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -30,7 +30,7 @@ namespace{
     }
 
     FAutoConsoleCommandWithWorldAndArgs cmdStart(TEXT("Awaken.Dialogue.Start"),
-        TEXT("Awaken.Dialogue.Start. Host. The first player starts a conversation with the nearest test NPC and logs the result."),
+        TEXT("Awaken.Dialogue.Start. Host. The first player starts a conversation with the nearest NPC (any IBPI_DialogueNpc) and logs the result."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& args, UWorld* world){
             if(refusedOnClient(world, TEXT("Awaken.Dialogue.Start"))){
                 return;
@@ -42,9 +42,12 @@ namespace{
                 UE_LOG(LogAwakenDialogue, Warning, TEXT("Awaken.Dialogue.Start: no player"));
                 return;
             }
-            ADialogueTestNpc* nearest = nullptr;
+            AActor* nearest = nullptr;
             float nearestDistance = TNumericLimits<float>::Max();
-            for(TActorIterator<ADialogueTestNpc> iterator(world); iterator; ++iterator){
+            for(TActorIterator<AActor> iterator(world); iterator; ++iterator){
+                if(!iterator->GetClass()->ImplementsInterface(UBPI_DialogueNpc::StaticClass())){
+                    continue;   // R16: every ANPC_Base (the R11 stand-in is gone)
+                }
                 const float distance = FVector::Dist(iterator->GetActorLocation(), pawn->GetActorLocation());
                 if(distance < nearestDistance){
                     nearestDistance = distance;
@@ -52,7 +55,7 @@ namespace{
                 }
             }
             if(nearest == nullptr){
-                UE_LOG(LogAwakenDialogue, Warning, TEXT("Awaken.Dialogue.Start: no ADialogueTestNpc in the level"));
+                UE_LOG(LogAwakenDialogue, Warning, TEXT("Awaken.Dialogue.Start: no dialogue NPC in the level"));
                 return;
             }
             const FS_DialogueResult result = dialogue->startDialogue(nearest);

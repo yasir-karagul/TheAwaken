@@ -164,39 +164,6 @@ namespace{
         AI_LOG(Log, world, "Freeze: %d AI %s", count, frozen ? TEXT("frozen") : TEXT("released"));
     }
 
-    // ---- Awaken.AI.SpawnTest (TEMPORARY until R14's Awaken.AI.Spawn) ----
-    void spawnTest(const TArray<FString>& args, UWorld* world){
-        if(!requireHost(world, TEXT("Awaken.AI.SpawnTest")) || args.Num() < 1){
-            UE_LOG(LogAwakenAI, Display, TEXT("Awaken.AI.SpawnTest <profileAssetName> [count]"));
-            return;
-        }
-        UDA_NPCProfile* profile = findProfile(args[0]);
-        const APawn* pawn = UGameplayStatics::GetPlayerPawn(world, 0);
-        if(profile == nullptr || pawn == nullptr){
-            UE_LOG(LogAwakenAI, Warning, TEXT("SpawnTest: no NPC profile %s, or no player"), *args[0]);
-            return;
-        }
-        UClass* spawnClass = StaticLoadClass(ABaseAICharacter::StaticClass(), nullptr, TEXT("/Game/Awaken/AI/BP_AI_Test.BP_AI_Test_C"), nullptr, LOAD_Quiet | LOAD_NoWarn);
-        if(spawnClass == nullptr){
-            spawnClass = ABaseAICharacter::StaticClass();
-        }
-        const int32 count = args.Num() > 1 ? FMath::Clamp(FCString::Atoi(*args[1]), 1, 20) : 1;
-        for(int32 index = 0; index < count; index++){
-            const FVector location = pawn->GetActorLocation() + pawn->GetActorForwardVector() * (500.0f + 150.0f * index) + FVector(0.0f, 0.0f, 50.0f);
-            const FTransform transform(pawn->GetActorRotation() + FRotator(0.0f, 180.0f, 0.0f), location);
-            ABaseAICharacter* character = world->SpawnActorDeferred<ABaseAICharacter>(spawnClass, transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
-            if(character == nullptr){
-                continue;
-            }
-            FS_NPCSpawnContext context;
-            context.npcId = FGuid::NewGuid();
-            character->prepareSpawn(profile, context);
-            character->FinishSpawning(transform);
-            character->initializeFromSpawn(context);
-            AI_LOG(Log, world, "SpawnTest: %s (%s) id %s", *character->GetName(), *profile->GetName(), *character->getNpcId().ToString());
-        }
-    }
-
     // ---- Awaken.AI.State ----
     void state(const TArray<FString>& args, UWorld* world){
         ABaseAICharacter* npc = findNpc(world, args.Num() > 0 ? args[0] : TEXT("nearest"));
@@ -555,8 +522,6 @@ namespace{
         FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&killZone));
     FAutoConsoleCommandWithWorldAndArgs cmdFreeze(TEXT("Awaken.AI.Freeze"), TEXT("Awaken.AI.Freeze. Host. Toggles the hold reason AI.State.Frozen.Dev on every AI."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&freeze));
-    FAutoConsoleCommandWithWorldAndArgs cmdSpawnTest(TEXT("Awaken.AI.SpawnTest"), TEXT("Awaken.AI.SpawnTest <profileAssetName> [count]. Host. TEMPORARY until R14's Awaken.AI.Spawn."),
-        FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&spawnTest));
     FAutoConsoleCommandWithWorldAndArgs cmdState(TEXT("Awaken.AI.State"), TEXT("Awaken.AI.State [npcId|nearest]. Prints what this machine has about the AI character."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&state));
     FAutoConsoleCommandWithWorldAndArgs cmdMemory(TEXT("Awaken.AI.Memory"), TEXT("Awaken.AI.Memory [npcId|nearest]. Host. Prints every memory record with its current confidence and age."),

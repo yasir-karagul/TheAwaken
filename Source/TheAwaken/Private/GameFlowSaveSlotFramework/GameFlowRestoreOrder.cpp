@@ -20,7 +20,8 @@ const TArray<FS_GameFlowRestoreStep>& FGameFlowRestoreOrder::world(){
         rows.Add(makeStep(TEXT("2b"), TEXT("Server password hash and ban list (B20)"), TEXT("Session")));   // Doc B20 G3
         rows.Add(makeStep(TEXT("3"),  TEXT("Time: clock, day count, season, Snowy flag (R12)"), TEXT("Time")));   // first simulation system: every later timer is an absolute time on this clock (Doc02 19.4)
         rows.Add(makeStep(TEXT("4"),  TEXT("Weather and water bodies (B14)"), TEXT("Weather")));
-        rows.Add(makeStep(TEXT("5"),  TEXT("Enemy zones (B12)"), TEXT("AI.Zones")));   // Doc B12 guide Step 23; R14's Spawn record takes its own row 5b
+        rows.Add(makeStep(TEXT("5"),  TEXT("Enemy zones (B12)"), TEXT("AI.Zones")));   // Doc B12 guide Step 23
+        rows.Add(makeStep(TEXT("5b"), TEXT("Spawn records and garrison timers (R14)"), TEXT("Spawn")));   // Doc R14 guide Step 17: records only, actors at WorldRestored
         rows.Add(makeStep(TEXT("6"),  TEXT("Buildings: registry, blueprint sites, one integrity pass (B01)"), TEXT("Building")));   // Doc B01 guide BU13.4
         rows.Add(makeStep(TEXT("7"),  TEXT("Processing jobs, soil plots, station stacks (B10)"), TEXT("Processing.World")));   // Doc B10: after Buildings (its stations are B01 pieces)
         rows.Add(makeStep(TEXT("8"),  TEXT("Container contents (R01); rope and slider lines (B09)"), TEXT("Inventory.World")));   // rope and slider lines: TODO_B09

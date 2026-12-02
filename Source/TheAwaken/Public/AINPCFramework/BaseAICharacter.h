@@ -9,6 +9,7 @@
 #include "GameFramework/GameplayMessageSubsystem.h"
 #include "AudioFramework/03Interfaces/BPI_AudioDangerSource.h"
 #include "CarryEncumbranceFramework/03Interfaces/BPI_CarryableActor.h"
+#include "SpawnFramework/03Interfaces/BPI_SpawnLifecycle.h"
 #include "AINPCFramework/00Enums/E_AINPCFramework.h"
 #include "AINPCFramework/01Structs/S_AINPCFramework.h"
 #include "AINPCFramework/04Delegates/D_AINPCFramework.h"
@@ -29,7 +30,8 @@ class UWoundedComponent;
 struct FS_GameFlowEmptyMessage;
 
 UCLASS(Blueprintable)
-class THEAWAKEN_API ABaseAICharacter : public ACharacter, public IAbilitySystemInterface, public IBPI_AudioDangerSource, public IBPI_CarryableActor{
+class THEAWAKEN_API ABaseAICharacter : public ACharacter, public IAbilitySystemInterface, public IBPI_AudioDangerSource, public IBPI_CarryableActor,
+                                       public IBPI_SpawnLifecycle{
     GENERATED_BODY()
 
 public:
@@ -55,6 +57,11 @@ public:
     virtual void onCarryBegan_Implementation(AActor* carrier) override;
     virtual void onCarryEnded_Implementation(AActor* carrier, E_EndCarryReason reason) override;
 
+    // ---- IBPI_SpawnLifecycle (Doc R14 §4, the R14 guide's Step 18) ----
+    virtual void onPreSpawn_Implementation(const FS_NPCSpawnContext& context, UDA_NPCProfile* newProfile) override;
+    virtual void onPostSpawn_Implementation(const FS_NPCSpawnContext& context) override;
+    virtual void onPreDespawn_Implementation(E_SpawnDespawnReason reason) override;
+
     // ---- initialization (Step 4, problem 52) ----
     // R14's pre-spawn call (and Awaken.AI.SpawnTest): set before FinishSpawning of a SpawnActorDeferred.
     void prepareSpawn(UDA_NPCProfile* newProfile, const FS_NPCSpawnContext& context);
@@ -66,8 +73,12 @@ public:
     virtual bool shouldExistInWorld() const{
         return true;
     }
-    // Empty here; R16's ANPC_Base ends its conversation with NPCDied.
+    // Called first by handleDeath (host). Empty here; R16's ANPC_Base ends its conversation with NPCDied (R16 guide problem 10).
     virtual void onDeathConfirmed(AActor* instigator){
+    }
+    // True when a subclass runs the scene hand-off itself (R16's ANPC_Base): UGoalComponent's listener then steps aside (R16 guide problem 30).
+    virtual bool ownsSceneHandOff() const{
+        return false;
     }
     // Server: B12's death bookkeeping (Step 4 item 9), from UAIServices' one Combat.Death listener.
     void handleDeath(AActor* instigator);
@@ -102,6 +113,8 @@ public:
 
     // Server: mirrors an AI.State.* / AI.Duty.* tag on the ASC as a replicated loose tag (TagOnly, the Carry pattern).
     void setStateTag(const FGameplayTag& tag, bool present);
+    // Any machine: the mirrored tag is present (R16 reads AI.State.Suspended and the threat states on clients).
+    bool hasStateTag(const FGameplayTag& tag) const;
     // Server: only when the value changes. The host raises onEnemyAwareStateChanged directly (a listen server gets no OnRep).
     void setEnemyAwareState(E_EnemyAwareState newState);
     E_EnemyAwareState getEnemyAwareState() const{

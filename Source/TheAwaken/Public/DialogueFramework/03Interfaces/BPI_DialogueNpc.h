@@ -1,5 +1,5 @@
 // Public/DialogueFramework/03Interfaces/BPI_DialogueNpc.h
-// Implemented by ANPC_Base (Doc R16, TODO_R16) and by the test NPC of Step 13.
+// Implemented by ANPC_Base (Doc R16).
 #pragma once
 
 #include "CoreMinimal.h"

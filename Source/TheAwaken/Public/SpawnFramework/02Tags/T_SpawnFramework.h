@@ -1,0 +1,51 @@
+// Public/SpawnFramework/02Tags/T_SpawnFramework.h
+// Doc R14 guide Step 2. Declared natively like every built framework; only the Spawn.Group.* content leaves go in DefaultGameplayTags.ini.
+#pragma once
+
+#include "NativeGameplayTags.h"
+
+// Sources (3.2)
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Source_World);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Source_EnemyZone);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Source_Dungeon);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Source_Guard);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Source_FriendlyNPC);
+
+// Refusals (Doc02 section 6)
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_LocationBlocked);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_NavMeshInvalid);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_PopulationBudgetExceeded);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_SpawnPointOnCooldown);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_NoEligibleSpawnPoint);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_InvalidActorClass);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_NotServerAuthoritative);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_NotAllowedOnDifficulty);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_GlobalCapReached);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_TalkLocked);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_FailReason_AreaNotLoaded);
+
+// Spawn point states (mirror of E_SpawnPointState, debug and log only)
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_PointState_Idle);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_PointState_Reserved);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_PointState_Occupied);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_PointState_OnCooldown);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_PointState_Disabled);
+
+// Rules that decided (problem 37, PROPOSED)
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Rule_Authority);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Rule_Difficulty);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Rule_Budget);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Rule_GlobalCap);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Rule_SpawnPoint);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Rule_CanSpawnAt);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Rule_RegarrisonWait);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Rule_CapTrim);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Rule_DistanceTrim);
+
+// Messages (PROPOSED), server only
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_ActorSpawned);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_ActorDespawned);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_BudgetExhausted);
+
+// Population groups (PROPOSED root; one content leaf per group in DefaultGameplayTags.ini)
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Spawn_Group);
