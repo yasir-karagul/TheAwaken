@@ -25,7 +25,7 @@ The AI & NPC framework is built in the existing `AINPCFramework` folder (the 27 
 | `Awaken.AI` automation | **13 / 13** |
 | Groups re-run (each in its own process, logged foreign errors suppressed) | Combat 4/4, Interaction 9/9, Dialogue 6/6, Time 3/3, Save 8/8, GameFlow 5/5, Checkpoint 16/16, Character 8/8, Carry 10/10, Harvest 12/12, Inventory 36/36, Cosmetic 2/2, Survival 6/6, Building 18/18, Equipment 12/12, Crafting 13/13, Processing 13/13, Transport 16/16, Progression 6/6, Weather 7/7, Environment 7/8 (`NightMinimum`, pre-existing) |
 | Standalone `-game -nullrhi` on TestMap_Building | 5 factions loaded; `SpawnTest` bandit and survivor initialize (GuardBase / GatherWood, StarterAxe selected, tier Near); a Follow order to the bandit is refused `NotFriendly`; `Awaken.AI.Validate` = 4 errors (one missing StateTree per profile, see section 7); Item Validate 0 errors |
-| Unity stress build | Not re-run |
+| Whole-module unity stress build | Clean, no errors or warnings (2026-12-02): no name collision between the new files and the rest of the module |
 | Section 8.5 two-player check | Not done |
 
 ---
@@ -134,6 +134,7 @@ All patches to Mohamed's frameworks are final (no approval needed); each owner's
 - Build 3 onwards: clean, 0 warnings.
 - `Awaken.AI` first run 10/13: three tests that spawn no NPC failed only because the expected "no behaviorStateTree" error did not occur. The expectation was moved to the tests that spawn NPCs → 13/13.
 - Standalone check and regression groups: section 1.
+- 2026-12-02: whole-module unity stress build clean; `graphify update .` rebuilt the code graph (24,537 nodes).
 
 ---
 

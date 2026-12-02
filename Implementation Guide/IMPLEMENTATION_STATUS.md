@@ -508,7 +508,7 @@ Guide: `TheAwaken_DocB12_StepByStep_Implementation_Guide.md` · Folder `AINPCFra
 See the report, sections 5 and 7. Main open item: StateTree assets (Validate = 4 errors until authored); R14 population seam is a stand-in; B08/B10 restore rows 7 and 9 still keyless (found in passing).
 
 ## Build / test log
-- Editor Development build clean, 0 warnings. Unity stress build not re-run.
+- Editor Development build clean, 0 warnings. Whole-module unity stress build (`-StressTestUnity -DisableAdaptiveUnity`) clean, 2026-12-02. `graphify update .` run after the code.
 - Each group in its own process, logged foreign errors suppressed: AI 13/13, Combat 4/4, Interaction 9/9, Dialogue 6/6, Time 3/3, Save 8/8, GameFlow 5/5, Checkpoint 16/16, Character 8/8, Carry 10/10, Harvest 12/12, Inventory 36/36, Cosmetic 2/2, Survival 6/6, Building 18/18, Equipment 12/12, Crafting 13/13, Processing 13/13, Transport 16/16, Progression 6/6, Weather 7/7, Environment 7/8 (NightMinimum, pre-existing).
 - Standalone `-game -nullrhi` on TestMap_Building: 5 factions; SpawnTest bandit/survivor initialize with StarterAxe; Follow to a bandit refused NotFriendly; AI Validate 4 errors (missing StateTrees); Item Validate 0.
 
