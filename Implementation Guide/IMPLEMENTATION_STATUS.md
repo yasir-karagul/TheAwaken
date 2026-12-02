@@ -514,3 +514,32 @@ See the report, sections 5 and 7. Main open item: StateTree assets (Validate = 4
 
 ## Imported FAB assets
 None.
+
+---
+
+# Implementation Status — Doc R14 Spawn
+
+Guide: `TheAwaken_DocR14_StepByStep_Implementation_Guide.md` · Folder `SpawnFramework` · Report: `Reports/DocR14_Spawn_Framework_Implementation_Report.md`
+
+## Sections
+| Step | State |
+| --- | --- |
+| 1–3 Log, types, tags, lifecycle interface, settings, data assets, roster, point index, data check | done — `USpawnSettings` (Project Settings → Game → Awaken Spawn); asset types SpawnWaveDefinition, ZoneGarrison |
+| 4 `ASpawnPoint` | done — keep-out on every machine, state machine on the server |
+| 5–8 Registry, population seam, canSpawnAt, requestSpawn, creation queue, budgets, cap | done — `USpawnSubsystem` replaces B12's population stand-in |
+| 9–13 Ambient, zone residents, re-garrison, guards, dungeons | done |
+| 14–16 Friendly respawn, Peaceful start, despawning | done except the story-only NPC filter (needs R16) |
+| 17 Save key `Spawn`, restore row 5b, creation at GameFlow.WorldRestored | done |
+| 18 Edits outside (R01, B06, B02, B12) | done; `Awaken.AI.SpawnTest` deleted |
+| 8 Dev tools, tests | 11 commands, 2 views, `Awaken.Spawn` 9 tests; test 10 and 8.5 two-player not done |
+
+## Deviations / open
+See the report, sections 5 and 7. Main open items: a `TestMap_AI` with BanditCamp spawn points and a baked roster (`Awaken.Spawn.Validate` = 1 error until then); Mohamed's difficulty profile assets (class defaults used); story-only NPC filter at the Peaceful start (R16).
+
+## Build / test log
+- Editor Development build clean, 0 warnings. `graphify update .` run after the code.
+- Each group in its own process, logged foreign errors suppressed: Spawn 9/9, AI 13/13, GameFlow 5/5, Save 8/8, Checkpoint 16/16, Inventory 36/36, Combat 4/4, Interaction 9/9, Character 8/8, Harvest 12/12, Building 18/18, Carry 10/10, Dialogue 6/6, Time 3/3, Processing 13/13, Transport 16/16.
+- Standalone `-game -nullrhi` on TestMap_Building: framework started with 1 garrison and 2 waves; Validate 1 error (expected, no TestMap_AI); `Awaken.AI.Spawn DA_NPC_Bandit` accepted and created by the queue; Dump shows Deer 0/4, Wolf 0/3, cap 40.
+
+## Imported FAB assets
+None.

@@ -156,6 +156,25 @@ void ABaseAICharacter::prepareSpawn(UDA_NPCProfile* newProfile, const FS_NPCSpaw
     isSpawnPending = true;
 }
 
+// ---- IBPI_SpawnLifecycle (Doc R14) ----
+
+void ABaseAICharacter::onPreSpawn_Implementation(const FS_NPCSpawnContext& context, UDA_NPCProfile* newProfile){
+    prepareSpawn(newProfile, context);   // profile, npcId, zoneId, guard point, isSpawnPending: before BeginPlay registers the id
+}
+
+void ABaseAICharacter::onPostSpawn_Implementation(const FS_NPCSpawnContext& context){
+    initializeFromSpawn(context);
+}
+
+void ABaseAICharacter::onPreDespawn_Implementation(E_SpawnDespawnReason reason){
+    // Streamed is not a death (3.11): EndPlay only drops the loaded view. A friendly NPC writes its record first, as on a stream-out.
+    if(reason == E_SpawnDespawnReason::Streamed && HasAuthority() && isInitialized && !isDead && isFriendlyToPlayersNow()){
+        if(UNPCRecordSubsystem* records = UNPCRecordSubsystem::get(this)){
+            records->writeFrom(*this);
+        }
+    }
+}
+
 void ABaseAICharacter::initializeFromSpawn(const FS_NPCSpawnContext& context){
     if(!npcId.IsValid()){
         npcId = context.npcId.IsValid() ? context.npcId : FGuid::NewGuid();

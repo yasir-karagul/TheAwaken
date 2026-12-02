@@ -50,6 +50,36 @@ int32 FGameFlowSafeSpot::pickNearest(const TArray<FS_GameFlowSpotCandidate>& can
 }
 
 bool FGameFlowSafeSpot::isUsable(const UWorld* world, const FVector& location, FVector& groundedLocation){
+    const UAwakenGameFlowSettings* settings = UAwakenGameFlowSettings::get();
+    return isUsable(world, location, settings->spotCapsuleHalfHeight, settings->spotCapsuleRadius, groundedLocation);
+}
+
+bool FGameFlowSafeSpot::hasGroundAt(const UWorld* world, const FVector& location){
+    if(world == nullptr){
+        return false;
+    }
+    const UAwakenGameFlowSettings* settings = UAwakenGameFlowSettings::get();
+    FCollisionQueryParams params(SCENE_QUERY_STAT(GameFlowSafeSpotGround), false);
+    for(TActorIterator<APawn> iterator(const_cast<UWorld*>(world)); iterator; ++iterator){
+        params.AddIgnoredActor(*iterator);
+    }
+    FHitResult hit;
+    return world->LineTraceSingleByChannel(hit, location + FVector(0.0, 0.0, settings->groundTraceUp), location - FVector(0.0, 0.0, settings->groundTraceDown),
+        settings->groundTraceChannel.GetValue(), params);
+}
+
+bool FGameFlowSafeSpot::findNearestSavePoint(const UWorld* world, const FVector& from, FVector& savePointLocation){
+    TArray<FS_GameFlowSpotCandidate> savePoints;
+    collectSavePoints(world, savePoints);
+    const int32 nearest = pickNearest(savePoints, from);
+    if(nearest == INDEX_NONE){
+        return false;
+    }
+    savePointLocation = savePoints[nearest].location;
+    return true;
+}
+
+bool FGameFlowSafeSpot::isUsable(const UWorld* world, const FVector& location, float capsuleHalfHeight, float capsuleRadius, FVector& groundedLocation){
     if(world == nullptr){
         return false;
     }
@@ -75,8 +105,8 @@ bool FGameFlowSafeSpot::isUsable(const UWorld* world, const FVector& location, F
     }
 
     // 2. Overlap: the pawn capsule, resting on that ground. Anything solid that blocks the channel and overlaps makes the spot unusable.
-    groundedLocation = hit.ImpactPoint + FVector(0.0, 0.0, settings->spotCapsuleHalfHeight + settings->spotClearance);
-    const FCollisionShape capsule = FCollisionShape::MakeCapsule(settings->spotCapsuleRadius, settings->spotCapsuleHalfHeight);
+    groundedLocation = hit.ImpactPoint + FVector(0.0, 0.0, capsuleHalfHeight + settings->spotClearance);
+    const FCollisionShape capsule = FCollisionShape::MakeCapsule(capsuleRadius, capsuleHalfHeight);
     return !world->OverlapBlockingTestByChannel(groundedLocation, FQuat::Identity, settings->overlapChannel.GetValue(), capsule, params);
 }
 

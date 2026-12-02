@@ -9,6 +9,7 @@
 #include "GameFramework/GameplayMessageSubsystem.h"
 #include "AudioFramework/03Interfaces/BPI_AudioDangerSource.h"
 #include "CarryEncumbranceFramework/03Interfaces/BPI_CarryableActor.h"
+#include "SpawnFramework/03Interfaces/BPI_SpawnLifecycle.h"
 #include "AINPCFramework/00Enums/E_AINPCFramework.h"
 #include "AINPCFramework/01Structs/S_AINPCFramework.h"
 #include "AINPCFramework/04Delegates/D_AINPCFramework.h"
@@ -29,7 +30,8 @@ class UWoundedComponent;
 struct FS_GameFlowEmptyMessage;
 
 UCLASS(Blueprintable)
-class THEAWAKEN_API ABaseAICharacter : public ACharacter, public IAbilitySystemInterface, public IBPI_AudioDangerSource, public IBPI_CarryableActor{
+class THEAWAKEN_API ABaseAICharacter : public ACharacter, public IAbilitySystemInterface, public IBPI_AudioDangerSource, public IBPI_CarryableActor,
+                                       public IBPI_SpawnLifecycle{
     GENERATED_BODY()
 
 public:
@@ -54,6 +56,11 @@ public:
     virtual FName getCarryLabel_Implementation() override;
     virtual void onCarryBegan_Implementation(AActor* carrier) override;
     virtual void onCarryEnded_Implementation(AActor* carrier, E_EndCarryReason reason) override;
+
+    // ---- IBPI_SpawnLifecycle (Doc R14 §4, the R14 guide's Step 18) ----
+    virtual void onPreSpawn_Implementation(const FS_NPCSpawnContext& context, UDA_NPCProfile* newProfile) override;
+    virtual void onPostSpawn_Implementation(const FS_NPCSpawnContext& context) override;
+    virtual void onPreDespawn_Implementation(E_SpawnDespawnReason reason) override;
 
     // ---- initialization (Step 4, problem 52) ----
     // R14's pre-spawn call (and Awaken.AI.SpawnTest): set before FinishSpawning of a SpawnActorDeferred.

@@ -11,6 +11,12 @@ struct THEAWAKEN_API FGameFlowSafeSpot{
 
     /** True when the spot has ground and nothing solid overlaps the pawn capsule there. Every pawn is ignored (decision D9). groundedLocation is the ground-snapped spot. */
     static bool isUsable(const UWorld* world, const FVector& location, FVector& groundedLocation);
+    /** Doc R14 guide problem 22: the same test with another capsule (an AI character instead of the player's fixed one). */
+    static bool isUsable(const UWorld* world, const FVector& location, float capsuleHalfHeight, float capsuleRadius, FVector& groundedLocation);
+    /** Doc R14: true when the ground trace below the spot hits something (tells "no ground" from "blocked"). */
+    static bool hasGroundAt(const UWorld* world, const FVector& location);
+    /** Doc R14: the nearest Save Point in a straight line, from the building records (unloaded ones count). False when the world has none. */
+    static bool findNearestSavePoint(const UWorld* world, const FVector& from, FVector& savePointLocation);
 
     /** The nearest usable spot in rings around center, up to safeRestoreFallbackRadius. center itself is not tested (a Save Point occupies it). foundLocation is the spot. */
     static bool findUsableAround(const UWorld* world, const FVector& center, FVector& foundLocation);

@@ -23,6 +23,9 @@ public:
     void registerSeam(UClass* interfaceClass, UObject* implementation);
     // Query. Null when nothing is registered.
     UObject* getSeam(const UClass* interfaceClass) const;
+    // Command (Doc R14 guide problem 3). Removes the entry only when it is that object: a world subsystem must not stay in the game
+    // instance's registry after its world is torn down.
+    void unregisterSeam(UClass* interfaceClass, UObject* implementation);
 
     // ---- facade: one short call per outside framework ----
     int64 getGameTime() const;                                                                                      // Doc R12

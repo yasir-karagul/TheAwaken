@@ -100,6 +100,12 @@ const TSet<FName>& UCheckpointSubsystem::getDungeonIds() const{
     return dungeonIds;
 }
 
+const FS_DungeonDefinitionRow* UCheckpointSubsystem::findDungeonRow(FName dungeonId) const{
+    return dungeons.FindByPredicate([dungeonId](const FS_DungeonDefinitionRow& row){
+        return row.dungeonId == dungeonId;
+    });
+}
+
 void UCheckpointSubsystem::setRecordsForTest(const TArray<FS_CheckpointRecord>& newRecords){
     records = newRecords;
 }

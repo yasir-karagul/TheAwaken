@@ -30,6 +30,8 @@ public:
     const FS_CheckpointRecord* findRecord(const FGuid& checkpointId) const;
     ACheckpointActor* findCheckpointActor(const FGuid& checkpointId) const;
     const TSet<FName>& getDungeonIds() const;
+    // Doc R14 guide Step 13: the DT_DungeonDefinition row whose dungeonId field matches (the row name is not used). Null when none.
+    const FS_DungeonDefinitionRow* findDungeonRow(FName dungeonId) const;
     // Tests: replace the records.
     void setRecordsForTest(const TArray<FS_CheckpointRecord>& records);
     void setDungeonsForTest(const TArray<FS_DungeonDefinitionRow>& dungeons);

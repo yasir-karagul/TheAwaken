@@ -1,6 +1,6 @@
 // Private/AINPCFramework/Stubs/AIStubs.h
-// TEMPORARY, owner Doc R14 Spawn. Registered by UAIServices only when nothing answers IBPI_AIPopulationService yet. Logs every call and
-// creates nothing (requestGuards returns 0, which B02 already handles: S2-F25).
+// Doc R14's USpawnSubsystem replaces this when its world begins play (it registers itself as the population seam). The stub stays for
+// builds and worlds without R14 (a bare spec world). Logs every call and creates nothing (requestGuards returns 0, which B02 handles: S2-F25).
 #pragma once
 
 #include "CoreMinimal.h"
