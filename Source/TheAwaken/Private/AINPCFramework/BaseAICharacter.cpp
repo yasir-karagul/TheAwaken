@@ -315,6 +315,7 @@ void ABaseAICharacter::handleDeath(AActor* instigator){
         return;
     }
     isDead = true;
+    onDeathConfirmed(instigator);   // first: R16 ends an open conversation with NPCDied before anything else changes (R16 guide problem 10)
     const bool wasFriendly = isFriendlyToPlayersNow();
     wounded->setDead();
     setEnemyAwareState(E_EnemyAwareState::Idle);
@@ -386,6 +387,10 @@ void ABaseAICharacter::setStateTag(const FGameplayTag& tag, bool present){
         return;
     }
     abilitySystem->SetLooseGameplayTagCount(tag, present ? 1 : 0, EGameplayTagReplicationState::TagOnly);
+}
+
+bool ABaseAICharacter::hasStateTag(const FGameplayTag& tag) const{
+    return abilitySystem != nullptr && tag.IsValid() && abilitySystem->HasMatchingGameplayTag(tag);
 }
 
 void ABaseAICharacter::setEnemyAwareState(E_EnemyAwareState newState){

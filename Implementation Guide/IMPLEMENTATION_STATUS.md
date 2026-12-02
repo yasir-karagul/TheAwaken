@@ -543,3 +543,32 @@ See the report, sections 5 and 7. Main open items: a `TestMap_AI` with BanditCam
 
 ## Imported FAB assets
 None.
+
+---
+
+# Implementation Status — Doc R16 NPC
+
+Guide: `TheAwaken_DocR16_StepByStep_Implementation_Guide.md` · Folder `NPCFramework` · Report: `Reports/DocR16_NPC_Framework_Implementation_Report.md`
+
+## Sections
+| Step | State |
+| --- | --- |
+| 1–2 Log, tags, structs, settings | done — `UNPCSettings` (Project Settings → Game → Awaken NPC) |
+| 3 `ANPC_Base` : `ABaseAICharacter` | done — tree and name as class defaults; story-only removal when quests are off |
+| 4–5 Talk (IBPI_Interactable), IBPI_DialogueNpc, talk lock | done — `Interaction.Talk` (B11); replicated `talkingPawn` |
+| 6 Scene hand-off | done — B12's goal listener steps aside for ANPC_Base |
+| 7 Death and removal | done — B12's `handleDeath` now calls `onDeathConfirmed` first |
+| 8 Barks | done — `UNPCAmbientVoiceComponent`, `UNPCBarkSubsystem`; area limit in R09's tuning |
+| 9 Facing | code done (R07 look-target values); aim offset in the anim Blueprint not authored |
+| 10–11 Identity, persistence, edits outside, stand-ins removed | done — `ADialogueTestNpc` deleted; no `TODO_R16` left |
+| 8 Dev tools, tests | 7 commands, 1 view (+ Streaming / Navigation lines), `Awaken.NPC` 8 tests; test 7 and 8.5 two-player not done |
+
+## Deviations / open
+See the report, sections 5 and 7. Main open items: two-player check; NPC mesh, voice pool, TestMap_AI scene and aim offset (content); Mohamed's difficulty profiles (quests fall back to "off on Peaceful").
+
+## Build / test log
+- Editor Development build clean, 0 warnings. `graphify update .` run after the code.
+- Each group in its own process, logged foreign errors suppressed: NPC 8/8, AI 13/13, Spawn 9/9, Dialogue 6/6, Interaction 9/9, InteractionExtension 2/2, Character 8/8, Combat 4/4, Save 8/8, GameFlow 5/5, Checkpoint 16/16, Time 3/3, Carry 10/10, Harvest 12/12, Cosmetic 2/2, Cinematic 4/5 (HostRecord, pre-existing), Audio 9/11 (Mix.Engine, Settings.Volumes: need an audio device; not confirmed on the pre-R16 build).
+
+## Imported FAB assets
+None.

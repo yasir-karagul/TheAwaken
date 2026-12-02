@@ -46,7 +46,7 @@ struct THEAWAKEN_API FS_DamageEvent{
 };
 
 // R03 6 (PROPOSED). Sent by the owning client. claimedTargetIds is stored and logged only in version one:
-// the host does its own sweep (3.3), and an NPC has no stable id accessor until Doc R16 names one.
+// the host does its own sweep (3.3). An NPC's stable id is ABaseAICharacter::npcId (Doc R16 3.3).
 USTRUCT(BlueprintType)
 struct THEAWAKEN_API FS_HitReport{
     GENERATED_BODY()

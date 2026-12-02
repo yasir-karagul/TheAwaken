@@ -394,7 +394,8 @@ void UGoalComponent::registerSceneListeners(){
     if(owner == nullptr || !owner->HasAuthority() || router == nullptr){
         return;
     }
-    // TEMPORARY (owner R16): ANPC_Base will call suspendForScene / resumeAfterScene for friendly NPCs. Enemies keep this listener.
+    // For AI characters that are not an R16 ANPC_Base (enemies can carry a scene's Actor Tag at an enemy base, R17 3.3). ANPC_Base runs the
+    // friendly hand-off itself (ownsSceneHandOff), so these handlers return early for it and the hand-off is never done twice (R16 guide problem 30).
     sceneStartedHandle = router->RegisterListener<FS_CinematicSceneMessage>(T_Cinematic_SceneStarted, this, &UGoalComponent::onSceneStarted);
     sceneEndedHandle = router->RegisterListener<FS_CinematicSceneMessage>(T_Cinematic_SceneEnded, this, &UGoalComponent::onSceneEnded);
     phaseHandle = router->RegisterListener<FS_TimePhaseChangedMessage>(T_Time_PhaseChanged, this, &UGoalComponent::onTimePhaseChanged);
@@ -412,7 +413,8 @@ void UGoalComponent::unregisterListeners(){
 
 void UGoalComponent::onSceneStarted(FGameplayTag channel, const FS_CinematicSceneMessage& message){
     const AActor* owner = GetOwner();
-    if(owner == nullptr || !owner->HasAuthority() || sceneTagHeld.IsValid()){
+    const ABaseAICharacter* character = getCharacter();
+    if(owner == nullptr || !owner->HasAuthority() || sceneTagHeld.IsValid() || (character != nullptr && character->ownsSceneHandOff())){
         return;
     }
     const bool isListed = message.actors.ContainsByPredicate([owner](const TObjectPtr<AActor>& actor){

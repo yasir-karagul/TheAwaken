@@ -64,6 +64,14 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Voice", meta=(ClampMin="0.0", Units="cm"))
     float hearingDistance = 3000.0f;
 
+    // S5-F37, PROPOSED by the Doc R16 guide (problem 16): R16's ambient barks stop when maxBarksInArea barks are still playing
+    // within barkAreaRadiusCm. The numbers stay with R09. PLACEHOLDER (grey-box).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Voice", meta=(ClampMin="0.0", Units="cm"))
+    float barkAreaRadiusCm = 2000.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Voice", meta=(ClampMin="1"))
+    int32 maxBarksInArea = 2;
+
     // How long a line without a sound stays "playing" before Audio.Voice.Ended (Step 9).
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Voice", meta=(ClampMin="0.0", Units="s"))
     float textOnlyLineSeconds = 3.0f;

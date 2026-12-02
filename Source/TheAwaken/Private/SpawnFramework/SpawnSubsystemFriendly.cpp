@@ -10,6 +10,7 @@
 #include "AINPCFramework/AINPCLibrary.h"
 #include "AINPCFramework/BaseAICharacter.h"
 #include "AINPCFramework/NPCRecordSubsystem.h"
+#include "NPCFramework/NPC_Base.h"
 #include "CheckpointRespawnFramework/CheckpointSubsystem.h"
 #include "DifficultyFramework/DifficultyProfile.h"
 #include "DifficultyFramework/DifficultySubsystem.h"
@@ -193,7 +194,10 @@ void USpawnSubsystem::runPeacefulStart(){
     const float spacing = USpawnSettings::get()->npcSlotSpacingCm;
     int32 slot = 0;
     for(const FS_FriendlyNPCRosterRow& row : npcRoster->rows){
-        // Story-only NPCs (host-only dialogue, R11 3.1) are an R16 concern: R16 is not built, so every roster NPC is placed (deviation).
+        // Story-only NPCs (a HostOnly tree as the class default, R11 3.1) are not placed when quests are off (R16 guide problem 13).
+        if(!ANPC_Base::shouldClassExist(this, row.unit.actorClass.LoadSynchronous())){
+            continue;
+        }
         if(records != nullptr){
             records->retirePlacedCopy(row.npcId);   // also destroys a placed copy that is already loaded (problem 49)
         }
