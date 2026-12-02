@@ -105,9 +105,10 @@ struct THEAWAKEN_API FS_MovementNoise{
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly) E_LocomotionState state = E_LocomotionState::Walk;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0.05")) float intervalSeconds = 0.5f;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0")) float loudness = 0.2f;
-    // A Noise.* leaf of Doc B12's list (PROPOSED). Empty until B12 names them.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly) FGameplayTag noiseTag;
+    // Doc B12 problem 10: a multiplier on the tag's radius in B12's noise list. 1 = the listed radius.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0")) float loudness = 1.0f;
+    // A Noise.* leaf of Doc B12's list: Noise.Walk, Noise.Crouch, Noise.Sprint (climbing uses Noise.Walk, A117).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (Categories = "Noise")) FGameplayTag noiseTag;
 };
 
 // Step 15.1: one context montage request.

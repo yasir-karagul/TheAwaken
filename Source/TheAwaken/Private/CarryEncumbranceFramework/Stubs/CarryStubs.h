@@ -22,7 +22,7 @@ public:
     virtual bool applyThrowImpact_Implementation(AActor* target, AActor* thrower, FS_InventoryEntry& entry, float damage, FVector location) override;
 };
 
-// TEMPORARY STUB — owners: Doc B08 (the corpse) and Doc B12 (the wounded ally). A carryable dummy for tests and the dev command.
+// TEMPORARY STUB — owner: Doc B08 (the corpse). A carryable dummy for B07's own tests and the dev command (Doc B12's wounded ally is ABaseAICharacter).
 UCLASS()
 class AStubCarryableActor : public AActor, public IBPI_CarryableActor{
     GENERATED_BODY()

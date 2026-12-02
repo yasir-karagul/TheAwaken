@@ -1,4 +1,5 @@
 #include "CombatFramework/CombatComponent.h"
+#include "AINPCFramework/AINPCLibrary.h"
 #include "CombatFramework/CombatLibrary.h"
 #include "CombatFramework/CombatMath.h"
 #include "CombatFramework/CombatServices.h"
@@ -131,7 +132,12 @@ FS_DamageResult UCombatComponent::applyDamage(const FS_DamageEvent& damageEvent)
         // The victim's mesh lets a finger, twist or corrective bone take the zone of the arm or leg it belongs to.
         const ACharacter* victimCharacter = Cast<ACharacter>(owner);
         const USkeletalMeshComponent* victimMesh = victimCharacter != nullptr ? victimCharacter->GetMesh() : nullptr;
-        damage = CombatMath::applyZone(damage, zones->getMultiplier(zones->getZoneForBone(working.hitBone, victimMesh)));
+        // Doc B12 (guide problem 17): the victim's profile hitZoneMap first; R03's shared table for players and profiles with no map.
+        E_HitZone zone = E_HitZone::Torso;
+        if(!UAINPCLibrary::findHitZoneFor(owner, working.hitBone, victimMesh, zone)){
+            zone = zones->getZoneForBone(working.hitBone, victimMesh);
+        }
+        damage = CombatMath::applyZone(damage, zones->getMultiplier(zone));
     }
 
     // ---- Step 3: block. Attack damage only, and only from inside the front arc ----

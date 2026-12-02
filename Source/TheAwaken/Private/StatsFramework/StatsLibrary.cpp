@@ -222,7 +222,7 @@ void UStatsLibrary::regenerateToCap(AActor* target){
 }
 
 // S7. maxHP and armor come from the profile; the difficulty multiplier scales maxHP once, at spawn.
-void UStatsLibrary::initializeNpcVitals(AActor* npc, const UDA_NPCProfile* profile){
+void UStatsLibrary::initializeNpcVitals(AActor* npc, const UDA_NPCProfile* profile, float healthMultiplier){
     UAbilitySystemComponent* asc = getAbilitySystem(npc);
     if(!requireAuthority(asc, TEXT("initializeNpcVitals")) || profile == nullptr){
         return;
@@ -231,6 +231,14 @@ void UStatsLibrary::initializeNpcVitals(AActor* npc, const UDA_NPCProfile* profi
     if(vitals == nullptr){
         return;
     }
-    const float scaledMaxHP = profile->maxHP * UDifficultySubsystem::getEnemyHealthMultiplier(npc);
+    const float scaledMaxHP = profile->maxHP * FMath::Max(KINDA_SMALL_NUMBER, healthMultiplier);
     vitals->initializeNpc(profile->vitalsDefinition, scaledMaxHP, profile->armor, profile->usesStamina, profile->essential);
+}
+
+void UStatsLibrary::rescaleNpcHealth(AActor* npc, float ratio){
+    const UAS_CoreVitals* vitals = getVitals(npc);
+    if(vitals == nullptr || ratio <= 0.0f){
+        return;
+    }
+    setMaxHP(npc, vitals->getMaxHP() * ratio);   // setMaxHP keeps the health fraction (S7 step 3)
 }

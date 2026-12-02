@@ -1,4 +1,5 @@
 #include "CombatFramework/CombatComponent.h"
+#include "AINPCFramework/WeaponSelectionComponent.h"
 #include "HarvestCorpseFramework/03Interfaces/BPI_HarvestHittable.h"
 #include "BuildingFramework/03Interfaces/BPI_Buildable.h"   // Doc B01 guide BU6.5
 #include "CombatFramework/CombatLibrary.h"
@@ -126,7 +127,12 @@ const UDA_ItemDefinition* UCombatComponent::getResolvedWeapon() const{
             return heldDefinition;
         }
     }
-    // An NPC (no held component): the Unarmed entry (R03 3.1). Doc B12 will pick an NPC's weapon through its own component later.
+    // An NPC (no held component): Doc B12's selection (guide problem 18), which itself falls back to the Unarmed entry (R03 3.1).
+    if(const UWeaponSelectionComponent* selection = owner != nullptr ? owner->FindComponentByClass<UWeaponSelectionComponent>() : nullptr){
+        if(const UDA_ItemDefinition* selected = selection->getSelectedDefinition()){
+            return selected;
+        }
+    }
     const UItemCatalogSubsystem* catalog = UItemCatalogSubsystem::get(this);
     return catalog != nullptr ? catalog->getUnarmedDefinition() : nullptr;
 }

@@ -29,6 +29,8 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Building_PieceCollapsed);   // D
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Building_BlueprintStep);    // Doc B01 (A89); added by the B01 guide
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_AI_ThreatWarned);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_AI_ZoneCleared);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_AI_PhaseChanged);   // PROPOSED by the Doc B12 guide (problem 32): a boss changed phase
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_AI_Pain);           // PROPOSED by the Doc B12 guide (Step 16): a wounded NPC screams or calls for help
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Carry_Picked);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Carry_Dropped);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_World_Splash);

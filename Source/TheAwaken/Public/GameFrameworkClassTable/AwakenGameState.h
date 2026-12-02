@@ -9,6 +9,7 @@ class UDifficultyCarrierComponent;
 class UBuildingRegistryCarrierComponent;
 class UProgressionComponent;
 class UCutTreesCarrierComponent;
+class UEnemyZoneCarrierComponent;
 class UTimeSaveParticipant;
 class UWeatherSaveParticipant;
 class UProgressionSaveParticipant;
@@ -45,6 +46,10 @@ public:
 
     UCutTreesCarrierComponent* getCutTrees() const{
         return cutTreesCarrier;
+    }
+
+    UEnemyZoneCarrierComponent* getEnemyZones() const{
+        return enemyZoneCarrier;
     }
 
     UTimeSaveParticipant* getTimeSave() const{
@@ -93,6 +98,10 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UCutTreesCarrierComponent> cutTreesCarrier;
+
+    // Doc B12 (guide problem 31): the cleared enemy zones, for the base-cleared feedback.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UEnemyZoneCarrierComponent> enemyZoneCarrier;
 
     // World-scope save participant of Doc R12 (Time guide step 13). It exists on every machine and registers with Save on the host only.
     UPROPERTY(VisibleAnywhere)

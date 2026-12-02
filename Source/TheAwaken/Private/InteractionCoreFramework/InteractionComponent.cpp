@@ -4,6 +4,7 @@
 #include "InteractionCoreFramework/InteractionLockComponent.h"
 #include "InteractionCoreFramework/InteractionRules.h"
 #include "InteractionCoreFramework/02Tags/T_InteractionCoreFramework.h"
+#include "CombatFramework/CombatServices.h"
 #include "InteractionCoreFramework/03Interfaces/BPI_Interactable.h"
 #include "InteractionFrameworkExtension/02Tags/T_InteractionFrameworkExtension.h"
 #include "InteractionFrameworkExtension/03Interfaces/BPI_InteractableHoldToActivate.h"
@@ -1104,8 +1105,11 @@ void UInteractionComponent::reportNoise(const FPendingNoise& pending) const{
 }
 
 void UInteractionComponent::reportHearingStimulus(const FVector& location, float loudness, const FGameplayTag& noiseTag, AActor* instigator){
-    // PLACEHOLDER: Doc B12's hearing entry point does not exist yet. Confirm the real name in Doc B12 before compiling against it.
-    UE_LOG(LogAwakenInteraction, Log, TEXT("hearing stimulus (PLACEHOLDER for Doc B12): %s at %s, loudness %.2f, tag %s"), *GetNameSafe(instigator), *location.ToCompactString(), loudness, *noiseTag.ToString());
+    // Doc B12 (guide problem 8): the project's one hearing entry point is Combat's noise seam, which B12 answers. The function is static,
+    // so the instigator is the world context.
+    if(const UCombatServices* services = UCombatServices::get(instigator)){
+        services->reportNoise(location, loudness, noiseTag, instigator);
+    }
 }
 
 void UInteractionComponent::raiseHoldMessage(const FGameplayTag& channel, AActor* target, E_InteractionHoldCancelReason reason) const{

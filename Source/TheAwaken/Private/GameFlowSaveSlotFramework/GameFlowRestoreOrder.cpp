@@ -20,12 +20,12 @@ const TArray<FS_GameFlowRestoreStep>& FGameFlowRestoreOrder::world(){
         rows.Add(makeStep(TEXT("2b"), TEXT("Server password hash and ban list (B20)"), TEXT("Session")));   // Doc B20 G3
         rows.Add(makeStep(TEXT("3"),  TEXT("Time: clock, day count, season, Snowy flag (R12)"), TEXT("Time")));   // first simulation system: every later timer is an absolute time on this clock (Doc02 19.4)
         rows.Add(makeStep(TEXT("4"),  TEXT("Weather and water bodies (B14)"), TEXT("Weather")));
-        rows.Add(makeStep(TEXT("5"),  TEXT("Spawn records and enemy zones (R14, B12)"), nullptr));   // TODO_R14_B12: before any pawn spawns
+        rows.Add(makeStep(TEXT("5"),  TEXT("Enemy zones (B12)"), TEXT("AI.Zones")));   // Doc B12 guide Step 23; R14's Spawn record takes its own row 5b
         rows.Add(makeStep(TEXT("6"),  TEXT("Buildings: registry, blueprint sites, one integrity pass (B01)"), TEXT("Building")));   // Doc B01 guide BU13.4
-        rows.Add(makeStep(TEXT("7"),  TEXT("Processing jobs, soil plots, station stacks (B10)"), nullptr));   // TODO_B10
+        rows.Add(makeStep(TEXT("7"),  TEXT("Processing jobs, soil plots, station stacks (B10)"), TEXT("Processing.World")));   // Doc B10: after Buildings (its stations are B01 pieces)
         rows.Add(makeStep(TEXT("8"),  TEXT("Container contents (R01); rope and slider lines (B09)"), TEXT("Inventory.World")));   // rope and slider lines: TODO_B09
-        rows.Add(makeStep(TEXT("9"),  TEXT("Trees: cut state and regrowth (B08)"), nullptr));   // TODO_B08
-        rows.Add(makeStep(TEXT("10"), TEXT("NPC records by NPCId (R16, B12, R14)"), nullptr));   // TODO_R16
+        rows.Add(makeStep(TEXT("9"),  TEXT("Trees: cut state and regrowth (B08)"), TEXT("Harvest.Trees")));   // Doc B08 HV10: after Time, so regrowth reads the restored clock
+        rows.Add(makeStep(TEXT("10"), TEXT("NPC records by NPCId (B12; R16, R14 read them)"), TEXT("AI.NPCs")));   // Doc B12 guide Step 23
         rows.Add(makeStep(TEXT("11"), TEXT("Bags lying in the world (B02, R01)"), nullptr, true));   // restoreWorldBags, needs Save's bag provider (TODO_B02)
         rows.Add(makeStep(TEXT("12"), TEXT("Unlocked set and story progression (R06); seen dialogue (R11)"), TEXT("Progression")));   // seen dialogue: TODO_R11
         return rows;

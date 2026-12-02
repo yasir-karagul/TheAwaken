@@ -98,6 +98,7 @@ public:
     virtual E_SleepCountState getSleepCountState_Implementation() override;
     virtual bool canRegisterToSleep_Implementation() override;
     virtual bool hasAwareHostileNearby_Implementation() override;
+    virtual bool hasAwareHostileNear_Implementation(FVector location) override;
 
     // ---- IBPI_OpeningSceneState (Cinematic guide, Step 9d, Doc R17 section 6): read by the Cinematic framework and its save participant. ----
     virtual bool getOpeningSceneDone_Implementation() const override;

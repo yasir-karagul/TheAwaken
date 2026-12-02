@@ -48,8 +48,11 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Awaken|Stats")
     static void regenerateToCap(AActor* target);
 
-    // S7. For an NPC pawn that already owns an ASC and a UAS_CoreVitals default subobject.
-    static void initializeNpcVitals(AActor* npc, const UDA_NPCProfile* profile);
+    // S7. For an NPC pawn that already owns an ASC and a UAS_CoreVitals default subobject. Doc B12 (guide problem 15): the caller passes the
+    // health multiplier (R14's spawn context or the Difficulty value for an enemy, 1 for everyone else).
+    static void initializeNpcVitals(AActor* npc, const UDA_NPCProfile* profile, float healthMultiplier);
+    // Doc B12 Step 22: maximum and current health times ratio, so the health percentage is kept. Server only.
+    static void rescaleNpcHealth(AActor* npc, float ratio);
 
     // Used by the logs of both the Stats and the Ability & Action framework: Offline, Host or Client.
     static FString getRoleName(const UObject* worldContext);

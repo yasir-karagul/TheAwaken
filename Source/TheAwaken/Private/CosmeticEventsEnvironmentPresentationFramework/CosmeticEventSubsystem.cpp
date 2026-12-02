@@ -1,4 +1,6 @@
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEventSubsystem.h"
+#include "AINPCFramework/BaseAICharacter.h"
+#include "AINPCFramework/AIServices.h"
 #include "AudioFramework/DA_AudioTuning.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEventRelayComponent.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEnvironmentLog.h"
@@ -206,7 +208,10 @@ FGuid UCosmeticEventSubsystem::makeInstigatorId(const AActor* actor){
         }
         return FGuid();
     }
-    // An NPC: UCosmeticEnvironmentMathLibrary::makeNpcInstigatorId(npcId) once R16 names the NPCId accessor (gap G9).
+    // An NPC (gap G9): Doc B12's npcId, which R16's NPCId is.
+    if(const ABaseAICharacter* npc = Cast<ABaseAICharacter>(pawn)){
+        return npc->getNpcId().IsValid() ? UCosmeticEnvironmentMathLibrary::makeNpcInstigatorId(npc->getNpcId()) : FGuid();
+    }
     return FGuid();
 }
 
@@ -229,7 +234,14 @@ AActor* UCosmeticEventSubsystem::findInstigatorActor(const FS_CosmeticEvent& eve
             }
         }
     }
-    // The NPC registry of R16 (match on NPCId) is not named in the specs. Stub: not found (gap G9).
+    // NPCs (gap G9): Doc B12's npcId lookup of loaded AI characters.
+    if(const UAIServices* services = UAIServices::get(this)){
+        for(ABaseAICharacter* npc : services->getLoadedAI()){
+            if(npc != nullptr && npc->getNpcId().IsValid() && UCosmeticEnvironmentMathLibrary::makeNpcInstigatorId(npc->getNpcId()) == event.instigator){
+                return npc;
+            }
+        }
+    }
     return nullptr;
 }
 

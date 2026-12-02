@@ -22,7 +22,7 @@ public:
     // PROPOSED: the bone to zone table used for EVERY target until Doc B12 adds HitZoneMap to DA_NPCProfile and the player mesh gets its own table.
     // The defaults name the UE5 mannequin bones. A bone with no entry counts as Torso (3.13).
     UPROPERTY(EditDefaultsOnly, Category = "Zones")
-    TMap<FName, E_HitZone> fallbackBoneZones;
+    TMap<FName, E_HitZone> fallbackBoneZones;   // Doc B12: the table for players and for NPC profiles with no hitZoneMap (read after the profile's)
 
     float getMultiplier(E_HitZone zone) const;
     // With a mesh, a bone that has no entry takes the zone of its nearest ancestor that has one (a finger or a twist bone counts as its arm or leg).

@@ -379,7 +379,7 @@ Guide: `TheAwaken_DocB10_StepByStep_Implementation_Guide.md` · Folder `Processi
 
 ## Open / handoffs outside B10
 - Designer questions: guide Appendix C 1–12.
-- B17 station screen calling `requestInsert` / `requestCollect`, reason lines, JobReady notice; B14 daily rain hours; R09/R15 station loops and crop stages; R10 strings and reason rows; R13 round-trip test listing `Processing.World`; R01 optional keep-contents `takeOutOfBag`; B04 stance eye.
+- B17 station screen calling `requestInsert` / `requestCollect`, reason lines, JobReady notice; B14 daily rain hours; R09/R15 station loops and crop stages; R10 strings and reason rows; R13 round-trip test listing `Processing.World` (B06 restore row 7 now names it, 2026-12-02); R01 optional keep-contents `takeOutOfBag`; B04 stance eye.
 - Content: real station meshes, a SpoiledFish item if wanted, final slot positions.
 - PR15.7 steps 2–8 (need placed stations and a player at the mouse) and PR15.8 two-player check NOT done.
 
@@ -423,7 +423,7 @@ Guide: `TheAwaken_DocB08_StepByStep_Implementation_Guide.md` · Folder `HarvestC
 
 ## Open / handoffs outside B08
 - Follow-up (Yasir): register B09's line sink (`destroyLinesTouchingBox`) and a B01 records-based spot query.
-- B12 / R16 / R14 source component on NPCs; B17 / R04 carry-body input, popup, reason lines; R07 montages; R09 / R15 presentation; R10 strings and reason rows; R13 / B06 participant list.
+- B12 / R16 / R14 source component on NPCs; B17 / R04 carry-body input, popup, reason lines; R07 montages; R09 / R15 presentation; R10 strings and reason rows. (B06 restore row 9 now names `Harvest.Trees`, 2026-12-02.)
 - HV13.6 steps 2–13 and HV13.7 two-player check NOT done.
 
 ## Build / test log
@@ -482,6 +482,35 @@ Guide: `TheAwaken_DocR07_StepByStep_Implementation_Guide.md` · Folder `Characte
 - Automation, each group in its own process, logged foreign errors suppressed: Character 8/8, Combat 4/4, Inventory 36/36, Carry 10/10, Building 18/18, Transport 16/16, Interaction 9/9, Environment 7/8 (NightMinimum, pre-existing), Weather 7/7, Survival 6/6, Equipment 12/12, Crafting 13/13, Checkpoint 16/16, Processing 13/13, Harvest 12/12, GameFlow 5/5, Save 8/8, Time 3/3, Cosmetic 2/2, Dialogue 6/6, Progression 6/6.
 - Standalone `-game -nullrhi` on TestMap_Building: `Awaken.Character.Validate` 20 errors (all art gaps), `Awaken.Build.Validate` 0.
 - Follow-up 2026-12-01: Editor Development build clean, 0 warnings (unity stress build not re-run). Each group in its own process, logged foreign errors suppressed: Character 8/8, Combat 4/4, Transport 16/16, Building 18/18, GameFlow 5/5, Carry 10/10, Interaction 9/9, Checkpoint 16/16, Survival 6/6.
+
+## Imported FAB assets
+None.
+
+---
+
+# Implementation Status — Doc B12 AI & NPC
+
+Guide: `TheAwaken_DocB12_StepByStep_Implementation_Guide.md` · Folder `AINPCFramework` · Report: `Reports/DocB12_AINPC_Framework_Implementation_Report.md`
+
+## Sections
+| Step | State |
+| --- | --- |
+| 1–3 Plugins, modules, nav config, types, tags, settings, data assets, data check | done — StateTree plugins, AI modules, Dynamic nav; `UAINPCSettings` (Project Settings → Game → Awaken AI); 6 asset types |
+| 4–5 Pawn, controller, factions, seam owner | done — `ABaseAICharacter`, `ABaseAIController`, `UAIServices` (faction, noise, guard, save gate) |
+| 6–9 Perception, memory, awareness registry, gates, aware state | done — save, sleep (R12 edit) and Talk (R11) gates read the registry |
+| 10–14 Goals, StateTree tasks, threat, fear, groups, weapons | done (code); no StateTree assets |
+| 15–20 Combat, wounded, rescue, navigation, tiers, activity, bosses | done (code) |
+| 21–23 Zones, difficulty, NPC records, save keys AI.Zones / AI.NPCs | done |
+| 24 Stand-ins and edits outside | done except deleting `ACombatTestDummy` (kept) |
+| 8 Dev tools, tests | 15 commands, 4 views, `Awaken.AI` 13 tests; 8.5 two-player not done |
+
+## Deviations / open
+See the report, sections 5 and 7. Main open item: StateTree assets (Validate = 4 errors until authored); R14 population seam is a stand-in. Found in passing and fixed 2026-12-02: B06 restore rows 7 and 9 had no key, so B10's `Processing.World` and B08's `Harvest.Trees` were never restored on load; they now name them (GameFlow 5/5, Save 8/8, Harvest 12/12, Processing 13/13, AI 13/13).
+
+## Build / test log
+- Editor Development build clean, 0 warnings. Whole-module unity stress build (`-StressTestUnity -DisableAdaptiveUnity`) clean, 2026-12-02. `graphify update .` run after the code.
+- Each group in its own process, logged foreign errors suppressed: AI 13/13, Combat 4/4, Interaction 9/9, Dialogue 6/6, Time 3/3, Save 8/8, GameFlow 5/5, Checkpoint 16/16, Character 8/8, Carry 10/10, Harvest 12/12, Inventory 36/36, Cosmetic 2/2, Survival 6/6, Building 18/18, Equipment 12/12, Crafting 13/13, Processing 13/13, Transport 16/16, Progression 6/6, Weather 7/7, Environment 7/8 (NightMinimum, pre-existing).
+- Standalone `-game -nullrhi` on TestMap_Building: 5 factions; SpawnTest bandit/survivor initialize with StarterAxe; Follow to a bandit refused NotFriendly; AI Validate 4 errors (missing StateTrees); Item Validate 0.
 
 ## Imported FAB assets
 None.

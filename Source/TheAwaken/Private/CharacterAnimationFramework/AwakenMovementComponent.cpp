@@ -1305,14 +1305,15 @@ void UAwakenMovementComponent::restartNoiseTimer(){
 }
 
 void UAwakenMovementComponent::reportMovementNoise() const{
-    if(tuning == nullptr || CharacterOwner == nullptr || !CharacterOwner->HasAuthority()){
+    // Doc B12 guide problem 54: AI movement makes no hearing stimulus in version one (A87 lists only the noise a player makes).
+    if(tuning == nullptr || CharacterOwner == nullptr || !CharacterOwner->HasAuthority() || !CharacterOwner->IsPlayerControlled()){
         return;
     }
     const FS_MovementNoise* row = tuning->findNoise(locomotionState);
     if(row == nullptr){
         return;
     }
-    // The one call site of the noise seam (PROPOSED: Doc B12 replaces it with a shared seam later).
+    // The noise seam is final: Combat's IBPI_CombatNoise, answered by Doc B12.
     if(const UCombatServices* services = UCombatServices::get(this)){
         services->reportNoise(CharacterOwner->GetActorLocation(), row->loudness, row->noiseTag, CharacterOwner);
     }

@@ -33,6 +33,10 @@ public:
 
     // Called by Doc B06 when World restore step 13 is reached, also for a new game with no restore.
     void onWorldRestoreFinished();
+    // Doc B12 (guide problem 52): AI characters that begin play before the World restore wait for GameFlow.WorldRestored.
+    bool isWorldRestored() const{
+        return worldRestored;
+    }
 
 private:
     void beginPlayerRestore(APlayerController* player);

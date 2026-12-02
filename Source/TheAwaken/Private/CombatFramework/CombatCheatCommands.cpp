@@ -16,6 +16,10 @@
 
 #include "CombatFramework/DA_CombatTuning.h"
 #include "CombatFramework/CombatTestDummy.h"
+#include "CombatFramework/Stubs/CombatStubs.h"
+#include "CombatFramework/03Interfaces/BPI_CombatFaction.h"
+#include "ItemInventoryFramework/InventoryServices.h"
+#include "Misc/ScopeExit.h"
 #include "CombatFramework/DA_HitZoneMultipliers.h"
 #include "CombatFramework/01Structs/S_CombatFramework.h"
 #include "AbilityActionFramework/02Tags/T_AbilityActionFramework.h"
@@ -142,6 +146,18 @@ namespace{
         const FVector origin = (player != nullptr ? player->GetActorLocation() : FVector::ZeroVector) + FVector(600.0f, 0.0f, 150.0f);
         const FGameplayTag melee = T_DamageType_Melee.GetTag();
         const FGameplayTag fall = T_DamageType_Fall.GetTag();
+
+        // Doc B12 registers the real faction seam, and ACombatTestDummy is not an AI character: the actor-tag stub answers for this run only.
+        UInventoryServices* registry = UInventoryServices::get(world);
+        UObject* realFaction = registry != nullptr ? registry->getSeam(UBPI_CombatFaction::StaticClass()) : nullptr;
+        if(registry != nullptr){
+            registry->registerSeam(UBPI_CombatFaction::StaticClass(), NewObject<UStubCombatFaction>(registry));
+        }
+        ON_SCOPE_EXIT{
+            if(registry != nullptr && realFaction != nullptr){
+                registry->registerSeam(UBPI_CombatFaction::StaticClass(), realFaction);
+            }
+        };
 
         // Six dummies, 250 cm apart so that the bomb of check F reaches only one of them.
         TArray<ACombatTestDummy*> spawned;
