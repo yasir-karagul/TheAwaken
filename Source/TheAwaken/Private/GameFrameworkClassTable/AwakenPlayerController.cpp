@@ -19,6 +19,8 @@
 #include "Engine/World.h"
 #include "InteractionCoreFramework/InteractionComponent.h"
 #include "UIHUDSettingsFramework/LocalUIManager.h"
+#include "GameFlowSaveSlotFramework/AwakenMainMenuGameMode.h"
+#include "UIHUDSettingsFramework/02Tags/T_UIHUDSettingsFramework.h"
 #include "UIHUDSettingsFramework/AwakenGameUserSettings.h"
 #include "UIHUDSettingsFramework/AwakenUISettings.h"
 #include "UIHUDSettingsFramework/DA_UIConfig.h"
@@ -71,6 +73,11 @@ void AAwakenPlayerController::BeginPlay(){
     ULocalUIManager* manager = localPlayer != nullptr ? localPlayer->GetSubsystem<ULocalUIManager>() : nullptr;
     if(manager != nullptr){
         manager->attachToController(this);
+        // The Main Menu level opens its screen on boot. attachToController builds the layout at once, so the screen can open now.
+        if(Cast<AAwakenMainMenuGameMode>(GetWorld()->GetAuthGameMode()) != nullptr){
+            FGameplayTag refusal;
+            manager->openScreen(T_UI_Screen_MainMenu, FGuid(), refusal);
+        }
     }
 }
 

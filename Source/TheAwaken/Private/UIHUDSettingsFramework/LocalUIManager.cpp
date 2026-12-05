@@ -822,6 +822,17 @@ void ULocalUIManager::applyMode(E_UIInputMode newMode){
         currentMode = newMode;
         UE_LOG(LogAwakenUI, Log, TEXT("[%s] Input mode changed to %d"), *getRoleName(), static_cast<int32>(newMode));
 
+        // Common UI shows the cursor for a screen and does not hide it again when the last screen closes.
+        // In the two modes where the player controls the character, put the cursor away and give input back to the game.
+        if(newMode == E_UIInputMode::Gameplay || newMode == E_UIInputMode::Build){
+            ULocalPlayer* localPlayer = getOwningLocalPlayer();
+            APlayerController* controller = localPlayer != nullptr ? localPlayer->GetPlayerController(localPlayer->GetWorld()) : nullptr;
+            if(controller != nullptr){
+                controller->SetShowMouseCursor(false);
+                controller->SetInputMode(FInputModeGameOnly());
+            }
+        }
+
         // Build feedback shows only in Build mode (Step 8.4).
         if(hudRoot.IsValid()){
             hudRoot->setElementActive(T_UI_HUD_BuildFeedback, newMode == E_UIInputMode::Build);
@@ -892,6 +903,11 @@ void ULocalUIManager::updatePause(){
 // Keys are not read in a scene or a loading cover (B17 3.3).
 void ULocalUIManager::toggleByKey(FGameplayTag screenTag){
     if(loadingActive || sceneActive){
+        return;
+    }
+
+    // Behind the Main Menu the Pause, Bag, Map and Chat keys do nothing.
+    if(isScreenOpen(T_UI_Screen_MainMenu)){
         return;
     }
 

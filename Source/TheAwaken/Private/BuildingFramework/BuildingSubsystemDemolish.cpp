@@ -11,6 +11,8 @@
 #include "ItemInventoryFramework/UInventoryRegistrySubsystem.h"
 #include "ItemInventoryFramework/UItemCatalogSubsystem.h"
 #include "ItemInventoryFramework/UPlayerInventoryComponent.h"
+#include "GameFrameworkClassTable/BuildingRegistryCarrierComponent.h"
+#include "ItemTransportFramework/TransportLog.h"
 #include "GameFramework/PlayerState.h"
 
 TArray<FS_BuildMaterialCost> UBuildingSubsystem::computeRefund(const TArray<FS_BuildMaterialCost>& spent, bool builtFromBlueprint, float manualPercent, float blueprintFraction){

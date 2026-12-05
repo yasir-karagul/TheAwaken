@@ -1,5 +1,6 @@
 #include "ItemTransportFramework/TransportSubsystem.h"
 #include "ItemTransportFramework/DA_TransportLinkDefinition.h"
+#include "ItemTransportFramework/TransportLinkActor.h"
 #include "ItemTransportFramework/TransportLog.h"
 #include "ItemTransportFramework/UTransportSettings.h"
 #include "ItemTransportFramework/02Tags/T_ItemTransportFramework.h"
