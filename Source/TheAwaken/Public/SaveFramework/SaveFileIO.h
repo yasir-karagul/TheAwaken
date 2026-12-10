@@ -20,4 +20,9 @@ public:
 
 	/** Header, size, schema and checksum (Doc R13 3.11: a newer schema or a failed checksum is refused). */
 	static FGameplayTag validateFile(const TArray<uint8>& file, FS_SaveFileHeader& header, int32& payloadOffset, int32 minSchema);
+
+	/** Host handover (Doc B20 3.10, Doc R13 3.10): the same file with a new worldID and save counter in its header. The payload, the schema,
+	 *  the build and the write time are kept as they are, so a file of an older schema still migrates when it is restored. Only a file that
+	 *  passes validateFile is restamped; otherwise its reason is returned and out is left empty. Invalid tag = success. */
+	static FGameplayTag restampFile(const TArray<uint8>& file, const FGuid& worldId, int32 saveCounter, int32 minSchema, TArray<uint8>& out);
 };
