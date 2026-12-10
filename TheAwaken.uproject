@@ -15,6 +15,14 @@
 	],
 	"Plugins": [
 		{
+			"Name": "EOSShared",
+			"Enabled": true
+		},
+		{
+			"Name": "SteamShared",
+			"Enabled": true
+		},
+		{
 			"Name": "ModelingToolsEditorMode",
 			"Enabled": true,
 			"TargetAllowList": [

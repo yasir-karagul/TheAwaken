@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
+#include "SessionHandshakeFramework/00Enums/E_SessionHandshakeFramework.h"
 #include "AwakenHandshakeSettings.generated.h"
 
 class UPlatformAuthProvider;
@@ -19,6 +20,31 @@ public:
     /** Editor and development builds only: allow the Null provider, which lets every peer pass. */
     UPROPERTY(Config, EditAnywhere, Category = "Platform")
     bool allowNullProvider = true;
+
+    /** K11: the stores whose players this host lets in. Both by default, so Steam and Epic players can play together (every player has an
+     *  EOS Product User Id). Remove one to keep a store's players apart. Empty refuses every guest. */
+    UPROPERTY(Config, EditAnywhere, Category = "Platform")
+    TArray<E_StoreKind> allowedGuestStores = {E_StoreKind::Steam, E_StoreKind::Epic};
+
+    /** K11: the EOS client ids (Developer Portal, Product Settings, Clients) a guest's ID token may be issued for. Empty skips the check.
+     *  Put the game client's id here for release, so a token made for another client of the same product is refused. */
+    UPROPERTY(Config, EditAnywhere, Category = "Platform")
+    TArray<FString> allowedEosClientIds;
+
+    /** K11: the EOS deployment id a guest's ID token must belong to. Empty uses the deployment of the host's own EOS platform when it can
+     *  be read, and skips the check otherwise. */
+    UPROPERTY(Config, EditAnywhere, Category = "Platform")
+    FString eosDeploymentId;
+
+    /** K11: a Steam host that is signed in to Steam also checks a Steam guest's Steam auth ticket and app licence (BeginAuthSession,
+     *  UserHasLicenseForApp). True refuses a Steam guest that sends no ticket. A host on the Epic store cannot run Steam's check and relies on
+     *  the EOS ID token, which EOS issued only after Steam vouched for the account. */
+    UPROPERTY(Config, EditAnywhere, Category = "Platform")
+    bool requireSteamTicketOnSteamHost = true;
+
+    /** K11: how long a Steam guest waits for Steam to confirm its new auth ticket before sending it anyway. */
+    UPROPERTY(Config, EditAnywhere, Category = "Timing", meta = (ClampMin = "0.5", Units = "s"))
+    float steamTicketWaitSeconds = 3.0f;
 
     /** Doc B05 3.2: a check that does not answer in this time rejects the join with Timeout. */
     UPROPERTY(Config, EditAnywhere, Category = "Timing", meta = (ClampMin = "1", Units = "s"))
