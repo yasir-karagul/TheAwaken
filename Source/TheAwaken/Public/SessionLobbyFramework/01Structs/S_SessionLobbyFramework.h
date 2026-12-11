@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "CheckpointRespawnFramework/01Structs/S_CheckpointRespawnFramework.h"
 #include "GameplayTagContainer.h"
 #include "GameFramework/PlayerState.h"
 #include "SessionHandshakeFramework/01Structs/S_SessionHandshakeFramework.h"
@@ -60,6 +61,9 @@ struct THEAWAKEN_API FS_SessionSaveRecord{
     UPROPERTY() FString passwordSalt;
     UPROPERTY() FString passwordHash;
     UPROPERTY() TArray<FString> bannedIds;   // PlayerIdentity.primaryId values, trimmed lower case
+    // K34 gap: bleed-outs whose hold ran out (or was still running at the save). playerIdentity holds the B20 slot id.
+    // Added after release of version 1: an older file has none, which tagged serialization reads as empty.
+    UPROPERTY() TArray<FS_PendingAwayDeath> pendingDeaths;
 };
 
 /** Host side, runtime only, never saved (B20 4). The sourceKey field is gone (correction to Step 2). */

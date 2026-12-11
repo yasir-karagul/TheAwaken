@@ -428,6 +428,78 @@ void FCheckpointSpec::Define(){
             TestNull(TEXT("an outcome without a hold is dropped"), book->find(TEXT("nobody")));
             TestEqual(TEXT("still Healthy"), UPlayerLifeComponent::getLifeStateOf(player), E_PlayerLifeState::Healthy);
         });
+
+        // K34 gap (decision 2026-12-11): the hold runs out after a bleed-out. The player comes back later from the previous Character
+        // file, bag included. The death stays pending (saved with the world) and resolves on that return: the bag exists once.
+        It("a bleed-out whose hold ran out stays pending through a save and resolves on the next return", [this](){
+            FCheckpointTestWorld test;
+            const FS_CheckpointRecord friendly = test.makeRecord(E_CheckpointType::Friendly, FVector(1000.0f, 0.0f, 0.0f), 0);
+            test.checkpoints->setRecordsForTest({friendly});
+            USessionHeldLifeBook* book = Cast<USessionHeldLifeBook>(test.fixture.services()->getSeam(UBPI_AwayDeathResolver::StaticClass()));
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            const FGuid characterId = UPlayerInventoryComponent::findFor(player)->getCharacterId();
+            APawn* keptPawn = player->GetPawn();
+            UDownedComponent* downed = UDownedComponent::findOn(keptPawn);
+            if(book == nullptr || downed == nullptr){
+                AddError(TEXT("no held-life book or no Downed component"));
+                return;
+            }
+            downed->enterDownedState(nullptr, FGameplayTag(), 0.5f);
+            book->noteLeave(FString(), test.checkpoints->captureHeldLifeState(player), 600.0);
+            keptPawn->SetPlayerState(nullptr);
+            test.runTimers(1.0f);   // bleeds out while away
+            book->endHold(FString());   // B20's hold timer: the hold ran out with no return
+            TestNull(TEXT("the held entry is gone"), book->find(FString()));
+            TestTrue(TEXT("the death is pending"), book->hasPendingDeath(FString()));
+            TestFalse(TEXT("no bag was made at the bleed-out (it would exist twice)"), test.bags->findBagOwnedBy(characterId).bagId.IsValid());
+
+            // The world save and a later load on another session: FS_SessionSaveRecord carries the pending deaths.
+            const TArray<FS_PendingAwayDeath> saved = book->getPendingDeaths();
+            TestEqual(TEXT("one pending death saved"), saved.Num(), 1);
+            book->reset();
+            TestFalse(TEXT("the session end clears memory"), book->hasPendingDeath(FString()));
+            book->setPendingDeaths(saved);
+            TestTrue(TEXT("restored from the record"), book->hasPendingDeath(FString()));
+
+            // The return, from the previous file: the player still has the bag.
+            keptPawn->Destroy();
+            AInventoryTestCharacter* returned = test.fixture.makeCharacterFor(player);
+            returned->SetActorLocation(FVector(-3000.0f, 0.0f, 100.0f));
+            UPlayerLifeComponent::findFor(player)->setLifeState(E_PlayerLifeState::Healthy);
+            TestTrue(TEXT("the pending death is applied on the return"), book->applyOnReturn(FString(), player));
+            test.runTimers(2.0f);
+            const FS_BagInfo bag = test.bags->findBagOwnedBy(characterId);
+            TestTrue(TEXT("the bag lies in the world"), bag.bagId.IsValid());
+            TestTrue(TEXT("at the death spot"), FVector::Dist2D(bag.location, FVector::ZeroVector) < 150.0f);
+            TestFalse(TEXT("the player is Bagless"), UBFL_InventoryBag::hasBag(player));
+            TestFalse(TEXT("used once only"), book->hasPendingDeath(FString()));
+            TestFalse(TEXT("a second return changes nothing"), book->applyOnReturn(FString(), player));
+        });
+
+        It("a revive while away, or Start Again, leaves no pending death", [this](){
+            FCheckpointTestWorld test;   // the spec's BeforeEach expects the fixture's startup logs
+            USessionHeldLifeBook* book = NewObject<USessionHeldLifeBook>();
+            FS_HeldLifeState downedState;
+            downedState.lifeState = E_PlayerLifeState::Downed;
+            book->noteLeave(TEXT("Revived"), downedState, 600.0);
+            FS_PendingAwayDeath revived;
+            revived.playerIdentity = TEXT("revived");
+            revived.wasRevived = true;
+            book->storeAwayOutcome_Implementation(revived);
+            book->endHold(TEXT("revived"));
+            TestFalse(TEXT("a revive is not a death"), book->hasPendingDeath(TEXT("revived")));
+
+            book->noteLeave(TEXT("Dead"), downedState, 600.0);
+            FS_PendingAwayDeath died;
+            died.playerIdentity = TEXT("dead");
+            book->storeAwayOutcome_Implementation(died);
+            TestEqual(TEXT("a save inside the hold already carries the bleed-out"), book->getPendingDeaths().Num(), 1);
+            book->endHold(TEXT("DEAD"));
+            TestTrue(TEXT("pending (ids case-blind)"), book->hasPendingDeath(TEXT("dead")));
+            TestEqual(TEXT("not saved twice"), book->getPendingDeaths().Num(), 1);
+            book->clearPendingDeaths();
+            TestFalse(TEXT("Start Again clears it"), book->hasPendingDeath(TEXT("dead")));
+        });
     });
 
     // ---- Section 2 ----

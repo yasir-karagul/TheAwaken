@@ -240,6 +240,8 @@ Added the fix-pass section with 1 row:
 
 ## Added after the merges (K34)
 
+- `SessionLobby_B20_StepByStepImplementationGuide_TheAwaken.md` (added later, K34 gap): one row. A bleed-out whose hold ends without a return is kept as a pending death in the Session save record and applied on the next return; `detachHeldBag` stays false on purpose.
+
 - `CheckpointRespawn_B02_StepByStepImplementationGuide_TheAwaken.md`: one row (CP9.6 away-death resolver; B20's `USessionHeldLifeBook` is now the registered resolver; tests `Awaken.Checkpoint.Away (K34)`).
 - `SessionLobby_B20_StepByStepImplementationGuide_TheAwaken.md`: one row (`runLeave` captures the life state; `USessionHeldLifeBook`; `applyHeldLifeState` after the player restore).
 

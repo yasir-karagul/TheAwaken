@@ -697,6 +697,9 @@ FS_SessionSaveRecord USessionSubsystem::getSaveRecord() const{
     record.passwordSalt = secrets.passwordSalt;
     record.passwordHash = secrets.passwordHash;
     record.bannedIds = bannedIds.Array();
+    if(heldLifeBook != nullptr){
+        record.pendingDeaths = heldLifeBook->getPendingDeaths();   // K34 gap
+    }
     return record;
 }
 
@@ -712,6 +715,9 @@ void USessionSubsystem::applyRestoredRecord(const FS_SessionSaveRecord& record){
     }
     bannedIds = TSet<FString>(record.bannedIds).Union(lobbyBans);   // saved bans plus the ones made in the lobby
     lobbyBans.Reset();   // merged: bannedIds is the one truth from here, so no second merge can bring back an unbanned id
+    if(heldLifeBook != nullptr){
+        heldLifeBook->setPendingDeaths(record.pendingDeaths);   // K34 gap
+    }
     refreshRoom();
 }
 
@@ -1424,7 +1430,7 @@ bool USessionSubsystem::onHoldExpired(float deltaTime, FString id){
     if(slot != nullptr && slot->state == E_SlotState::Away){
         slots.Remove(id);
         removeKeptPawn(id);
-        heldLifeBook->forget(id);
+        heldLifeBook->endHold(id);   // K34 gap: a bleed-out stays pending until the next return
         refreshRoom();
     }
     return false;
@@ -1463,7 +1469,7 @@ FS_SessionResult USessionSubsystem::removeInternal(const FString& id, E_LeaveCau
         getSave()->discardHeldCharacter(id);
         slots.Remove(id);
         removeKeptPawn(id);
-        heldLifeBook->forget(id);
+        heldLifeBook->endHold(id);   // K34 gap: the player may come back later (removed) and returns with the bag of the previous file
         refreshRoom();
         return FS_SessionResult::ok();
     }
@@ -1788,6 +1794,7 @@ void USessionSubsystem::handleStartAgain(){
         heldLifeBook->forget(id);
         slots.Remove(id);
     }
+    heldLifeBook->clearPendingDeaths();   // K34 gap: a new world has no old deaths to resolve
     refreshRoom();   // connected players stay seated. Visibility, password and bans stay (B20 3.12)
 }
 

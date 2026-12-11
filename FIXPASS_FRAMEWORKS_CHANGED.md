@@ -91,11 +91,12 @@ Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), Dev
 | Building | B01 | New `UBuildingSettings::pieceNetUpdateFrequency` (1 Hz). Placed pieces use it on the host; `wakeForChange` calls `ForceNetUpdate`, so a change is still sent at once. | FIX-22 follow-up |
 | Combat | R03 | The damage-order self-test now also runs as the automation test `Awaken.Combat.SelfTest.DamageOrder` (new `CombatSelfTest.h`, `Tests/CombatSelfTestSpec.cpp`; `runSelfTest` returns its results). | SIM-COMBAT-002 |
 | Cosmetic Events and Environment | B21 | Test only: `Awaken.Environment.NightMinimum` cleared the default keys of a new `UCurveLinearColor` before adding its own. The game code was right. | SIM-ENV-001 |
-| Session Lobby | B20 | Not changed. A real `detachHeldBag` was not built; see below. | K34 gap |
+| Session Lobby | B20 | K34 gap closed your way ("keep the death pending"): `USessionHeldLifeBook::endHold` keeps a bled-out death when the hold ends with no return; it is saved in `FS_SessionSaveRecord::pendingDeaths` and resolved on the next return (the bag drops at the death spot, once). `onHoldExpired` and removing an Away player call `endHold`; Start Again clears the pending deaths. | K34 gap |
+| Checkpoint and Respawn | B02 | Tests only: two new `Away (K34)` tests (pending through a save and the return; revive and Start Again leave none). | K34 gap |
 
 Results: the build passes. Environment 8/8 (NightMinimum passes now). Coop 9/9 (pieces report 1 Hz). Combat: the 24 damage-order checks all pass (D1 skipped, no player pawn in the fixture); the test is still marked failed only by the missing difficulty profiles' error logs, like every world test, and `DamageTypeTable` fails until `DT_DamageTypes` exists. Building 7/11, as before.
 
-**K34 gap, not built:** a real `detachHeldBag` would create the world bag at the bleed-out and take it out of the held character. But when the hold then expires, nothing is written (R13 3.3), and a player who left Downed returns from their previous Character file, which still has the bag. The bag would exist twice. Waiting on a decision.
+**K34 gap:** a real `detachHeldBag` was not built: once the hold runs out the player returns from their previous Character file, which still has the bag, so a bag made at the bleed-out would exist twice. Instead the death stays pending (your decision) and resolves on the next return. Tests: Checkpoint 4/19 with 0 failed checks (every failure is the missing-content logs, the 2 new tests included); Session Lobby 3/3, Save 12/12, Coop 9/9, Session Handshake 6/2 as before.
 
 Test results after all merges: the build passes. `Awaken.Coop.*` 9/9, `Awaken.Save.*` 12/12, Session Lobby and Handshake pass with their new tests. No test that passed before fails now. K34's 5 new Checkpoint tests fail only on the missing-content error logs (difficulty profiles, survival tuning asset), with no failed check, like every Checkpoint world test.
 
