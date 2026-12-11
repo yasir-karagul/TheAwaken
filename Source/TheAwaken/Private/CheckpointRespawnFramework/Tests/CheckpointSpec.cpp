@@ -23,6 +23,9 @@
 #include "ItemInventoryFramework/UBFL_InventoryBag.h"
 #include "ItemInventoryFramework/UPlayerInventoryComponent.h"
 #include "SaveFramework/01Structs/S_SaveFramework.h"
+#include "SessionLobbyFramework/SessionHeldLifeBook.h"
+#include "CheckpointRespawnFramework/03Interfaces/BPI_AwayDeathResolver.h"
+#include "ItemInventoryFramework/InventoryServices.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -313,6 +316,117 @@ void FCheckpointSpec::Define(){
             const UPlayerLifeComponent* life = UPlayerLifeComponent::findFor(player);
             TestTrue(TEXT("Restrained again at the same checkpoint"), life->getLifeState() == E_PlayerLifeState::Restrained && life->getRestrainedCheckpointId() == enemy.checkpointId);
             TestTrue(TEXT("back at the captured spot"), FVector::Dist2D(player->GetPawn()->GetActorLocation(), FVector(500.0f, 100.0f, 0.0f)) < 50.0f);
+        });
+    });
+
+    // ---- K34: Doc B20's held life state and IBPI_AwayDeathResolver (B02 CP9.6) ----
+    // The fixture's game instance runs USessionSubsystem, which registers its held-life book as the resolver. The test PlayerState has no
+    // save identity, so the Downed pawn reports its outcome under the empty id; the book is keyed the same way here.
+    Describe("Away (K34)", [this](){
+        It("B20's held-life book is the registered IBPI_AwayDeathResolver (no stub)", [this](){
+            FCheckpointTestWorld test;
+            UObject* seam = test.fixture.services()->getSeam(UBPI_AwayDeathResolver::StaticClass());
+            TestTrue(TEXT("the resolver is USessionHeldLifeBook"), Cast<USessionHeldLifeBook>(seam) != nullptr);
+        });
+
+        It("a player who left Downed and bled out while away is resolved on the return: the bag drops at the death spot and the respawn runs", [this](){
+            FCheckpointTestWorld test;
+            const FS_CheckpointRecord friendly = test.makeRecord(E_CheckpointType::Friendly, FVector(1000.0f, 0.0f, 0.0f), 0);
+            test.checkpoints->setRecordsForTest({friendly});
+            USessionHeldLifeBook* book = Cast<USessionHeldLifeBook>(test.fixture.services()->getSeam(UBPI_AwayDeathResolver::StaticClass()));
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            const FGuid characterId = UPlayerInventoryComponent::findFor(player)->getCharacterId();
+            APawn* keptPawn = player->GetPawn();
+            UDownedComponent* downed = UDownedComponent::findOn(keptPawn);
+            if(book == nullptr || downed == nullptr){
+                AddError(TEXT("no held-life book or no Downed component"));
+                return;
+            }
+            downed->enterDownedState(nullptr, FGameplayTag(), 0.5f);
+            // The leave (B20 runLeave): capture, hold stored, the pawn is kept without its player.
+            book->noteLeave(FString(), test.checkpoints->captureHeldLifeState(player), 600.0);
+            keptPawn->SetPlayerState(nullptr);
+            test.runTimers(1.0f);   // the kept pawn bleeds out while the player is away
+            const FS_HeldLifeEntry* entry = book->find(FString());
+            TestTrue(TEXT("the bled-out outcome is stored with the held state"), entry != nullptr && entry->hasOutcome && !entry->outcome.wasRevived);
+            TestTrue(TEXT("the player still has the bag while away"), UBFL_InventoryBag::hasBag(player));
+            // The return: B20 removes the kept pawn, B06 spawns the restored one (a new PlayerState starts Healthy).
+            keptPawn->Destroy();
+            AInventoryTestCharacter* returned = test.fixture.makeCharacterFor(player);
+            returned->SetActorLocation(FVector(-3000.0f, 0.0f, 100.0f));
+            UPlayerLifeComponent::findFor(player)->setLifeState(E_PlayerLifeState::Healthy);
+            TestTrue(TEXT("applied on the return"), book->applyOnReturn(FString(), player));
+            test.runTimers(2.0f);
+            const FS_BagInfo bag = test.bags->findBagOwnedBy(characterId);
+            TestTrue(TEXT("the bag lies in the world"), bag.bagId.IsValid());
+            TestTrue(TEXT("at the death spot, not at the return spot"), FVector::Dist2D(bag.location, FVector::ZeroVector) < 150.0f);
+            TestFalse(TEXT("the player is Bagless: leaving did not escape the bag loss"), UBFL_InventoryBag::hasBag(player));
+            TestEqual(TEXT("respawned Healthy at the Friendly checkpoint"), UPlayerLifeComponent::getLifeStateOf(player), E_PlayerLifeState::Healthy);
+            TestTrue(TEXT("at the checkpoint"), player->GetPawn() != nullptr && FVector::Dist2D(player->GetPawn()->GetActorLocation(), friendly.transform.GetLocation()) < 300.0f);
+            TestNull(TEXT("the entry is used up"), book->find(FString()));
+        });
+
+        It("a player who returns before the bleed-out ends is Downed again with the same absolute end", [this](){
+            FCheckpointTestWorld test;
+            USessionHeldLifeBook* book = NewObject<USessionHeldLifeBook>();
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            APawn* keptPawn = player->GetPawn();
+            UDownedComponent* downed = UDownedComponent::findOn(keptPawn);
+            if(downed == nullptr){
+                AddError(TEXT("no Downed component"));
+                return;
+            }
+            downed->enterDownedState(nullptr, FGameplayTag(), 60.0f);
+            book->noteLeave(TEXT("Guest-A"), test.checkpoints->captureHeldLifeState(player), 600.0);
+            keptPawn->SetPlayerState(nullptr);
+            keptPawn->Destroy();
+            test.fixture.makeCharacterFor(player);
+            UPlayerLifeComponent::findFor(player)->setLifeState(E_PlayerLifeState::Healthy);
+            TestTrue(TEXT("applied (ids are matched case-blind, as B20's slots)"), book->applyOnReturn(TEXT("guest-a"), player));
+            const UDownedComponent* again = UDownedComponent::findOn(player->GetPawn());
+            TestEqual(TEXT("Downed again"), UPlayerLifeComponent::getLifeStateOf(player), E_PlayerLifeState::Downed);
+            TestTrue(TEXT("the bleed-out goes on, not a fresh one"), again != nullptr && again->isDowned() && again->getBleedOutTimeRemaining() > 50.0f && again->getBleedOutTimeRemaining() <= 61.0f);
+        });
+
+        It("a kept pawn revived while away comes back Healthy, not Downed", [this](){
+            FCheckpointTestWorld test;
+            USessionHeldLifeBook* book = Cast<USessionHeldLifeBook>(test.fixture.services()->getSeam(UBPI_AwayDeathResolver::StaticClass()));
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            AInventoryTestPlayerState* teammate = test.makePlayer(FVector(200.0f, 0.0f, 100.0f));
+            APawn* keptPawn = player->GetPawn();
+            UDownedComponent* downed = UDownedComponent::findOn(keptPawn);
+            if(book == nullptr || downed == nullptr){
+                AddError(TEXT("no held-life book or no Downed component"));
+                return;
+            }
+            downed->enterDownedState(nullptr, FGameplayTag(), 60.0f);
+            book->noteLeave(FString(), test.checkpoints->captureHeldLifeState(player), 600.0);
+            keptPawn->SetPlayerState(nullptr);
+            TestTrue(TEXT("the teammate revives the kept pawn"), downed->reviveFromDowned(teammate->GetPawn()));
+            const FS_HeldLifeEntry* entry = book->find(FString());
+            TestTrue(TEXT("the revive is stored"), entry != nullptr && entry->hasOutcome && entry->outcome.wasRevived);
+            keptPawn->Destroy();
+            test.fixture.makeCharacterFor(player);
+            UPlayerLifeComponent::findFor(player)->setLifeState(E_PlayerLifeState::Healthy);
+            book->applyOnReturn(FString(), player);
+            TestEqual(TEXT("Healthy"), UPlayerLifeComponent::getLifeStateOf(player), E_PlayerLifeState::Healthy);
+            const UDownedComponent* now = UDownedComponent::findOn(player->GetPawn());
+            TestTrue(TEXT("not Downed"), now == nullptr || !now->isDowned());
+        });
+
+        It("an expired hold and an outcome without a hold change nothing", [this](){
+            FCheckpointTestWorld test;
+            USessionHeldLifeBook* book = NewObject<USessionHeldLifeBook>();
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            FS_HeldLifeState downedState;
+            downedState.lifeState = E_PlayerLifeState::Downed;
+            book->noteLeave(TEXT("late"), downedState, 0.0);   // the hold already ran out
+            TestFalse(TEXT("an expired hold is not applied"), book->applyOnReturn(TEXT("late"), player));
+            FS_PendingAwayDeath stray;
+            stray.playerIdentity = TEXT("nobody");
+            book->storeAwayOutcome_Implementation(stray);
+            TestNull(TEXT("an outcome without a hold is dropped"), book->find(TEXT("nobody")));
+            TestEqual(TEXT("still Healthy"), UPlayerLifeComponent::getLifeStateOf(player), E_PlayerLifeState::Healthy);
         });
     });
 

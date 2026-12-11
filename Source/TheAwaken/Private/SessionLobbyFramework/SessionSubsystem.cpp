@@ -4,6 +4,10 @@
 #include "SessionLobbyFramework/EosSessionTransport.h"
 #include "SessionLobbyFramework/SessionRules.h"
 #include "SessionLobbyFramework/SessionRelayComponent.h"
+#include "SessionLobbyFramework/SessionHeldLifeBook.h"
+#include "CheckpointRespawnFramework/CheckpointSubsystem.h"
+#include "CheckpointRespawnFramework/03Interfaces/BPI_AwayDeathResolver.h"
+#include "ItemInventoryFramework/InventoryServices.h"
 #include "SessionLobbyFramework/AwakenSessionSettings.h"
 #include "SessionLobbyFramework/02Tags/T_SessionLobbyFramework.h"
 #include "SessionLobbyFramework/03Interfaces/BPI_WorldStateCarrier.h"
@@ -114,6 +118,13 @@ void USessionSubsystem::Initialize(FSubsystemCollectionBase& collection){
     collection.InitializeDependency<USessionHandshakeSubsystem>();
     collection.InitializeDependency<USaveSubsystem>();
     collection.InitializeDependency<UGameFlowSubsystem>();
+    collection.InitializeDependency<UInventoryServices>();
+
+    // K34: B20 answers B02's IBPI_AwayDeathResolver (replaces UStubAwayDeathResolver, whichever of the two registers first).
+    heldLifeBook = NewObject<USessionHeldLifeBook>(this);
+    if(UInventoryServices* registry = GetGameInstance()->GetSubsystem<UInventoryServices>()){
+        registry->registerSeam(UBPI_AwayDeathResolver::StaticClass(), heldLifeBook);
+    }
 
     createTransport();
     bindTransport();
@@ -145,6 +156,9 @@ void USessionSubsystem::Deinitialize(){
     FTSTicker::GetCoreTicker().RemoveTicker(pendingLinkTimer);
     pendingLinkTimer.Reset();
     resetAll();
+    if(UInventoryServices* registry = GetGameInstance() != nullptr ? GetGameInstance()->GetSubsystem<UInventoryServices>() : nullptr){
+        registry->unregisterSeam(UBPI_AwayDeathResolver::StaticClass(), heldLifeBook);
+    }
     if(transport != nullptr){
         transport->onClaimReceived.RemoveAll(this);
         transport->onRoomMemberJoined.RemoveAll(this);
@@ -265,6 +279,9 @@ void USessionSubsystem::resetAll(){
     pawnTimers.Reset();
     holdTimers.Reset();
     keptPawns.Reset();
+    if(heldLifeBook != nullptr){
+        heldLifeBook->reset();
+    }
     slots.Reset();
     bannedIds.Reset();
     lobbyBans.Reset();
@@ -1281,6 +1298,10 @@ bool USessionSubsystem::runLeave(APlayerController* controller, const E_LeaveCau
     slot.identityId = id;
     slot.displayName = playerState->GetPlayerName();
 
+    // K34 (B02 CP9.6): the life state as the player left it, before the cleanups run. Kept only if Save stores the hold (step 3).
+    const UCheckpointSubsystem* checkpoints = UCheckpointSubsystem::get(controller);
+    const FS_HeldLifeState heldLife = checkpoints != nullptr ? checkpoints->captureHeldLifeState(playerState) : FS_HeldLifeState();
+
     // 2. The cleanups. Synchronous, and the pawn is still the player's.
     raisePlayerMessage(T_Session_PlayerLeft.GetTag(), slot, cause, playerState, detail);
 
@@ -1298,10 +1319,14 @@ bool USessionSubsystem::runLeave(APlayerController* controller, const E_LeaveCau
         slot.stateUntilRealTime = FPlatformTime::Seconds() + UAwakenSaveSettings::get()->awayHoldSeconds;   // G10: one value
         slot.playerState = nullptr;
         armHoldTimer(id);
+        heldLifeBook->noteLeave(id, heldLife, UAwakenSaveSettings::get()->awayHoldSeconds);   // the same hold as Save's held character
     }else{
         slots.Remove(id);   // slot is dangling from here: do not use it again
         disarmHoldTimer(id);
         removeKeptPawn(id);
+        if(cause != E_LeaveCause::RestoreFailed){
+            heldLifeBook->forget(id);   // RestoreFailed: Save keeps its held character, so the life state that goes with it stays too (it expires with it)
+        }
     }
 
     // 5. The pawn, while the controller still has it.
@@ -1340,6 +1365,18 @@ void USessionSubsystem::kickPlayer(APlayerController* controller, E_LeaveCause c
 
 void USessionSubsystem::noteLeaveAnnounced(const APlayerController* controller){
     announcedLeaves.Add(controller);
+}
+
+/** K34. After B06's P6 the restored pawn exists and the held character (vitals, inventory, position) is applied; the life state goes last. */
+void USessionSubsystem::applyHeldLifeState(APlayerController* controller){
+    if(role != E_SessionRole::Host || controller == nullptr || controller->PlayerState == nullptr || heldLifeBook == nullptr){
+        return;
+    }
+    const FS_PlayerIdentity identity = getIdentityOf(controller->PlayerState);
+    if(!identity.isValid()){
+        return;
+    }
+    heldLifeBook->applyOnReturn(USessionHandshakeSubsystem::normalizePeerId(identity.primaryId), controller->PlayerState);
 }
 
 void USessionSubsystem::noteKeptPawn(const FString& id, APawn* pawn, bool isDowned){
@@ -1387,6 +1424,7 @@ bool USessionSubsystem::onHoldExpired(float deltaTime, FString id){
     if(slot != nullptr && slot->state == E_SlotState::Away){
         slots.Remove(id);
         removeKeptPawn(id);
+        heldLifeBook->forget(id);
         refreshRoom();
     }
     return false;
@@ -1425,6 +1463,7 @@ FS_SessionResult USessionSubsystem::removeInternal(const FString& id, E_LeaveCau
         getSave()->discardHeldCharacter(id);
         slots.Remove(id);
         removeKeptPawn(id);
+        heldLifeBook->forget(id);
         refreshRoom();
         return FS_SessionResult::ok();
     }
@@ -1746,6 +1785,7 @@ void USessionSubsystem::handleStartAgain(){
     for(const FString& id : awayIds){
         disarmHoldTimer(id);
         removeKeptPawn(id);
+        heldLifeBook->forget(id);
         slots.Remove(id);
     }
     refreshRoom();   // connected players stay seated. Visibility, password and bans stay (B20 3.12)

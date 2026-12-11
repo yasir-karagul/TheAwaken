@@ -20,6 +20,7 @@ class UGameFlowSubsystem;
 class USaveSubsystem;
 class ULoadingScreenSubsystem;
 class USessionRelayComponent;
+class USessionHeldLifeBook;
 class UNetDriver;
 class APlayerController;
 class APawn;
@@ -142,6 +143,12 @@ public:
     void applyRestoredRecord(const FS_SessionSaveRecord& record);
     /** Step 19. B06 calls it right after startAgain() succeeds on the host: the Away slots go, connected players stay seated. */
     void handleStartAgain();
+    /** K34 (B02 CP9.6). The GameMode calls it after B06's player restore succeeded (P6). A player who returns inside the hold gets the life
+     *  state they left in (still Downed with the same bleed-out end, still Restrained, the respawn under way), or the outcome of their kept
+     *  pawn while they were away (bled out: the bag drops at the death spot and the respawn runs; revived: DownedRevivePercent). */
+    void applyHeldLifeState(APlayerController* controller);
+    /** K34: B20's held life states, also B02's IBPI_AwayDeathResolver. Tests read it. */
+    USessionHeldLifeBook* getHeldLifeBook() const { return heldLifeBook; }
 
     // ---- Handover, relay side (Step 18) ----
     void handleHandoverResponse(APlayerController* sender, bool accept);
@@ -258,6 +265,7 @@ private:
     void finishHandoverReceive();
 
     UPROPERTY(Transient) TObjectPtr<USessionTransport> transport;
+    UPROPERTY(Transient) TObjectPtr<USessionHeldLifeBook> heldLifeBook;   // K34: held life states and the away outcomes, by identity
 
     E_SessionPhase phase = E_SessionPhase::Idle;
     E_SessionRole role = E_SessionRole::None;
