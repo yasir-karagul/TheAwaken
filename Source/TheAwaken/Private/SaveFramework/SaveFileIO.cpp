@@ -106,3 +106,29 @@ FGameplayTag FSaveFileIO::validateFile(const TArray<uint8>& file, FS_SaveFileHea
     }
     return FGameplayTag();
 }
+
+FGameplayTag FSaveFileIO::restampFile(const TArray<uint8>& file, const FGuid& worldId, int32 saveCounter, int32 minSchema, TArray<uint8>& out){
+    out.Reset();
+    FS_SaveFileHeader header;
+    int32 payloadOffset = 0;
+    const FGameplayTag reason = validateFile(file, header, payloadOffset, minSchema);
+    if(reason.IsValid()){
+        return reason;
+    }
+    header.worldID = worldId;
+    header.saveCounter = saveCounter;
+
+    // The header is written back in the envelope version it was read in (operator<< branches on it), so nothing else in it changes.
+    TArray<uint8> headerBytes;
+    FMemoryWriter headerWriter(headerBytes);
+    headerWriter << header;
+
+    FMemoryWriter writer(out);
+    uint32 magic = AwakenSave::fileMagic;
+    int32 envelopeVersion = header.envelopeVersion;
+    int32 headerLen = headerBytes.Num();
+    writer << magic << envelopeVersion << headerLen;
+    writer.Serialize(headerBytes.GetData(), headerBytes.Num());
+    writer.Serialize(const_cast<uint8*>(file.GetData() + payloadOffset), header.payloadSize);
+    return FGameplayTag();
+}

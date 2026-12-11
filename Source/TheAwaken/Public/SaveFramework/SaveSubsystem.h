@@ -70,11 +70,18 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Save") bool storeHeldCharacter(APlayerState* player);
     UFUNCTION(BlueprintCallable, Category = "Save") void discardHeldCharacter(const FString& playerIdentity);   // Step 9
 
-    // ---- Host handover (Doc B20 Step 18.1). C++ only: the structs are B20's. ----
-    /** Host only. Writes a COPY of the active slot to a new temp folder: the world files and the character files and held states of playersToInclude. Fills the manifest
-     *  (files, bytes, md5, suggestedSlotName, newWorldId). The live slot is not touched. NOT BUILT YET: this stub fails, so a handover is refused with HandoverFailed and the session goes on. */
+    // ---- Host handover (Doc B20 3.10 and Step 18.1). C++ only: the structs are B20's. ----
+    /** Host only. Runs a normal save capture (same rules as any save; no Save Point, no aware-hostile gate) into a NEW temp folder under
+     *  <Saved>/SessionHandover, as one whole set with a NEW worldID stamped on every file: the World file, every connected player's Character
+     *  file, every away player's held state, and the files of everyone else in the Character set (re-stamped, Doc R13 3.10). playersToInclude
+     *  are the session's players: one with no Character file in the copy is logged (they start as a new character on the new host).
+     *  Fills the manifest (files, bytes, md5, totalBytes, suggestedSlotName, newWorldId). The active slot, activeWorldID and the counter are not
+     *  changed, and the old host's slot is only read. Fails with NotAuthority, NoActiveSlot, SaveInProgress or the write reason; the caller then
+     *  cancels the handover and the session goes on. */
     FS_SaveResult exportHandoverCopy(const FS_HandoverIdentitySet& playersToInclude, FString& outTempFolder, FS_HandoverManifest& outManifest);
-    /** Receiving machine. Verifies the received folder against the manifest, then makes it a NEW slot with a new world id. NOT BUILT YET: this stub fails. */
+    /** The new host's machine. Checks the received folder against the manifest (exactly its files, every md5) and that the set is whole with
+     *  the manifest's newWorldId, then installs it as the Current set of a NEW slot with a unique name (suggestedSlotName, or with _2, _3 ...).
+     *  It never overwrites a slot; both or neither. The slot is not loaded: Game Flow loads it when the new host starts the session (Step 18.3). */
     FS_SaveResult importHandoverCopy(const FS_HandoverManifest& manifest, const FString& receivedFolder, FString& outSlotName);
 
     /** B06 restore primitives: it owns the ORDER, Save owns migrating and applying one snapshot (Step 14). */
@@ -157,7 +164,8 @@ private:
     // Step 9
     void pumpQueue();
     void startSave();
-    FGameplayTag captureSet(FS_SaveWriteJob& job, int32 counter);   // invalid tag = captured
+    /** invalid tag = captured. stampWorldId goes on every file written: activeWorldID for a save, the copy's new worldID for a handover export. */
+    FGameplayTag captureSet(FS_SaveWriteJob& job, int32 counter, const FGuid& stampWorldId);
     bool captureCharacterFile(APlayerState* player, int32 counter, FS_SaveFileHeader& header, UAwakenCharacterSave*& save) const;
     bool addFileToJob(FS_SaveWriteJob& job, FS_SaveFileHeader& header, USaveGame* save, const FString& fileName) const;
     void finishSave(FGameplayTag failReason);

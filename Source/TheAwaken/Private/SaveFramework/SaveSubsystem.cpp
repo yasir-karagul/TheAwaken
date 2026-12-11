@@ -25,6 +25,7 @@
 #include "SaveFramework/SaveConstants.h"
 #include "SaveFramework/SaveBagReconciler.h"
 #include "Misc/Guid.h"
+#include "Misc/SecureHash.h"   // FMD5Hash (handover manifest)
 #include "HAL/PlatformTime.h"
 
 DEFINE_LOG_CATEGORY(LogAwakenSave);
@@ -333,7 +334,7 @@ void USaveSubsystem::startSave(){
         UE_LOG(LogAwakenSave, Log, TEXT("Slot %s recovered after the last failed write; saving again."), *activeSlotName);
     }
 
-    const FGameplayTag captureFailure = captureSet(*job, committedCounter + 1);   // game thread: reads every UObject and the settings
+    const FGameplayTag captureFailure = captureSet(*job, committedCounter + 1, activeWorldID);   // game thread: reads every UObject and the settings
     if(captureFailure.IsValid()){
         finishSave(captureFailure);   // the real reason, not always WriteFailed
         return;
@@ -529,7 +530,7 @@ bool USaveSubsystem::captureCharacterFile(APlayerState* player, int32 counter, F
     return true;
 }
 
-FGameplayTag USaveSubsystem::captureSet(FS_SaveWriteJob& job, int32 counter){
+FGameplayTag USaveSubsystem::captureSet(FS_SaveWriteJob& job, int32 counter, const FGuid& stampWorldId){
     UWorld* world = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
     if(!world){
         return T_Save_FailReason_NoActiveSlot;
@@ -545,7 +546,7 @@ FGameplayTag USaveSubsystem::captureSet(FS_SaveWriteJob& job, int32 counter){
     job.keepBackup = settings->keepBackupSet;
     job.manifest.schemaVersion = AwakenSave::schemaVersion;
     job.manifest.slotName = activeSlotName;
-    job.manifest.worldId = activeWorldID.ToString();
+    job.manifest.worldId = stampWorldId.ToString();
     job.manifest.saveCounter = counter;
 
     inFlightWorldSave = nullptr;
@@ -586,7 +587,7 @@ FGameplayTag USaveSubsystem::captureSet(FS_SaveWriteJob& job, int32 counter){
 
     FS_SaveFileHeader worldHeader;
     worldHeader.scope = E_SaveScope::World;
-    worldHeader.worldID = activeWorldID;
+    worldHeader.worldID = stampWorldId;
     worldHeader.saveCounter = counter;
     worldHeader.dayCount = display.dayCount;
     worldHeader.seasonTag = display.seasonTag.GetTagName();
@@ -611,6 +612,7 @@ FGameplayTag USaveSubsystem::captureSet(FS_SaveWriteJob& job, int32 counter){
             if(!captureCharacterFile(player, counter, header, characterSave)){
                 continue;
             }
+            header.worldID = stampWorldId;   // the capture carries forward from the active world; the file belongs to the set being written
             if(!addFileToJob(job, header, characterSave, FSaveSlotStore::characterFileName(header.playerIdentity))){
                 return T_Save_FailReason_WriteFailed;
             }
@@ -627,7 +629,7 @@ FGameplayTag USaveSubsystem::captureSet(FS_SaveWriteJob& job, int32 counter){
         }
 
         FS_SaveFileHeader header = held.header;   // same set, same counter, same worldID as every other file of this save
-        header.worldID = activeWorldID;
+        header.worldID = stampWorldId;
         header.saveCounter = counter;
         if(!addFileToJob(job, header, held.save.Get(), FSaveSlotStore::characterFileName(pair.Key))){
             return T_Save_FailReason_WriteFailed;
@@ -718,15 +720,151 @@ void USaveSubsystem::discardHeldCharacter(const FString& playerIdentity){
     heldStates.Remove(playerIdentity);
 }
 
-// Doc B20 Step 18.1: the two functions of the host handover. Stubs until the designer question of B20 conflict 6 is answered and the capture is written.
+// =====================================================================================================
+// Host handover (Doc B20 3.10 and Step 18.1)
+// =====================================================================================================
+
+namespace{
+    FString handoverRootFolder(){
+        return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("SessionHandover"));
+    }
+
+    /** A received file name: flat (no folder), nothing that climbs out or names a drive, and a valid file name. */
+    bool isFlatFileName(const FString& name){
+        return !name.IsEmpty() && !name.Contains(TEXT("/")) && !name.Contains(TEXT("\\")) && !name.Contains(TEXT("..")) && !name.Contains(TEXT(":"))
+            && FPaths::MakeValidFileName(name) == name;
+    }
+}
+
 FS_SaveResult USaveSubsystem::exportHandoverCopy(const FS_HandoverIdentitySet& playersToInclude, FString& outTempFolder, FS_HandoverManifest& outManifest){
-    UE_LOG(LogAwakenSave, Warning, TEXT("exportHandoverCopy is not built yet (Doc B20 Step 18.1): the handover is refused and the session goes on."));
-    return FS_SaveResult::fail(FGameplayTag());
+    outTempFolder.Reset();
+    outManifest = FS_HandoverManifest();
+    if(!isHostOrOffline()){
+        return FS_SaveResult::fail(T_Save_FailReason_NotAuthority);
+    }
+    if(activeSlotName.IsEmpty() || !activeWorldID.IsValid()){
+        return FS_SaveResult::fail(T_Save_FailReason_NoActiveSlot);
+    }
+    // The capture uses the in-flight members, and the carried files are read from a Current that a running commit is replacing.
+    if(writeInFlight){
+        return FS_SaveResult::fail(T_Save_FailReason_SaveInProgress);
+    }
+
+    // A new world: a new worldID and its first counter (counters are compared only within one worldID, Doc R13 3.10).
+    const FGuid newWorldId = FGuid::NewGuid();
+    constexpr int32 copyCounter = 1;
+    FS_SaveWriteJob job;
+    const FGameplayTag captureFailure = captureSet(job, copyCounter, newWorldId);
+    inFlightWorldSave = nullptr;   // the capture fills these for finishSave; the copy never commits into the live state
+    inFlightCharacterSaves.Reset();
+    if(captureFailure.IsValid()){
+        UE_LOG(LogAwakenSave, Warning, TEXT("Handover copy refused: the capture failed (%s)."), *captureFailure.ToString());
+        return FS_SaveResult::fail(captureFailure);
+    }
+
+    const FString folder = FPaths::Combine(handoverRootFolder(), TEXT("Export_") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    outTempFolder = folder;   // the caller deletes it after the transfer, successful or not
+    TArray<FString> dropped;
+    const FGameplayTag written = FSaveSlotStore::writeHandoverExport(job, job.paths.current, folder, newWorldId, copyCounter, dropped);
+    if(written.IsValid()){
+        UE_LOG(LogAwakenSave, Warning, TEXT("Handover copy refused: the copy could not be written (%s). The slot %s is untouched."), *written.ToString(), *activeSlotName);
+        return FS_SaveResult::fail(written);
+    }
+
+    // The manifest of the wire: every file of the folder with its size and md5. Manifest.json is a file of the set like the others.
+    FS_SaveManifest saveManifest;
+    if(FSaveSlotStore::readManifest(folder, saveManifest).IsValid()){
+        return FS_SaveResult::fail(T_Save_FailReason_ManifestInvalid);
+    }
+    TArray<FString> fileNames;
+    TSet<FString> identitiesInCopy;
+    for(const FS_SaveManifestEntry& entry : saveManifest.files){
+        fileNames.Add(entry.fileName);
+        if(entry.scope == static_cast<int32>(E_SaveScope::Character)){
+            identitiesInCopy.Add(entry.playerIdentity);
+        }
+    }
+    fileNames.Add(FSaveSlotStore::manifestFileName());
+    for(const FString& fileName : fileNames){
+        const FString path = folder / fileName;
+        const int64 size = IFileManager::Get().FileSize(*path);
+        const FMD5Hash hash = FMD5Hash::HashFile(*path);
+        if(size < 0 || !hash.IsValid()){
+            return FS_SaveResult::fail(T_Save_FailReason_IoError);
+        }
+        FS_HandoverFileInfo& info = outManifest.files.AddDefaulted_GetRef();
+        info.relativePath = fileName;
+        info.bytes = size;
+        info.md5 = LexToString(hash);
+        outManifest.totalBytes += size;
+    }
+    outManifest.newWorldId = newWorldId.ToString();
+    outManifest.suggestedSlotName = activeSlotName.Left(55) + TEXT("_Handover");   // the receiver keeps it only if it is free and usable
+
+    for(const FString& id : playersToInclude.ids){
+        if(!id.IsEmpty() && !identitiesInCopy.Contains(id)){
+            UE_LOG(LogAwakenSave, Log, TEXT("Handover copy: player %s has no Character file in it (not restored yet, or new): a new character on the new host."), *id);
+        }
+    }
+    UE_LOG(LogAwakenSave, Log, TEXT("Handover copy written: %d file(s), %lld bytes, %d Character file(s), new worldID %s. The slot %s is untouched."),
+        outManifest.files.Num(), outManifest.totalBytes, identitiesInCopy.Num(), *outManifest.newWorldId, *activeSlotName);
+    return FS_SaveResult::ok(copyCounter);
 }
 
 FS_SaveResult USaveSubsystem::importHandoverCopy(const FS_HandoverManifest& manifest, const FString& receivedFolder, FString& outSlotName){
-    UE_LOG(LogAwakenSave, Warning, TEXT("importHandoverCopy is not built yet (Doc B20 Step 18.1)."));
-    return FS_SaveResult::fail(FGameplayTag());
+    outSlotName.Reset();
+    IFileManager& fileManager = IFileManager::Get();
+    if(receivedFolder.IsEmpty() || !fileManager.DirectoryExists(*receivedFolder) || manifest.files.IsEmpty()){
+        return FS_SaveResult::fail(T_Save_FailReason_FileMissing);
+    }
+
+    // Exactly the manifest's files: flat names only, each with its size and md5. The received folder is never trusted as it is.
+    TSet<FString> expected;
+    for(const FS_HandoverFileInfo& file : manifest.files){
+        if(!isFlatFileName(file.relativePath) || expected.Contains(file.relativePath)){
+            return FS_SaveResult::fail(T_Save_FailReason_ManifestInvalid);
+        }
+        expected.Add(file.relativePath);
+        const FString path = receivedFolder / file.relativePath;
+        const FMD5Hash hash = FMD5Hash::HashFile(*path);
+        if(fileManager.FileSize(*path) != file.bytes || !hash.IsValid() || !LexToString(hash).Equals(file.md5, ESearchCase::IgnoreCase)){
+            return FS_SaveResult::fail(T_Save_FailReason_ChecksumMismatch);
+        }
+    }
+    if(!expected.Contains(FSaveSlotStore::manifestFileName()) || !expected.Contains(FSaveSlotStore::worldFileName())){
+        return FS_SaveResult::fail(T_Save_FailReason_ManifestInvalid);
+    }
+    TArray<FString> present;
+    fileManager.FindFiles(present, *(receivedFolder / TEXT("*")), /*Files*/ true, /*Directories*/ true);
+    for(const FString& name : present){
+        if(!expected.Contains(name)){
+            return FS_SaveResult::fail(T_Save_FailReason_ManifestInvalid);   // something the host did not list
+        }
+    }
+
+    // A NEW unique slot: never a name that is in the slot list or has files (Index A105, S1-F23).
+    TArray<FString> existing;
+    FSaveSlotStore::listSlotNames(existing);
+    auto isTaken = [&existing](const FString& name){
+        auto sameName = [&name](const FString& other){
+            return other.Equals(name, ESearchCase::IgnoreCase);
+        };
+        return existing.ContainsByPredicate(sameName) || FSaveSlotStore::slotHasFiles(name);
+    };
+    const FString slotName = FSaveSlotStore::makeUniqueSlotName(manifest.suggestedSlotName, isTaken);
+    if(slotName.IsEmpty()){
+        return FS_SaveResult::fail(T_Save_FailReason_SlotNameInvalid);
+    }
+
+    const FGameplayTag installed = FSaveSlotStore::installHandoverSet(receivedFolder, FSaveSlotStore::makePaths(slotName, 1), slotName,
+        manifest.newWorldId, UAwakenSaveSettings::get()->minSupportedSchemaVersion);
+    if(installed.IsValid()){
+        UE_LOG(LogAwakenSave, Warning, TEXT("Handover copy refused on this machine (%s). No slot was made."), *installed.ToString());
+        return FS_SaveResult::fail(installed);
+    }
+    outSlotName = slotName;
+    UE_LOG(LogAwakenSave, Log, TEXT("Handover copy installed as the new slot %s (worldID %s)."), *slotName, *manifest.newWorldId);
+    return FS_SaveResult::ok(1);
 }
 
 void USaveSubsystem::purgeExpiredHeldStates(){

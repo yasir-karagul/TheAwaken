@@ -43,4 +43,20 @@ public:
     static FGameplayTag executeWriteJob(FS_SaveWriteJob& job);
     /** Worker thread (FIX-14). Builds each file's bytes (header, CRC, full copy) from its payload and fills its manifest entry. */
     static void finalizeFiles(FS_SaveWriteJob& job);
+    // ---- Host handover (Doc B20 3.10 and Step 18.1, Doc R13 3.10). Paths and primitives only, like the write job. ----
+    /** Old host. Writes the captured set of job into destDir as one flat, whole set (the files, then Manifest.json LAST), and reads it back.
+     *  The files of job.filesToWrite are written as they are (the capture already stamped worldId and counter on them). Each carried Character
+     *  file is read from sourceDir (the active slot's Current, which is only read) and restamped with worldId and counter, so every file of the
+     *  copy shares the new worldID (R13 3.10: "every file in it is stamped with it"). A carried file of another game version is copied as
+     *  opaque bytes; a damaged or missing one is left out of the copy and its identity is added to droppedIdentities. destDir is deleted on failure. */
+    static FGameplayTag writeHandoverExport(const FS_SaveWriteJob& job, const FString& sourceDir, const FString& destDir, const FGuid& worldId,
+                                            int32 counter, TArray<FString>& droppedIdentities);
+    /** New host. Turns a received, md5-checked folder into the Current set of a NEW slot (paths of a slot that has no files): moves it to a
+     *  staging folder of that slot, writes the slot name into its manifest, checks the whole set and that its worldID is expectedWorldId,
+     *  then commits it. Both or neither: on failure the new slot folder is deleted. */
+    static FGameplayTag installHandoverSet(const FString& receivedDir, const FS_SaveSlotPaths& paths, const FString& slotName,
+                                           const FString& expectedWorldId, int32 minSchema);
+    /** A usable slot name for a handover copy that isTaken says is free: suggested (or "Handover" when it is unusable), then suggested_2,
+     *  suggested_3 ... (the base is shortened so the name stays usable). Empty if no free name is found. Never names a taken slot. */
+    static FString makeUniqueSlotName(const FString& suggested, TFunctionRef<bool(const FString&)> isTaken);
 };
