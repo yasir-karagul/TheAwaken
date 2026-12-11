@@ -86,4 +86,23 @@ private:
     FGameplayMessageListenerHandle piecePlacedHandle;
     FGameplayMessageListenerHandle pieceCollapsedHandle;
     FGameplayMessageListenerHandle pieceDestroyedHandle;
+    // The router the listeners were registered on (game instance scope, outlives the world). Unregister through it: the world lookup
+    // returns null while the world tears down, which left the lambdas registered (SIM-AI-001).
+    TWeakObjectPtr<UGameplayMessageSubsystem> listenerRouter;
+    // FIX-8 (OPT-AI-003): "is this base post in a player base", per post, for baseTargetCacheSeconds. Cleared when a piece is placed or removed.
+    struct FBaseTargetCacheEntry{
+        double time = 0.0;
+        bool isBase = false;
+    };
+    mutable TMap<FIntVector, FBaseTargetCacheEntry> baseTargetCache;
+    // FIX-8 (OPT-AI-004): piece messages of one frame are collected and handled once on the next tick (one re-plan per AI per frame).
+    struct FPendingPieceChange{
+        FVector location = FVector::ZeroVector;
+        FGameplayTag definitionTag;
+        bool isRemoval = false;
+    };
+    TArray<FPendingPieceChange> pendingPieceChanges;
+    bool pieceFlushQueued = false;
+    void queuePieceChange(FGameplayTag channel, const struct FS_BuildPieceMessage& message);
+    void flushPieceChanges();
 };

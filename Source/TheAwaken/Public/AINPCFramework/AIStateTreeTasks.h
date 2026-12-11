@@ -197,6 +197,12 @@ struct THEAWAKEN_API FS_AITaskReachTargetInstanceData{
     UPROPERTY() float unreachableSeconds = 0.0f;
     UPROPERTY() bool reportedLost = false;
     UPROPERTY() TObjectPtr<AActor> breachTarget = nullptr;
+    // FIX-8: the last path answer, kept between throttled queries.
+    UPROPERTY() float requeryCountdown = 0.0f;
+    UPROPERTY() FVector lastQueryTargetLocation = FVector::ZeroVector;
+    UPROPERTY() bool lastPathComplete = false;
+    UPROPERTY() bool hasPartialEnd = false;
+    UPROPERTY() FVector lastPartialEnd = FVector::ZeroVector;
 };
 
 // The unreachable fallback order of 3.17 (S5-F20): path, closest reachable point, breach, give up.

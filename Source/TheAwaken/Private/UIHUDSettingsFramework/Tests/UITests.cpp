@@ -4,6 +4,8 @@
 
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
+#include "Engine/Engine.h"
+#include "Engine/LocalPlayer.h"
 #include "UIHUDSettingsFramework/LocalUIManager.h"
 #include "UIHUDSettingsFramework/AwakenUISettings.h"
 #include "UIHUDSettingsFramework/DA_UIConfig.h"
@@ -112,8 +114,10 @@ bool FAwakenUINoticeQueueTest::RunTest(const FString& parameters){
         TestEqual(TEXT("an empty queue drops nothing"), ULocalUIManager::pickNoticeToDrop(waiting, order), -1);
     }
 
-    // The queue itself, on a manager object that has no local player (the queue needs none).
-    ULocalUIManager* manager = NewObject<ULocalUIManager>(GetTransientPackage());
+    // The queue itself. SIM-UI-002: ULocalUIManager is ClassWithin=LocalPlayer, so it is created inside a bare local player (which is
+    // ClassWithin=Engine). The queue needs nothing else from it.
+    ULocalPlayer* localPlayer = GEngine != nullptr ? NewObject<ULocalPlayer>(GEngine) : nullptr;
+    ULocalUIManager* manager = localPlayer != nullptr ? NewObject<ULocalUIManager>(localPlayer) : nullptr;
     if(manager == nullptr){
         AddError(TEXT("could not create a ULocalUIManager"));
         return false;

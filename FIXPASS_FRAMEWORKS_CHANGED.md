@@ -1,0 +1,73 @@
+# Fix pass: frameworks changed by code
+
+Date: 2026-12-11. Branch `yasir`, **not committed**. Editor work is listed separately in `FIXPASS_EDITOR_CHANGES.md`.
+
+Source of the fixes: `DECISIONS.md` (D1 to D12), and where it gives no fix, `PROBLEMS_AND_ACTIONS.md` and `Findings_and_Fixes.md` (SIM-* findings) and `OptReports/FIX_PLAN.md` (FIX-* cards).
+
+Each row says only that a framework changed and why. File-level details are in each framework's guide, under its new "Fix pass 2026-12" section, and in `FIXPASS_IMPLEMENTATION_GUIDE_UPDATES.md`.
+
+## Project-wide (config and build)
+
+| What | Change | From |
+|---|---|---|
+| `Config/DefaultEngine.ini` | Removed DX11 shader format; `GameDefaultMap` = MainMenu; Common UI viewport client; `AwakenGameUserSettings` class | D1, D12, SIM-FLOW-002, Common UI setup (PROBLEMS_AND_ACTIONS) |
+| `Config/DefaultGame.ini` | Map scan folders `/Game/04Maps`, `/Game/Awaken/Tests`; asset scan for GameFeatureData and DifficultyProfile; `MapsToCook`; Game Flow map settings | SIM-FLOW-002, SIM-DIFF-001, OPT-ENG-003 |
+| `Config/DefaultGameplayTags.ini` | `FastReplication=True` | FIX-17 |
+| `TheAwaken.Target.cs`, `TheAwakenEditor.Target.cs` | `IncludeOrderVersion = Unreal5_8` | D12 |
+| `TheAwaken.Build.cs` | Added `RHI`, `RenderCore` (shader precache counters) | FIX-6 |
+
+## Frameworks
+
+| Framework | Doc | Changed because |
+|---|---|---|
+| AI NPC | B12 | Listener lifetime made safe (SIM-AI-001); dead AI stop memory and perception timers (SIM-AI-003); AI without an id get one (SIM-AI-002); relevance tiers now set tick intervals, movement, pose and footsteps (D6, FIX-3, FIX-10); path queries throttled, base-target cache, piece messages batched one replan per frame (FIX-8) |
+| Audio | R09 | Footsteps skipped past `footstepMaxDistanceCm` and for AI tiers with footsteps off; floor reused; refusal log at Verbose (FIX-20, FIX-21) |
+| Building | B01 | Collapse taken down 16 pieces per frame, local debris, collapse recovery, build refused during collapse (D7, FIX-12); integrity score host-only, preview asks the host (D8, FIX-13); demolish copies only the connected part of the graph (OPT-BLD-002); move rebuilds the view (OPT-BLD-005); net wake and sleep (FIX-5); piece cull distance (D3); light shadows and nav effect per definition (FIX-23) |
+| Carry and Encumbrance | B07 | Safe router lookup (SIM-CARRY-001); thrown items at 10 to 20 Hz (D9, FIX-18) |
+| Character Animation and Movement | R07 | Animation lookups cached (FIX-11); mesh tick defaults (OPT-ANI-001); fall damage deferred a frame, ragdoll sleeps after 5 s (FIX-15); climb actors sleep (FIX-5) |
+| Checkpoint and Respawn | B02 | Death bag sleeps at rest and wakes when moved (D2, FIX-4); test expects the dungeon friendly error (SIM-CHK-001) |
+| Combat | R03 | Damage-type row cache and loud missing-row handling (SIM-COMBAT-001, OPT-CMB-003); table test fails without the table (SIM-COMBAT-002); arrows are launch data with local copies, no range limit, 10 % break chance, broken arrow shown 10 s (D9, FIX-18); new `UCombatVisualSubsystem`; per-hit logs at Verbose (FIX-20) |
+| Cosmetic Events and Environment | B21 | Event struct gained `detailId`, `detailVector`, `detailYaw` (D7, D9); new tags `Combat.ArrowLaunched`, `Combat.ArrowBroken`; quality preset log at Verbose (OPT-UI-003) |
+| Crafting | R02 | Safe router lookup (K30); station lock wakes and sleeps (FIX-5) |
+| Game Flow and Save Slot | B06 | New character resets inventory, equipment, checkpoint (K5); main menu refusal when no level (SIM-FLOW-001); loading cover wired to the flow, retry and return-to-menu work (SIM-LOAD-001/002); restore order rows for vitals, dialogue, cinematic (SIM-SAVE-004); CheckParticipants compares real registered keys |
+| Game Framework Class Table | B19 | Net wake helper `AwakenNetWake.h` (FIX-5); `UAwakenNetRestComponent` (D2, FIX-4); `UAwakenNetSettings`, PlayerState 30 Hz (D5, FIX-16); player cull distance setting (D3); cut trees as a fast array (FIX-17); dev handshake off by default, stable dev id (SIM-HAND-001); debug respawn removed (SIM-GFC-001); `AwakenServerProbeSubsystem` deleted (K69); character mesh defaults (OPT-ANI-001); vitals save participant on the PlayerState (K9) |
+| Harvest and Corpse | B08 | Corpse sleeps at rest, wakes on harvest and carry (D2, FIX-4); cull distance (D3) |
+| Interaction Core | B18 | Interaction lock wakes and sleeps (FIX-5) |
+| Item Inventory | R01 | Loose items sleep at rest, no lifetime by default, cull distance (D2, D3, FIX-4); same-frame spawns spread out (OPT-INV-002) |
+| Item Transport | B09 | Transit state wakes; fallback mesh found at construction, not in Tick (FIX-5, FIX-7) |
+| Loading Screen | B16 | `ShadersReady` soft gate with time limit (D10, FIX-6); `UAwakenPreloadSubsystem` (FIX-7); layer host cached (OPT-LDS-002) |
+| NPC | R16 | Busy refusal log at Verbose (OPT-NPC-001) |
+| Processing | B10 | Job view wakes before write (FIX-5) |
+| Save | R13 | Recovery after a failed write (SIM-SAVE-003); slot name check shared (SIM-SAVE-002); smoke test command non-shipping only (SIM-SAVE-001); file bytes, CRC and manifest built on the worker (FIX-14, part); Save Point sleeps (FIX-5) |
+| Session Lobby | B20 | Abandoned join fails the loading cover (SIM-LOAD-002) |
+| Spawn | R14 | Listener lifetime made safe (SIM-SPAWN-001) |
+| Stats | R08 | HP and stamina owner-only (D4); low-health tag set before the HP message (SIM-CAM-001); regen and survival components cached (FIX-19); new `VitalsSaveParticipant` saves HP, stamina and timed effects (K9) |
+| Time | R12 | Registered as the one game clock seam (SIM-INV-001) |
+| UI, HUD and Settings | B17 | Test local player built correctly (SIM-UI-002) |
+
+## Frameworks not changed
+
+Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), DevTools (B22), Dialogue (R11), Difficulty (B13, content only), Equipment (R05, one call from Game Flow), Interaction Extension (B11), Localization (R10), Progression (R06), Session Handshake (B05, the handshake code lives in the class table's GameMode), Survival Tick (B03), VFX (R15), Weather (B14).
+
+## Not done in this pass
+
+| Item | Why |
+|---|---|
+| FIX-9 (message per piece in a collapse) | Deferred by you: measure the collapse again first. |
+| FIX-10 `URelevanceSubsystem` for players and corpses | AI tiers are done. A project-wide owner is a bigger design step. |
+| FIX-14 serialization spread over frames | Bytes, CRC and manifest moved to the worker. `SaveGameToMemory` still runs on the game thread. |
+| D9 arrow pooling | The host arrow no longer replicates, so a spawn is cheap. Add a pool only if a profile shows it. |
+| SIM-COMBAT-002 self-test spec | Only the table test was fixed. |
+| FIX-22 (how pieces are stored), K11 (Steam and Epic auth), K7 (host handover), K34 (held life state), SIM-TEST-002 (co-op tests) | Separate sessions, as you chose. |
+
+## Build and test results (2026-12-11)
+
+- Editor target `TheAwakenEditor Win64 Development`: **builds** (two variable-shadowing errors fixed on the way).
+- Automation, one area per process, compared with the S0 baseline (`SimTestReports/runs/S0/run2`):
+  - **Fixed:** `Awaken.UI.NoticeQueue` (SIM-UI-002).
+  - **Fails now, on purpose:** `Awaken.Combat.DamageTypeTable`. It fails until `DT_DamageTypes` exists (SIM-COMBAT-002).
+  - **Not a code failure:** `Awaken.Save.CommitFaults` failed only because an editor MCP plugin logged `LogModelContextProtocol: Call to unknown method` during the run.
+  - `Awaken.Loading.Rules` failed after the sixth gate (`ShadersReady`) was added; the tests were updated and it passes again.
+  - Every other result is the same as the baseline. Most of the failing world tests fail on missing content (difficulty profiles, survival tuning asset, environment settings), not on code. They should pass once the editor steps in `FIXPASS_EDITOR_CHANGES.md` sections 2 and 3 are done.
+  - Still failing, as in the baseline: `Awaken.Environment.NightMinimum` (SIM-ENV-001). The function looks right; the suspect is `UCurveLinearColor::GetLinearColorValue` adjusting the test's flat colour curve. Needs a debugger look.
+- `graphify update .` run.

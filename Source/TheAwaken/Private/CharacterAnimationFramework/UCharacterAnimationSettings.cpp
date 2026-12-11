@@ -9,6 +9,10 @@
 namespace CharacterAnimationSettingsCache{
     // Kinds made in a test world, found before the Asset Manager list.
     TArray<TWeakObjectPtr<const UDA_ClimbKind>> testKinds;
+    // OPT-ANI-003 (FIX-11): a found asset is remembered by its key, so the per-frame callers (climbing, attacks, the held item) stop
+    // listing and TryLoad-ing every asset of the type on every call. A stale (collected) entry is looked up again.
+    TMap<FGameplayTag, TWeakObjectPtr<const UDA_ClimbKind>> climbKindByTag;
+    TMap<E_WeaponType, TWeakObjectPtr<const UDA_WeaponAnimSet>> weaponSetByType;
 
     template<typename AssetClass>
     void forEachAsset(const FPrimaryAssetType& type, TFunctionRef<bool(const AssetClass&)> visit){
@@ -52,6 +56,11 @@ const UDA_ClimbKind* UCharacterAnimationSettings::findClimbKind(const FGameplayT
             return kind.Get();
         }
     }
+    if(const TWeakObjectPtr<const UDA_ClimbKind>* cached = CharacterAnimationSettingsCache::climbKindByTag.Find(kindTag)){
+        if(cached->IsValid()){
+            return cached->Get();
+        }
+    }
     const UDA_ClimbKind* found = nullptr;
     CharacterAnimationSettingsCache::forEachAsset<UDA_ClimbKind>(UDA_ClimbKind::getPrimaryAssetType(), [&found, &kindTag](const UDA_ClimbKind& kind){
         if(kind.kindTag == kindTag){
@@ -60,11 +69,19 @@ const UDA_ClimbKind* UCharacterAnimationSettings::findClimbKind(const FGameplayT
         }
         return false;
     });
+    if(found != nullptr){
+        CharacterAnimationSettingsCache::climbKindByTag.Add(kindTag, found);
+    }
     return found;
 }
 
 const UDA_WeaponAnimSet* UCharacterAnimationSettings::findWeaponAnimSet(E_WeaponType weaponType){
     const E_WeaponType resolved = weaponType == E_WeaponType::None ? E_WeaponType::Melee : weaponType;
+    if(const TWeakObjectPtr<const UDA_WeaponAnimSet>* cached = CharacterAnimationSettingsCache::weaponSetByType.Find(resolved)){
+        if(cached->IsValid()){
+            return cached->Get();
+        }
+    }
     const UDA_WeaponAnimSet* found = nullptr;
     CharacterAnimationSettingsCache::forEachAsset<UDA_WeaponAnimSet>(UDA_WeaponAnimSet::getPrimaryAssetType(), [&found, resolved](const UDA_WeaponAnimSet& set){
         if(set.weaponType == resolved){
@@ -73,6 +90,9 @@ const UDA_WeaponAnimSet* UCharacterAnimationSettings::findWeaponAnimSet(E_Weapon
         }
         return false;
     });
+    if(found != nullptr){
+        CharacterAnimationSettingsCache::weaponSetByType.Add(resolved, found);
+    }
     return found;
 }
 
@@ -82,4 +102,6 @@ void UCharacterAnimationSettings::registerClimbKindForTest(const UDA_ClimbKind* 
 
 void UCharacterAnimationSettings::resetForTest(){
     CharacterAnimationSettingsCache::testKinds.Reset();
+    CharacterAnimationSettingsCache::climbKindByTag.Reset();
+    CharacterAnimationSettingsCache::weaponSetByType.Reset();
 }

@@ -103,6 +103,8 @@ protected:
     UPROPERTY(VisibleAnywhere, Category = "Awaken|Harvest") TObjectPtr<USkeletalMeshComponent> body;
     // HD11: B18's lock makes the harvest Exclusive (first request wins).
     UPROPERTY(VisibleAnywhere, Category = "Awaken|Harvest") TObjectPtr<UInteractionLockComponent> interactionLock;
+    // FIX-4 (D2): dormant once the ragdoll has settled (or a low rate in the LowRate fallback).
+    UPROPERTY(VisibleAnywhere, Category = "Awaken|Harvest") TObjectPtr<class UAwakenNetRestComponent> netRest;
 
     // ---- Replicated (HV5 design rules) ----
     UPROPERTY(ReplicatedUsing = OnRep_meshAsset) TObjectPtr<USkeletalMesh> meshAsset;

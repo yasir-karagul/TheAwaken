@@ -42,8 +42,14 @@ public:
     virtual bool canActivate_Implementation(AActor* instigator, FGameplayTag& failReason) const override;
     virtual void onActivationComplete_Implementation(AActor* instigator) override;
 
+public:
+    /** FIX-5: the one way a resettle moves the bag (wake first, then move, then sleep again). */
+    void wakeAndMove(const FVector& newLocation);
 protected:
+    virtual void BeginPlay() override;
     UPROPERTY(VisibleAnywhere, Category = "Checkpoint") TObjectPtr<UStaticMeshComponent> mesh;
+    // FIX-4 (D2): dormant once placed; a resettle wakes it.
+    UPROPERTY(VisibleAnywhere, Category = "Checkpoint") TObjectPtr<class UAwakenNetRestComponent> netRest;
     UPROPERTY(Replicated) FGuid bagId;
     UPROPERTY(Replicated) FGuid ownerCharacterId;
 };

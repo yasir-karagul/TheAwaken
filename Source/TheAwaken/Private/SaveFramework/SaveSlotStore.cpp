@@ -296,7 +296,23 @@ FGameplayTag FSaveSlotStore::recoverSlot(const FS_SaveSlotPaths& p, int32 minSch
     return T_Save_FailReason_SlotUnreadable;   // B06 offers: try again, delete this slot, start a new game
 }
 
+void FSaveSlotStore::finalizeFiles(FS_SaveWriteJob& job){
+    for(FS_SaveWriteJob::FS_OutFile& file : job.filesToWrite){
+        if(file.payload.Num() == 0 && file.bytes.Num() > 0){
+            continue;   // already built (a job made before FIX-14, or a test)
+        }
+        FSaveFileIO::buildFileBytes(file.header, file.payload, file.bytes);   // fills schema, build, time, size, CRC
+        if(job.manifest.files.IsValidIndex(file.manifestIndex)){
+            FS_SaveManifestEntry& entry = job.manifest.files[file.manifestIndex];
+            entry.size = file.bytes.Num();
+            entry.payloadCrc = file.header.payloadCrc;
+        }
+        file.payload.Empty();
+    }
+}
+
 FGameplayTag FSaveSlotStore::executeWriteJob(FS_SaveWriteJob& job){
+    finalizeFiles(job);   // FIX-14: off the capture frame (the worker, or the caller's thread when writeAsync is off)
     IFileManager& fileManager = IFileManager::Get();
     const FS_SaveSlotPaths& p = job.paths;
     auto fail = [&](const FGameplayTag& reason){

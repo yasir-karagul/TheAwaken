@@ -41,7 +41,8 @@ bool FLoadingRulesTest::RunTest(const FString& parameters){
     if(!TestNotNull(TEXT("MenuToWorld has a rule"), menuToWorld)){
         return false;
     }
-    TestEqual(TEXT("MenuToWorld waits for five gates"), menuToWorld->requiredGates.Num(), 5);
+    TestEqual(TEXT("MenuToWorld waits for six gates"), menuToWorld->requiredGates.Num(), 6);
+    TestTrue(TEXT("MenuToWorld waits for shaders (D10)"), menuToWorld->requiredGates.HasTagExact(T_Loading_Gate_ShadersReady));
     TestTrue(TEXT("MenuToWorld waits for the ground"), menuToWorld->requiredGates.HasTagExact(T_Loading_Gate_GroundReady));
 
     const FS_LoadingReasonRule* join = settings->findRule(T_Loading_Reason_JoinSession);
@@ -75,7 +76,8 @@ bool FLoadingGatesLiftTest::RunTest(const FString& parameters){
     }
 
     loading->showLoading(T_Loading_Reason_MenuToWorld);
-    const FGameplayTag gates[] = {T_Loading_Gate_MapLoaded, T_Loading_Gate_SaveRestored, T_Loading_Gate_PawnReady, T_Loading_Gate_CharacterRestored, T_Loading_Gate_GroundReady};
+    // D10: ShadersReady is the sixth gate. It normally opens itself (precache done, or the time limit); here it is opened by hand, last.
+    const FGameplayTag gates[] = {T_Loading_Gate_MapLoaded, T_Loading_Gate_SaveRestored, T_Loading_Gate_PawnReady, T_Loading_Gate_CharacterRestored, T_Loading_Gate_GroundReady, T_Loading_Gate_ShadersReady};
     for(const FGameplayTag& gate : gates){
         TestTrue(TEXT("the cover stays up before the last gate"), loading->isLoading());
         loading->openGate(gate);
@@ -156,7 +158,7 @@ bool FLoadingCoverKeptTest::RunTest(const FString& parameters){
     TestTrue(TEXT("a second showLoading changes the reason"), loading->getState().reason == FGameplayTag(T_Loading_Reason_ReloadSave));
     TestTrue(TEXT("open gates stay open"), loading->isGateOpen(T_Loading_Gate_MapLoaded));
 
-    const FGameplayTag rest[] = {T_Loading_Gate_SaveRestored, T_Loading_Gate_PawnReady, T_Loading_Gate_CharacterRestored, T_Loading_Gate_GroundReady};
+    const FGameplayTag rest[] = {T_Loading_Gate_SaveRestored, T_Loading_Gate_PawnReady, T_Loading_Gate_CharacterRestored, T_Loading_Gate_GroundReady, T_Loading_Gate_ShadersReady};
     for(const FGameplayTag& gate : rest){
         loading->openGate(gate);   // finish cleanly, so no ticker is left running
     }

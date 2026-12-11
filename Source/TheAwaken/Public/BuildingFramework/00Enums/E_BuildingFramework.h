@@ -57,6 +57,13 @@ enum class E_PieceRemovalReason : uint8{
     Removed         // a dev command or a line whose end went away: no refund, no debris damage
 };
 
+// D7 (FIX-12): what a piece gives back when it COLLAPSES. A Destroyed piece (durability zero) is always Break.
+UENUM(BlueprintType)
+enum class E_CollapseOutcome : uint8{
+    Break,      // nothing comes back (the B01 default)
+    Recover     // its materials come back as loose items, never more than a demolish refund
+};
+
 // Doc B09 guide TR4: why a line left the registry. Passed to onLineRemoved.
 UENUM(BlueprintType)
 enum class E_LineRemovalCause : uint8{

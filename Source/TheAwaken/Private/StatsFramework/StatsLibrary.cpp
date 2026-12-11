@@ -177,14 +177,15 @@ FS_StatsSaveRecord UStatsLibrary::getSnapshotForSave(AActor* target){
 }
 
 void UStatsLibrary::refreshAfterRestore(AActor* owner){
+    // SIM-CAM-001: the low-health tag is settled first, then the messages go out (same order as a normal health change).
+    UVitalsRegenComponent* regen = owner != nullptr ? owner->FindComponentByClass<UVitalsRegenComponent>() : nullptr;
+    if(regen != nullptr){
+        regen->reevaluate();
+    }
     const UAS_CoreVitals* vitals = getVitals(owner);
     if(vitals != nullptr){
         vitals->raiseHPChanged(FGameplayTag());
         vitals->raiseStaminaChanged();
-    }
-    UVitalsRegenComponent* regen = owner != nullptr ? owner->FindComponentByClass<UVitalsRegenComponent>() : nullptr;
-    if(regen != nullptr){
-        regen->reevaluate();
     }
 }
 

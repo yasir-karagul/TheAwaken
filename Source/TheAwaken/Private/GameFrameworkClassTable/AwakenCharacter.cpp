@@ -1,5 +1,6 @@
 // Private/GameFrameworkClassTable/AwakenCharacter.cpp
 #include "GameFrameworkClassTable/AwakenCharacter.h"
+#include "GameFrameworkClassTable/AwakenNetSettings.h"
 #include "CharacterAnimationFramework/AwakenMovementComponent.h"
 #include "CharacterAnimationFramework/BreathComponent.h"
 #include "CharacterAnimationFramework/CharacterAnimationLog.h"
@@ -51,6 +52,15 @@ AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     // Doc R07 guide Step 3: the outfit, the visuals and the breath. Step 11: the movement component owns the body yaw (problem 35).
     outfitMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("OutfitMesh"));
     outfitMesh->SetupAttachment(GetMesh());
+    // OPT-ANI-001 (R07 Step 16: set it explicitly, never rely on the default). A body off screen ticks only its montages, with update rate
+    // optimization on; the leader-pose outfit ticks only when drawn. The local player's own body is set back to AlwaysTickPose on possession.
+    GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickMontagesWhenNotRendered;
+    GetMesh()->bEnableUpdateRateOptimizations = true;
+    // D3: the player character's cull distance from data. 0 keeps the engine default until the value is chosen in testing.
+    if(UAwakenNetSettings::get()->playerCharacterCullDistanceCm > 0.0f){
+        SetNetCullDistanceSquared(FMath::Square(UAwakenNetSettings::get()->playerCharacterCullDistanceCm));
+    }
+    outfitMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
     visuals = CreateDefaultSubobject<UCharacterVisualsComponent>(TEXT("Visuals"));
     visuals->setOutfitMesh(outfitMesh);
     breath = CreateDefaultSubobject<UBreathComponent>(TEXT("Breath"));
@@ -253,6 +263,18 @@ void AAwakenCharacter::startRagdoll(){
     if(!impulse.IsNearlyZero()){
         body->AddImpulse(impulse, deathPresentation.hitBone, true);
     }
+    // FIX-15 (OPT-ANI-008, OPT-CLS-004): the animation graph stops under the simulating body, and the bodies are put to sleep after a while,
+    // so a ragdoll that keeps twitching does not simulate for its whole linger time. Visual only, never delays death or respawn (R07 3.11).
+    body->bPauseAnims = true;
+    const float sleepAfter = tuning != nullptr ? tuning->ragdollSleepAfterSeconds : 0.0f;
+    if(sleepAfter > 0.0f && GetWorld() != nullptr){
+        FTimerHandle sleepTimer;
+        GetWorld()->GetTimerManager().SetTimer(sleepTimer, FTimerDelegate::CreateWeakLambda(this, [this](){
+            if(USkeletalMeshComponent* mesh = GetMesh()){
+                mesh->PutAllRigidBodiesToSleep();
+            }
+        }), sleepAfter, false);
+    }
     CHARACTER_LOG(Log, this, "%s ragdoll started", *GetName());
 }
 
@@ -265,6 +287,12 @@ void AAwakenCharacter::NotifyControllerChanged(){
             UE_LOG(LogAwakenCamera, Warning, TEXT("Local: no UFirstPersonCameraComponent on this Character Blueprint, so there is no first-person camera. Add BPC_FirstPersonCameraComponent."));
         }
         return;
+    }
+    // OPT-ANI-001: the local player's own body always animates (it is never "not rendered" in a way that matters); every other body keeps the
+    // constructor's OnlyTickMontagesWhenNotRendered.
+    if(GetMesh() != nullptr){
+        GetMesh()->VisibilityBasedAnimTickOption = IsLocallyControlled() ? EVisibilityBasedAnimTickOption::AlwaysTickPose
+            : EVisibilityBasedAnimTickOption::OnlyTickMontagesWhenNotRendered;
     }
     if(IsLocallyControlled()){
         // Only the owner's machine. A remote Character, and the host's copy of a client's Character, never get here, so they register nothing and keep the whole head.

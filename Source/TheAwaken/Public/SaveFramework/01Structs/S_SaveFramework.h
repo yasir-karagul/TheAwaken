@@ -141,6 +141,10 @@ struct FS_SaveWriteJob{
         FString fileName;
         TArray<uint8> bytes;
         FS_SaveFileHeader header;
+        // FIX-14 (OPT-SAV-001): the serialized payload. The CRC, the header and the full file copy are built on the WORKER from it
+        // (FSaveSlotStore::finalizeFiles), not on the host's game thread in the capture frame. Empty once finalized.
+        TArray<uint8> payload;
+        int32 manifestIndex = INDEX_NONE;   // the manifest entry whose size and CRC the worker fills in
     };
 
     FS_SaveSlotPaths paths;

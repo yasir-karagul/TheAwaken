@@ -1,4 +1,5 @@
 #include "CraftingFramework/UCraftingStationComponent.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"   // FIX-5
 #include "CraftingFramework/CraftingLog.h"
 #include "CraftingFramework/UCraftingComponent.h"
 #include "CraftingFramework/02Tags/T_CraftingFramework.h"
@@ -63,6 +64,7 @@ FGameplayTag UCraftingStationComponent::tryLock(UCraftingComponent* user){
     if(interactionLock != nullptr && !interactionLock->canAcquire(userActor, E_InteractionLockPolicy::Exclusive)){
         return T_Interaction_FailReason_InUse;
     }
+    AwakenNet::wakeForWrite(this);   // OPT-CRF-001: the station's piece may be asleep
     currentUser = user;
     inUse = true;
     if(interactionLock != nullptr && !interactionLock->isHeldBy(userActor)){
@@ -75,6 +77,7 @@ void UCraftingStationComponent::release(UCraftingComponent* user){
     if(user == nullptr || currentUser.Get() != user){
         return;
     }
+    AwakenNet::wakeForWrite(this);   // OPT-CRF-001
     currentUser = nullptr;
     inUse = false;
     UInteractionLockComponent* interactionLock = findInteractionLock();

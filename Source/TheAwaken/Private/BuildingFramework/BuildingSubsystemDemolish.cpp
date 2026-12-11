@@ -146,6 +146,9 @@ FS_BuildCommandResult UBuildingSubsystem::requestDemolishPiece(APlayerState* pla
         }
     }
     flushIntegrity();   // decide on settled scores, never on a half-finished recompute
+    if(isCollapseInProgress()){
+        return FS_BuildCommandResult::refusal(T_Building_FailReason_InUse);   // D7 rule 8
+    }
     const FGameplayTag blocker = findDemolishBlocker(pieceId);
     if(blocker.IsValid()){
         BUILD_LOG(Log, this, "Demolish %s refused: %s", *pieceId.ToString(), *blocker.ToString());

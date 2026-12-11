@@ -15,6 +15,7 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Loading_Gate_SaveRestored);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Loading_Gate_PawnReady);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Loading_Gate_CharacterRestored);   // PROPOSED name, missing from the registry
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Loading_Gate_GroundReady);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Loading_Gate_ShadersReady);   // FIX-6 (D10): PSO precaching and the FIX-7 preload are done, or the time limit passed
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Loading_Gate_WorldStateReceived);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Loading_Gate_SleepSkipDone);
 

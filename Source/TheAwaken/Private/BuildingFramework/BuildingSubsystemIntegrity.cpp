@@ -1,4 +1,7 @@
 #include "BuildingFramework/BuildingSubsystem.h"
+#include "GameFramework/PlayerController.h"
+#include "CosmeticEventsEnvironmentPresentationFramework/01Structs/S_CosmeticEventsEnvironmentPresentationFramework.h"
+#include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEventSubsystem.h"
 #include "BuildingFramework/BuildingDebrisActor.h"
 #include "BuildingFramework/BuildingLog.h"
 #include "BuildingFramework/BuildingPieceActor.h"
@@ -58,11 +61,19 @@ bool UBuildingSubsystem::isIntegrityBusy() const{
 }
 
 void UBuildingSubsystem::flushIntegrity(){
+    // D7 rule 8: settle the RECORDS (recompute and cascade) now; the queued views keep draining 16 per frame and are never forced through.
+    drainViewsInTick = false;
     while(tickIntegrity(0.0f)){
+        if(!isIntegrityBusy()){
+            break;   // only the view queue is left
+        }
     }
-    if(integrityTicker.IsValid()){
+    drainViewsInTick = true;
+    if(integrityTicker.IsValid() && takedownQueue.Num() == 0){
         FTSTicker::GetCoreTicker().RemoveTicker(integrityTicker);
         integrityTicker.Reset();
+    }else if(takedownQueue.Num() > 0){
+        ensureIntegrityTicker();
     }
 }
 
@@ -99,6 +110,10 @@ bool UBuildingSubsystem::tickIntegrityFromTicker(float deltaTime){
 }
 
 bool UBuildingSubsystem::tickIntegrity(float deltaTime){
+    // D7: the views of earlier collapses, takedownsPerFrame at a time (16: 200 pieces take 13 frames).
+    if(drainViewsInTick && takedownQueue.Num() > 0){
+        drainTakedowns(UBuildingSettings::get()->takedownsPerFrame);
+    }
     if(graph.isRecomputing()){
         if(!graph.stepRecompute(UBuildingSettings::get()->recomputeNodesPerFrame)){
             return true;   // next frame
@@ -111,22 +126,62 @@ bool UBuildingSubsystem::tickIntegrity(float deltaTime){
         pendingCollapses.Reset();
         TArray<FGuid> batchIds;
         for(const TPair<FGuid, FGuid>& fallen : batch){
-            takeDownPiece(fallen.Key, E_PieceRemovalReason::Collapsed, fallen.Value);
+            // D7 rule 2: the records of the whole batch go now, so the support graph and the building truth are never half-collapsed;
+            // the views follow over the next frames, cascade level by cascade level (queue order).
+            FQueuedTakedown takedown;
+            if(takeDownRecord(fallen.Key, E_PieceRemovalReason::Collapsed, fallen.Value, FGameplayTag(), takedown)){
+                takedownQueue.Add(MoveTemp(takedown));
+            }
             batchIds.Add(fallen.Key);
             recomputeCause = fallen.Value;   // the cascade inherits the batch's cause
         }
         graph.removeNodesAndBeginRecompute(batchIds);
         return true;
     }
-    return false;   // done
+    return takedownQueue.Num() > 0;   // done when the view queue is empty too
+}
+
+bool UBuildingSubsystem::drainTakedowns(int32 maxCount){
+    const int32 count = FMath::Min(FMath::Max(1, maxCount), takedownQueue.Num());
+    for(int32 queueIndex = 0; queueIndex < count; queueIndex++){
+        finishTakedown(takedownQueue[queueIndex]);
+    }
+    takedownQueue.RemoveAt(0, count, EAllowShrinking::No);
+    if(count > 0){
+        BUILD_LOG(Verbose, this, "Collapse: %d piece view(s) taken down, %d left", count, takedownQueue.Num());
+    }
+    return takedownQueue.Num() > 0;
 }
 
 void UBuildingSubsystem::takeDownPiece(const FGuid& pieceId, E_PieceRemovalReason reason, const FGuid& removedByPlayerId, const FGameplayTag& reasonTag){
+    // One piece (demolish, destroyed, removed): the record and the view in the same call, as before.
+    FQueuedTakedown takedown;
+    if(takeDownRecord(pieceId, reason, removedByPlayerId, reasonTag, takedown)){
+        finishTakedown(takedown);
+    }
+}
+
+bool UBuildingSubsystem::takeDownRecord(const FGuid& pieceId, E_PieceRemovalReason reason, const FGuid& removedByPlayerId, const FGameplayTag& reasonTag, FQueuedTakedown& outTakedown){
     const FS_PieceSaveRecord* found = findPieceRecord(pieceId);
     if(found == nullptr){
-        return;
+        return false;
     }
-    const FS_PieceSaveRecord record = *found;
+    outTakedown.record = *found;
+    outTakedown.reason = reason;
+    outTakedown.removedByPlayerId = removedByPlayerId;
+    outTakedown.reasonTag = reasonTag;
+    removeLinesAttachedTo(pieceId);   // 3.13: a line whose end goes away is removed (Section 9)
+    cancelLightTimer(pieceId);        // Section 10
+    unregisterPieceRecord(pieceId);
+    return true;
+}
+
+void UBuildingSubsystem::finishTakedown(const FQueuedTakedown& takedown){
+    const FS_PieceSaveRecord& record = takedown.record;
+    const FGuid& pieceId = record.pieceId;
+    const E_PieceRemovalReason reason = takedown.reason;
+    const FGuid& removedByPlayerId = takedown.removedByPlayerId;
+    const FGameplayTag& reasonTag = takedown.reasonTag;
     const UDA_BuildingPieceDefinition* definition = getPieceDefinition(record.definitionId);
     const FVector location = record.transform.GetLocation();
     const bool choseIt = reason == E_PieceRemovalReason::Demolished;
@@ -141,16 +196,17 @@ void UBuildingSubsystem::takeDownPiece(const FGuid& pieceId, E_PieceRemovalReaso
         dropContents(record);   // 3.6 A92: whatever it held drops loose at its position, no refund
     }
     if(reason == E_PieceRemovalReason::Collapsed && definition != nullptr){
-        applyDebrisDamage(record, *definition);   // 3.12, BD32: only a collapse hurts people below
+        applyDebrisDamage(record, *definition);   // 3.12, BD32: only a collapse hurts people below (host only; debris on guests is visual)
+        if(definition->collapseOutcome == E_CollapseOutcome::Recover){
+            recoverMaterials(record, *definition);   // D7: a Destroyed piece is always Break, so only Collapsed reaches this
+        }
     }
-    removeLinesAttachedTo(pieceId);   // 3.13: a line whose end goes away is removed (Section 9)
-    cancelLightTimer(pieceId);        // Section 10
-    unregisterPieceRecord(pieceId);
     // Destroying the actor runs the EndPlay of B18's lock, R01's container and R13's Save Point companion: they release themselves.
     removeView(pieceId);
 
     if(!choseIt && reason != E_PieceRemovalReason::Removed && definition != nullptr){
-        spawnDebris(record, *definition);
+        // D7 rule 3: no replicated debris actor. The cosmetic event below carries the piece id, the impulse and the yaw, and every machine
+        // (this host included) spawns its own debris in onCosmeticReceived.
         FS_BuildPieceMessage message;
         message.pieceId = pieceId;
         message.definitionId = record.definitionId;
@@ -159,7 +215,19 @@ void UBuildingSubsystem::takeDownPiece(const FGuid& pieceId, E_PieceRemovalReaso
         message.reasonTag = reasonTag;
         message.location = location;
         broadcast(reason == E_PieceRemovalReason::Destroyed ? T_Building_Piece_Destroyed : T_Building_Piece_Collapsed, message);
-        raiseCosmetic(T_Cosmetic_Event_Building_PieceCollapsed, location, nullptr);
+        UCosmeticEventSubsystem* cosmetics = UCosmeticEventSubsystem::get(this);
+        if(cosmetics != nullptr){
+            const float strength = UBuildingSettings::get()->collapseImpulse;
+            FS_CosmeticEvent event;
+            event.eventTag = T_Cosmetic_Event_Building_PieceCollapsed;
+            event.location = location;
+            event.instigator = UCosmeticEventSubsystem::makeInstigatorId(nullptr);
+            event.magnitude = 1.0f;
+            event.detailId = record.definitionId;
+            event.detailVector = FVector(FMath::FRandRange(-strength, strength), FMath::FRandRange(-strength, strength), FMath::FRandRange(0.0f, strength * 0.5f));
+            event.detailYaw = record.transform.Rotator().Yaw;
+            cosmetics->raiseCosmeticEvent(event);
+        }
     }
     BUILD_LOG(Log, this, "Piece %s (%s) removed: %s", *pieceId.ToString(), *record.definitionId.ToString(), *UEnum::GetValueAsString(reason));
 }
@@ -208,6 +276,71 @@ void UBuildingSubsystem::applyDebrisDamage(const FS_PieceSaveRecord& record, con
         event.damageTypeTag = T_DamageType_Debris;   // behaves like Fall: ignores armor, clothes, Block and Dodge (A94)
         event.hitLocation = victim->GetActorLocation();
         UCombatLibrary::applyDamage(victim, event);   // a normal hit through the damage order of Doc R03 3.7
+    }
+}
+
+void UBuildingSubsystem::recoverMaterials(const FS_PieceSaveRecord& record, const UDA_BuildingPieceDefinition& definition){
+    const UInventoryServices* services = UInventoryServices::get(this);
+    if(services == nullptr){
+        return;
+    }
+    // D7: the materials, never the piece. Never more than a demolish refund: the demolish refund is computed the same way (a blueprint
+    // structure through its ledger, so a structure never gives back more than its fraction in total), then scaled by the recover percent.
+    const UBuildingSettings* settings = UBuildingSettings::get();
+    TArray<FS_BuildMaterialCost> refund;
+    if(record.builtFromBlueprint && record.structureId.IsValid()){
+        FS_StructureRefundRecord& ledger = getCarrier()->structures.FindOrAdd(record.structureId);
+        ledger.structureId = record.structureId;
+        refund = computeStructureRefund(ledger, record.spentMaterials, settings->blueprintRefundFraction);
+    }else{
+        refund = computeRefund(record.spentMaterials, record.builtFromBlueprint, definition.demolishRefundPercent, settings->blueprintRefundFraction);
+    }
+    const float share = FMath::Clamp(definition.collapseRecoverPercent / 100.0f, 0.0f, 1.0f);
+    const FVector centre = record.transform.GetLocation() + FVector(0.0f, 0.0f, 50.0f);
+    int32 line = 0;
+    for(const FS_BuildMaterialCost& cost : refund){
+        const int32 quantity = FMath::FloorToInt(cost.quantity * share + KINDA_SMALL_NUMBER);
+        if(quantity <= 0){
+            continue;
+        }
+        // One loose item per material line, with a count, on spread points (they share the 16-per-frame takedown step).
+        const FVector offset = FRotator(0.0f, line * 70.0f, 0.0f).Vector() * 40.0f;
+        services->spawnLooseItem(nullptr, makeStackEntry(cost.itemId, quantity), centre + offset);
+        line++;
+    }
+}
+
+void UBuildingSubsystem::onCosmeticReceived(FGameplayTag channel, const FS_CosmeticEvent& event){
+    if(event.eventTag != T_Cosmetic_Event_Building_PieceCollapsed || event.detailId.IsNone()){
+        return;
+    }
+    UWorld* world = GetWorld();
+    if(world == nullptr || world->GetNetMode() == NM_DedicatedServer){
+        return;   // nobody looks at debris on a dedicated server
+    }
+    // D7 rule 6: a machine spawns no debris for a piece far from its local player (the piece still goes).
+    const float maxDistance = UBuildingSettings::get()->debrisMaxDistanceCm;
+    if(maxDistance > 0.0f){
+        const APlayerController* controller = world->GetFirstPlayerController();
+        const APawn* pawn = controller != nullptr ? controller->GetPawn() : nullptr;
+        if(pawn != nullptr && FVector::DistSquared(pawn->GetActorLocation(), FVector(event.location)) > FMath::Square(maxDistance)){
+            return;
+        }
+    }
+    FS_PieceSaveRecord record;
+    record.definitionId = event.detailId;
+    record.transform = FTransform(FRotator(0.0f, event.detailYaw, 0.0f), FVector(event.location));
+    const UDA_BuildingPieceDefinition* definition = getPieceDefinition(event.detailId);
+    if(definition == nullptr){
+        return;
+    }
+    if(!isAreaLoaded(record.transform.GetLocation())){
+        return;   // Doc02 19.7: debris exists only where the area is loaded
+    }
+    ABuildingDebrisActor* debris = world->SpawnActorDeferred<ABuildingDebrisActor>(ABuildingDebrisActor::StaticClass(), record.transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if(debris != nullptr){
+        debris->setup(record.definitionId, FVector(event.detailVector));
+        debris->FinishSpawning(record.transform);
     }
 }
 
@@ -279,9 +412,11 @@ FS_BuildValidationResult UBuildingSubsystem::movePiece(APlayerState* player, con
             pendingCollapses.Add(fallenId, getCharacterIdOf(player));
         }
     }
-    if(ABuildingPieceActor* actor = findPieceActor(pieceId)){
-        actor->SetActorTransform(record->transform);   // the companion (a Save Point) is attached and follows
-    }
+    // SIM-BUILD-001 / OPT-BLD-005: a piece is dormant and replicates neither movement nor its transform, so moving the actor moved it on the
+    // host only. The view is respawned instead, as a restore does: every machine gets the new place, and attachedParentPieceId comes from the
+    // updated record. The companion (a Save Point) and the station id are made again by spawnViewFor; a station session on the old view ends
+    // when that view is destroyed.
+    spawnViewFor(*record);
     if(pendingCollapses.Num() > 0 && tickIntegrity(0.0f)){
         ensureIntegrityTicker();
     }

@@ -8,8 +8,7 @@
 
 ABuildingDebrisActor::ABuildingDebrisActor(){
     PrimaryActorTick.bCanEverTick = false;
-    bReplicates = true;
-    SetReplicatingMovement(false);   // B01-05: not replicated body by body
+    bReplicates = false;   // D7 rule 3 (B01-05): each machine spawns its own debris from the collapse cosmetic event; nothing replicates
     mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
     SetRootComponent(mesh);
     mesh->SetMobility(EComponentMobility::Movable);
@@ -39,7 +38,6 @@ void ABuildingDebrisActor::BeginPlay(){
     mesh->SetCollisionProfileName(settings->collapseCollisionProfile);
     mesh->SetSimulatePhysics(true);
     mesh->AddImpulse(FVector(startImpulse), NAME_None, true);
-    if(HasAuthority()){
-        SetLifeSpan(settings->debrisLifetimeSeconds);   // Doc02 19.7: a lifetime held in data, no global cap (A102 ST-03)
-    }
+    SetLifeSpan(settings->debrisLifetimeSeconds);   // Doc02 19.7: a lifetime held in data (every machine owns its local debris)
+    mesh->SetCanEverAffectNavigation(false);   // OPT-BLD-008: debris that moves for seconds never dirties the nav mesh
 }

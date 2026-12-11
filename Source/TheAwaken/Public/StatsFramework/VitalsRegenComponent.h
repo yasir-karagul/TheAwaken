@@ -8,6 +8,7 @@
 class UAbilitySystemComponent;
 class UAS_CoreVitals;
 class UDA_CoreVitalsDefinition;
+class USurvivalMeterComponent;
 
 // S3 step 7 and S5. Server-side timers for stamina and health regeneration, the regeneration cap and
 // the low-health tag. Put it on the same actor as the ASC (the PlayerState). Name is PROPOSED.
@@ -43,6 +44,10 @@ public:
     void regenerateToCap();
 
 private:
+    // FIX-19 (OPT-STA-002): the survival meters sit on the same owner for its whole life; found once instead of on every regen step.
+    const USurvivalMeterComponent* findSurvival() const;
+    mutable TWeakObjectPtr<const USurvivalMeterComponent> cachedSurvival;
+
     UAbilitySystemComponent* getAbilitySystem() const;
     const UAS_CoreVitals* getVitals() const;
     UDA_CoreVitalsDefinition* getDefinition() const;

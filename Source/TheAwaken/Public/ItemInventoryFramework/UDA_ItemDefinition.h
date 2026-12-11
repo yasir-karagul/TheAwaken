@@ -97,6 +97,9 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Container") FS_ContainerRules capacityRules;
     // Life of this item as a loose object, in seconds. 0 = the project default (Doc02 19.7).
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loose", meta = (ClampMin = "0")) float looseLifetimeSeconds = 0.0f;
+    // D3: this item's net cull distance as a loose object, in cm. 0 = the class default (UInventorySettings::looseItemCullDistanceCm).
+    // Keep overrides rare, and never shorter than the longest normal shot.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loose", meta = (ClampMin = "0", Units = "cm")) float looseCullDistanceCm = 0.0f;
 
     // ---------- Equipment block (Doc R05). Names PROPOSED, every value data ----------
     // Armor: what one worn piece adds to the aggregated armor value (R05 §1 "ArmorValue").

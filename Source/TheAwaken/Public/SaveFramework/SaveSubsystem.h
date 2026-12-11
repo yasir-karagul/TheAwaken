@@ -95,6 +95,8 @@ public:
     /** Invalid tag = allowed. Otherwise the refusal reason (Doc02 sec. 6). Not BlueprintPure: it runs Blueprint gate code, and a pure node would run it once per pin. */
     UFUNCTION(BlueprintCallable, Category = "Save") FGameplayTag evaluateSaveGate(APlayerState* requester) const;
     UFUNCTION(BlueprintPure, Category = "Save") bool hasPendingSaves() const;
+    /** QUERY (dev check, SIM-SAVE-004): the keys of every registered participant of this scope. For Character scope, only the participants owned by owner. */
+    TArray<FName> getRegisteredKeys(E_SaveScope scope, const APlayerState* owner = nullptr) const;
     UFUNCTION(BlueprintPure, Category = "Save")
     bool canChangeSlot() const{
         return !hasPendingSaves();
@@ -197,4 +199,9 @@ private:
     UPROPERTY() TMap<FString, TObjectPtr<UAwakenCharacterSave>> inFlightCharacterSaves;
     TFuture<void> inFlightFuture;
     bool writeInFlight = false;
+    // SIM-SAVE-003: a write that failed after it touched the disk may have left Current renamed away and Staging_N behind. The next save
+    // would reuse Staging_N (the counter did not advance) and read away players' files from a Current that is gone. Until recoverSlot has
+    // settled the folders again, no new set is captured.
+    bool slotNeedsRecovery = false;
+    bool writeStarted = false;
 };

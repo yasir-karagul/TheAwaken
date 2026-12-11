@@ -39,6 +39,8 @@ void UAwakenAnimInstance::NativeInitializeAnimation(){
         held->onHeldItemChanged.AddUniqueDynamic(this, &UAwakenAnimInstance::onHeldItemChanged);   // dynamic: AddDynamic (problem 39)
     }
     combat = character->FindComponentByClass<UCombatComponent>();
+    cachedCarry = character->FindComponentByClass<UCarryComponent>();   // FIX-11
+    hasLookTargetSource = character->GetClass()->ImplementsInterface(UBPI_LookTargetSource::StaticClass());
     if(combat.IsValid()){
         combat->onAttackStarted.AddUniqueDynamic(this, &UAwakenAnimInstance::onAttackStarted);   // the owner's attack montage
     }
@@ -82,12 +84,14 @@ void UAwakenAnimInstance::NativeUpdateAnimation(float deltaSeconds){
     climbAlpha = move->getClimbAlpha();
     isStruggling = move->getIsStrugglingInCurrent();
     chargeFraction = combat.IsValid() && combat->isCharging() ? combat->getChargeFraction() : 0.0f;
-    const UCarryComponent* carry = pawn->FindComponentByClass<UCarryComponent>();
+    const UCarryComponent* carry = cachedCarry.Get();
     isCarrying = carry != nullptr && carry->isCarryActive();
     lifeState = UPlayerLifeComponent::getLifeStateOf(pawn->GetPlayerState());
-    if(move->getClimbKind().IsValid()){
-        refreshClimbSet();
+    const FGameplayTag climbKind = move->getClimbKind();
+    if(climbKind.IsValid() && (climbKind != lastClimbKind || climbSet == nullptr)){
+        refreshClimbSet();   // OPT-ANI-003: only when the kind changes (or the set is still missing)
     }
+    lastClimbKind = climbKind;
     climbPlayRate = computeClimbPlayRate();
     if(isWaitingForMount && climbSet != nullptr && locomotionState == E_LocomotionState::Climb){
         // The state change came before the kind (another machine): play the mount from the first update that has both.
@@ -98,7 +102,7 @@ void UAwakenAnimInstance::NativeUpdateAnimation(float deltaSeconds){
 
 void UAwakenAnimInstance::updateLookTarget(const APawn* pawn, float deltaSeconds){
     const AActor* target = nullptr;
-    if(pawn != nullptr && pawn->GetClass()->ImplementsInterface(UBPI_LookTargetSource::StaticClass())){
+    if(pawn != nullptr && hasLookTargetSource){
         target = IBPI_LookTargetSource::Execute_getLookTarget(pawn);
     }
     float wantedAlpha = 0.0f;

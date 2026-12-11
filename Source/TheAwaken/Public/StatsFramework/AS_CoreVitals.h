@@ -126,6 +126,9 @@ public:
     void OnRep_staminaRegenMultiplier(const FGameplayAttributeData& oldValue);
 
 private:
+    // OPT-STA-002 (FIX-19): found once and kept, instead of FindComponentByClass on every health or stamina write.
+    class UVitalsRegenComponent* findRegen() const;
+    mutable TWeakObjectPtr<class UVitalsRegenComponent> cachedRegen;
     bool isHealthLossRefused(FName& reason) const;
     bool isFloorProtected(float& floorValue) const;
     void handleIncomingHP(const FGameplayEffectModCallbackData& data);

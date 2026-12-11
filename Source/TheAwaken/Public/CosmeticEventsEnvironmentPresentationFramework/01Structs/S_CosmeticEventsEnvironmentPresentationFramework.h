@@ -31,6 +31,17 @@ struct FS_CosmeticEvent{
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite)
     float magnitude = 0.0f;
+
+    // Optional detail of one event, empty for most (D7 debris: the piece definition id, the start impulse and the yaw; D9 broken arrow:
+    // the ammo id). Sent with the event, so each machine can draw it locally with no replicated actor.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite)
+    FName detailId;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite)
+    FVector_NetQuantize10 detailVector = FVector::ZeroVector;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite)
+    float detailYaw = 0.0f;
 };
 
 // Row of DT_CosmeticEvents. The row name is the full tag string, or Default. The numbers are placeholders: numbers are data.

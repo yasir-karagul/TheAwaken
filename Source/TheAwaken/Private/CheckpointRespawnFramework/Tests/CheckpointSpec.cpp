@@ -329,6 +329,8 @@ void FCheckpointSpec::Define(){
                 test.makeRecord(E_CheckpointType::Enemy, FVector(0.0f, 0.0f, 0.0f), 1, TEXT("CaveA")),
                 test.makeRecord(E_CheckpointType::Friendly, FVector(0.0f, 0.0f, 0.0f), 2, TEXT("CaveA"))});
             TArray<FString> errors;
+            // SIM-CHK-001: the data check logs the error this test provokes on purpose; declare it, or the test fails on its own error.
+            AddExpectedError(TEXT("is Friendly inside dungeon"), EAutomationExpectedErrorFlags::Contains, 1);
             TestEqual(TEXT("one error"), UBFL_CheckpointValidation::validateWorld(test.fixture.world(), errors), 1);
         });
     });

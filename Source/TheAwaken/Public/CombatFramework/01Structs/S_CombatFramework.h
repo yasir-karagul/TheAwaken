@@ -174,9 +174,13 @@ struct FS_ProjectileSetup{
     float speed = 0.0f;
     // Downward acceleration in cm/s squared. 0 = a flat flight.
     float gravity = 0.0f;
+    // 0 = no range limit (an arrow, D9): maxFlightSeconds ends the flight instead.
     float longestRange = 0.0f;
+    float maxFlightSeconds = 0.0f;
     float hitRadius = 0.0f;
     float damage = 0.0f;
     float breakChance = 0.0f;
     bool isBullet = false;
+    // D9: a local copy drawn from the launch event. It never hits, damages or drops anything.
+    bool isCosmetic = false;
 };

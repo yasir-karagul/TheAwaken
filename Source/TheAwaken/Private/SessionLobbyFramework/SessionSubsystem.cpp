@@ -294,6 +294,14 @@ void USessionSubsystem::resetAll(){
 
 /** A guest whose join failed or was refused: leave the room, go offline, forget everything. */
 void USessionSubsystem::abandonGuestJoin(){
+    // SIM-LOAD-002: a join that fails after the cover went up used to leave the cover waiting forever. End it with B16's failure dialogue;
+    // its Return to Main Menu (or Try Again) is handled by Game Flow.
+    if(ULoadingScreenSubsystem* loading = getLoading()){
+        if(loading->isLoading() && loading->getState().reason == T_Loading_Reason_JoinSession.GetTag()
+            && loading->getState().phase != E_LoadingPhase::Failed){
+            loading->failLoading(T_Loading_Reason_JoinSession.GetTag(), T_Session_EndReason_ConnectionLost.GetTag());
+        }
+    }
     if(transport != nullptr){
         transport->leaveRoom();
     }

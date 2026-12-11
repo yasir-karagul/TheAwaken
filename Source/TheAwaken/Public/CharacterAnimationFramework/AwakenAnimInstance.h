@@ -81,5 +81,9 @@ protected:
     UPROPERTY(Transient) TObjectPtr<UDA_ContextMontageMapping> contextMapping;
     // The climb set is kept after a climb ends until the dismount has started (Step 12 item 6).
     bool isWaitingForMount = false;
+    // OPT-ANI-002 (FIX-11): found once instead of searched every update on every machine.
+    TWeakObjectPtr<class UCarryComponent> cachedCarry;
+    bool hasLookTargetSource = false;
+    FGameplayTag lastClimbKind;   // OPT-ANI-003: the climb set is refreshed only when the kind changes
     float lastBodyYaw = 0.0f;
 };

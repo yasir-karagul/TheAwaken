@@ -1,4 +1,6 @@
 #include "CraftingFramework/UCraftingComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "CraftingFramework/CraftingLog.h"
 #include "CraftingFramework/CraftingServices.h"
 #include "CraftingFramework/UBFL_Crafting.h"
@@ -146,20 +148,35 @@ void UCraftingComponent::releaseStation(){
     sessionState.stationTags.Reset();
 }
 
+namespace{
+    // SIM-CARRY-001 / K30: UGameplayMessageSubsystem::HasInstance asserts (World && bSupported) when the owner's world is already gone, which is
+    // the case in an EndPlay(Destroyed) after world teardown. This lookup returns null instead: no world, a world tearing down, no game instance.
+    UGameplayMessageSubsystem* findMessageRouter(const UObject* context){
+        const UWorld* world = context != nullptr ? context->GetWorld() : nullptr;
+        if(world == nullptr || world->bIsTearingDown || !world->IsGameWorld()){
+            return nullptr;
+        }
+        const UGameInstance* gameInstance = world->GetGameInstance();
+        return gameInstance != nullptr ? gameInstance->GetSubsystem<UGameplayMessageSubsystem>() : nullptr;
+    }
+}
+
 // ---------- messages (R02 §7: local to the crafting player) ----------
 
 void UCraftingComponent::raiseSessionOpened() const{
-    if(!UGameplayMessageSubsystem::HasInstance(this)){
+    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    if(router == nullptr){
         return;
     }
     FS_CraftingSessionOpenedMessage message;
     message.crafter = GetOwner();
     message.stationId = sessionState.stationId;
-    UGameplayMessageSubsystem::Get(this).BroadcastMessage(T_Crafting_SessionOpened, message);
+    router->BroadcastMessage(T_Crafting_SessionOpened, message);
 }
 
 void UCraftingComponent::raiseItemCrafted(FName recipeId, FName outputItemId, int32 outputQuantity) const{
-    if(!UGameplayMessageSubsystem::HasInstance(this)){
+    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    if(router == nullptr){
         return;
     }
     FS_CraftingItemCraftedMessage message;
@@ -167,7 +184,7 @@ void UCraftingComponent::raiseItemCrafted(FName recipeId, FName outputItemId, in
     message.recipeId = recipeId;
     message.outputItemId = outputItemId;
     message.outputQuantity = outputQuantity;
-    UGameplayMessageSubsystem::Get(this).BroadcastMessage(T_Crafting_ItemCrafted, message);
+    router->BroadcastMessage(T_Crafting_ItemCrafted, message);
 }
 
 // The owning client learns of a change only here.
@@ -179,14 +196,15 @@ void UCraftingComponent::OnRep_sessionState(const FS_CraftingSessionState& previ
 }
 
 void UCraftingComponent::clientSessionClosed_Implementation(const TArray<FS_ItemStack>& returnedItems, E_CraftingCloseReason reason){
-    if(!UGameplayMessageSubsystem::HasInstance(this)){
+    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    if(router == nullptr){
         return;
     }
     FS_CraftingSessionClosedMessage message;
     message.crafter = GetOwner();
     message.returnedItems = returnedItems;
     message.reason = reason;
-    UGameplayMessageSubsystem::Get(this).BroadcastMessage(T_Crafting_SessionClosed, message);
+    router->BroadcastMessage(T_Crafting_SessionClosed, message);
 }
 
 void UCraftingComponent::clientItemCrafted_Implementation(FName recipeId, FName outputItemId, int32 outputQuantity){

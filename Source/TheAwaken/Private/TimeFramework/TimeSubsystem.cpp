@@ -1,4 +1,7 @@
 #include "TimeFramework/TimeSubsystem.h"
+#include "TimeFramework/TimeGameClockSeam.h"
+#include "ItemInventoryFramework/InventoryServices.h"
+#include "ItemInventoryFramework/03Interfaces/BPI_GameClock.h"
 #include "TimeFramework/DA_TimeSettings.h"
 #include "TimeFramework/TimeMathLibrary.h"
 #include "TimeFramework/02Tags/T_TimeFramework.h"
@@ -38,6 +41,12 @@ void UTimeSubsystem::Initialize(FSubsystemCollectionBase& collection){
 }
 
 void UTimeSubsystem::Deinitialize(){
+    if(gameClockSeam != nullptr){
+        if(UInventoryServices* registry = UInventoryServices::get(this)){
+            registry->unregisterSeam(UBPI_GameClock::StaticClass(), gameClockSeam);   // R01 falls back to nothing, never to a dead world
+        }
+        gameClockSeam = nullptr;
+    }
     if(UWorld* world = GetWorld()){
         world->GetTimerManager().ClearTimer(clockTimer);
         world->GetTimerManager().ClearTimer(sleepMonitorTimer);
@@ -48,6 +57,12 @@ void UTimeSubsystem::Deinitialize(){
 
 void UTimeSubsystem::OnWorldBeginPlay(UWorld& world){
     Super::OnWorldBeginPlay(world);
+    // SIM-INV-001: one clock. Inventory's spoilage reads R12's game time through R01's seam, like Processing already does.
+    if(UInventoryServices* registry = UInventoryServices::get(&world)){
+        gameClockSeam = NewObject<UTimeGameClockSeam>(this);
+        gameClockSeam->setTime(this);
+        registry->registerSeam(UBPI_GameClock::StaticClass(), gameClockSeam);
+    }
     if(!settings){
         return;
     }

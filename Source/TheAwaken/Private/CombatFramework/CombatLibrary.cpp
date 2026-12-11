@@ -52,24 +52,81 @@ const UDataTable* UCombatLibrary::getDamageTypeTable(){
     return settings != nullptr ? settings->damageTypeTable.LoadSynchronous() : nullptr;
 }
 
+namespace{
+    // OPT-CMB-003: the rows are read into a tag-keyed map once per table, instead of building an FName from a string and searching the
+    // table 2 to 3 times per hit. Rebuilt when the table object changes (and, in the editor, when its rows are edited).
+    struct FDamageTypeCache{
+        TWeakObjectPtr<const UDataTable> table;
+        bool built = false;
+        bool boundChange = false;
+        TMap<FGameplayTag, FS_DamageTypeRow> rows;
+    };
+
+    FDamageTypeCache& damageTypeCache(){
+        static FDamageTypeCache cache;
+        return cache;
+    }
+
+    const TMap<FGameplayTag, FS_DamageTypeRow>& cachedDamageTypeRows(){
+        FDamageTypeCache& cache = damageTypeCache();
+        const UDataTable* table = UCombatLibrary::getDamageTypeTable();
+        if(!cache.built || cache.table.Get() != table){
+            cache.rows.Reset();
+            cache.table = table;
+            cache.built = true;
+            cache.boundChange = false;
+            if(table != nullptr){
+                table->ForeachRow<FS_DamageTypeRow>(TEXT("DamageTypeCache"), [&cache](const FName& rowName, const FS_DamageTypeRow& row){
+                    const FGameplayTag tag = FGameplayTag::RequestGameplayTag(rowName, false);
+                    if(tag.IsValid()){
+                        cache.rows.Add(tag, row);
+                    }
+                });
+            }
+        }
+#if WITH_EDITOR
+        if(table != nullptr && !cache.boundChange){
+            const_cast<UDataTable*>(table)->OnDataTableChanged().AddLambda([](){
+                damageTypeCache().built = false;
+            });
+            cache.boundChange = true;
+        }
+#endif
+        return cache.rows;
+    }
+
+    // R03 3.9 fixes these three as attacks. A missing row must not quietly turn an attack into environment damage (SIM-COMBAT-001).
+    bool isFixedAttackTag(const FGameplayTag& tag){
+        return tag.MatchesTag(T_DamageType_Melee) || tag.MatchesTag(T_DamageType_Projectile) || tag.MatchesTag(T_DamageType_Explosion);
+    }
+}
+
 bool UCombatLibrary::hasDamageTypeRow(const FGameplayTag& damageTypeTag){
-    const UDataTable* table = getDamageTypeTable();
-    return table != nullptr && damageTypeTag.IsValid() && table->FindRow<FS_DamageTypeRow>(FName(*damageTypeTag.ToString()), TEXT("hasDamageTypeRow"), false) != nullptr;
+    return damageTypeTag.IsValid() && cachedDamageTypeRows().Contains(damageTypeTag);
 }
 
 FS_DamageTypeRow UCombatLibrary::getDamageTypeRow(const FGameplayTag& damageTypeTag){
-    static TSet<FName> reported;
-    const UDataTable* table = getDamageTypeTable();
-    const FS_DamageTypeRow* row = (table != nullptr && damageTypeTag.IsValid()) ? table->FindRow<FS_DamageTypeRow>(FName(*damageTypeTag.ToString()), TEXT("getDamageTypeRow"), false) : nullptr;
-    if(row != nullptr){
+    static TSet<FGameplayTag> reported;
+    if(const FS_DamageTypeRow* row = damageTypeTag.IsValid() ? cachedDamageTypeRows().Find(damageTypeTag) : nullptr){
         return *row;
     }
-    const FName key = FName(*damageTypeTag.ToString());
-    if(!reported.Contains(key)){
-        reported.Add(key);
-        UE_LOG(LogAwakenCombat, Error, TEXT("DT_DamageTypes has no row for '%s' (or the table is not set in Project Settings). It is treated as body and environment damage."), *damageTypeTag.ToString());
+    FS_DamageTypeRow fallback;
+    const bool fixedAttack = isFixedAttackTag(damageTypeTag);
+    if(fixedAttack){
+        fallback.group = E_DamageGroup::Attack;   // fail closed: the attack steps of the damage order still run
     }
-    return FS_DamageTypeRow();
+    if(!reported.Contains(damageTypeTag)){
+        reported.Add(damageTypeTag);
+        if(fixedAttack){
+            UE_LOG(LogAwakenCombat, Error, TEXT("DT_DamageTypes has no row for the attack tag '%s' (or the table is not set in Project Settings). It is treated as an attack."), *damageTypeTag.ToString());
+#if !UE_BUILD_SHIPPING
+            ensureMsgf(false, TEXT("DT_DamageTypes is missing the row for %s, which R03 3.9 fixes as an attack. See LogAwakenCombat."), *damageTypeTag.ToString());
+#endif
+        }else{
+            UE_LOG(LogAwakenCombat, Error, TEXT("DT_DamageTypes has no row for '%s' (or the table is not set in Project Settings). It is treated as body and environment damage."), *damageTypeTag.ToString());
+        }
+    }
+    return fallback;
 }
 
 FS_DamageResult UCombatLibrary::applyDamage(AActor* victim, const FS_DamageEvent& damageEvent){

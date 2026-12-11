@@ -36,10 +36,12 @@ namespace{
 
 void UAS_CoreVitals::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, currentHP, COND_None, REPNOTIFY_Always);
-    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, maxHP, COND_None, REPNOTIFY_Always);
-    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, currentStamina, COND_None, REPNOTIFY_Always);
-    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, maxStamina, COND_None, REPNOTIFY_Always);
+    // D4 (FIX-16, OPT-STA-001): health and stamina go to their owner only. No widget shows another player's stats; life state (alive,
+    // downed, dead) is a separate value in the life component and still goes to everyone. Spec R08 7 is amended to match.
+    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, currentHP, COND_OwnerOnly, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, maxHP, COND_OwnerOnly, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, currentStamina, COND_OwnerOnly, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, maxStamina, COND_OwnerOnly, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, staminaDrainMultiplier, COND_OwnerOnly, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, staminaRegenMultiplier, COND_OwnerOnly, REPNOTIFY_Always);
 }
@@ -260,11 +262,12 @@ void UAS_CoreVitals::handleIncomingHP(const FGameplayEffectModCallbackData& data
         }
     }
 
-    raiseHPChanged(sourceTag);
-    UVitalsRegenComponent* regen = owner != nullptr ? owner->FindComponentByClass<UVitalsRegenComponent>() : nullptr;
-    if(regen != nullptr){
+    // SIM-CAM-001: the regen component sets or clears the low-health tag in reevaluate. It must run BEFORE Stats.HPChanged goes out, or the
+    // camera reads the old tag and the low-health effect is one change late on the host and offline.
+    if(UVitalsRegenComponent* regen = findRegen()){
         regen->reevaluate();
     }
+    raiseHPChanged(sourceTag);
 }
 
 void UAS_CoreVitals::handleCurrentStamina(){
@@ -284,10 +287,19 @@ void UAS_CoreVitals::handleCurrentStamina(){
         UE_LOG(LogAwakenStats, Log, TEXT("[%s][%s] stamina full again"), *UStatsLibrary::getRoleName(owner), *UStatsLibrary::getPlayerId(owner));
     }
     raiseStaminaChanged();
-    UVitalsRegenComponent* regen = owner != nullptr ? owner->FindComponentByClass<UVitalsRegenComponent>() : nullptr;
-    if(regen != nullptr){
+    if(UVitalsRegenComponent* regen = findRegen()){
         regen->reevaluate();
     }
+}
+
+UVitalsRegenComponent* UAS_CoreVitals::findRegen() const{
+    if(UVitalsRegenComponent* regen = cachedRegen.Get()){
+        return regen;
+    }
+    AActor* owner = GetOwningActor();
+    UVitalsRegenComponent* regen = owner != nullptr ? owner->FindComponentByClass<UVitalsRegenComponent>() : nullptr;
+    cachedRegen = regen;
+    return regen;
 }
 
 void UAS_CoreVitals::clampCurrentToMaximums(){

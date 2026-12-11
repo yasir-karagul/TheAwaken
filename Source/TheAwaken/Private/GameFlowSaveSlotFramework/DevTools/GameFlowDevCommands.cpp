@@ -95,19 +95,6 @@ namespace{
         UE_LOG(LogAwakenGameFlow, Log, TEXT("RoundTrip: the bag is compared by hand (manual test 4): carry one item, run RoundTrip, check it is still there."));
     }
 
-    void collectKeys(const AActor* actor, TSet<FName>& keys){
-        if(actor == nullptr){
-            return;
-        }
-        TInlineComponentArray<UActorComponent*> components;
-        actor->GetComponents(components);
-        for(UActorComponent* component : components){
-            if(component != nullptr && component->Implements<UBPI_SaveParticipant>()){
-                keys.Add(IBPI_SaveParticipant::Execute_getSaveKey(component));
-            }
-        }
-    }
-
     // Awaken.GameFlow.StartNew <slot> [Normal|Hard|Survival|Peaceful]
     FAutoConsoleCommandWithWorldAndArgs startNewCommand(
         TEXT("Awaken.GameFlow.StartNew"),
@@ -253,54 +240,58 @@ namespace{
             }
         }));
 
-    // Awaken.GameFlow.CheckParticipants: does a participant exist for every key the restore order expects? (Step 1, item 4)
+    // Awaken.GameFlow.CheckParticipants (SIM-SAVE-004): compares Save's REGISTERED participants with the restore order, both ways.
+    // MISSING = the order expects a key no participant registered (the step restores nothing). NOT RESTORED = a participant is written into
+    // every save but no restore step asks for its key. Reading Save's own list also counts world subsystems, which a GameState scan missed.
     FAutoConsoleCommandWithWorldAndArgs checkParticipantsCommand(
         TEXT("Awaken.GameFlow.CheckParticipants"),
-        TEXT("Awaken.GameFlow.CheckParticipants: lists every save key the restore order expects and whether a participant exists for it."),
+        TEXT("Awaken.GameFlow.CheckParticipants: compares every registered save key with the restore order (MISSING and NOT RESTORED)."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& args, UWorld* world){
-            if(world == nullptr){
+            UGameInstance* gameInstance = world != nullptr ? world->GetGameInstance() : nullptr;
+            const USaveSubsystem* save = gameInstance != nullptr ? gameInstance->GetSubsystem<USaveSubsystem>() : nullptr;
+            if(save == nullptr){
                 return;
             }
-            TSet<FName> worldKeys;
-            collectKeys(world->GetGameState(), worldKeys);
-            for(const FS_GameFlowRestoreStep& step : FGameFlowRestoreOrder::world()){
-                if(step.saveKey.IsNone()){
-                    continue;
+            int32 problems = 0;
+            auto compare = [&problems](const TCHAR* label, const TArray<FName>& registered, const TArray<FName>& ordered){
+                for(const FName& key : ordered){
+                    if(registered.Contains(key)){
+                        UE_LOG(LogAwakenGameFlow, Log, TEXT("%s key %s: OK"), label, *key.ToString());
+                    }else{
+                        UE_LOG(LogAwakenGameFlow, Error, TEXT("%s key %s: MISSING. Its restore step would restore nothing."), label, *key.ToString());
+                        problems++;
+                    }
                 }
-                // Container contents are saved by the inventory registry, a world subsystem, not by a component on the GameState.
-                const bool isRegistryKey = step.saveKey == FName(TEXT("Inventory.World"));
-                const bool exists = isRegistryKey ? world->GetSubsystem<UInventoryRegistrySubsystem>() != nullptr : worldKeys.Contains(step.saveKey);
-                if(exists){
-                    UE_LOG(LogAwakenGameFlow, Log, TEXT("World key %s: OK"), *step.saveKey.ToString());
-                }else{
-                    UE_LOG(LogAwakenGameFlow, Error, TEXT("World key %s: MISSING. Step %s (%s) would restore nothing."), *step.saveKey.ToString(), *step.number, *step.label);
+                for(const FName& key : registered){
+                    if(!ordered.Contains(key)){
+                        UE_LOG(LogAwakenGameFlow, Error, TEXT("%s key %s: NOT RESTORED. It is written into every save but no restore step asks for it."), label, *key.ToString());
+                        problems++;
+                    }
+                }
+            };
+            TArray<FName> worldOrder;
+            for(const FS_GameFlowRestoreStep& step : FGameFlowRestoreOrder::world()){
+                if(!step.saveKey.IsNone()){
+                    worldOrder.Add(step.saveKey);
                 }
             }
+            compare(TEXT("World"), save->getRegisteredKeys(E_SaveScope::World), worldOrder);
 
             const APlayerController* controller = world->GetFirstPlayerController();
             const APlayerState* playerState = controller != nullptr ? controller->PlayerState : nullptr;
             if(playerState == nullptr){
                 UE_LOG(LogAwakenGameFlow, Warning, TEXT("No player yet: the Character keys were not checked."));
-                return;
-            }
-            TSet<FName> playerKeys;
-            collectKeys(playerState, playerKeys);
-            TArray<FName> expected;
-            expected.Add(FName(TEXT("Position.Character")));   // UGameFlowPositionSaveParticipant (Step 11)
-            for(const FS_GameFlowRestoreStep& step : FGameFlowRestoreOrder::player()){
-                if(!step.saveKey.IsNone()){
-                    expected.Add(step.saveKey);
+            }else{
+                TArray<FName> playerOrder;
+                playerOrder.Add(FName(TEXT("Position.Character")));   // UGameFlowPositionSaveParticipant: restored at P3, before the table
+                for(const FS_GameFlowRestoreStep& step : FGameFlowRestoreOrder::player()){
+                    if(!step.saveKey.IsNone()){
+                        playerOrder.Add(step.saveKey);
+                    }
                 }
+                compare(TEXT("Character"), save->getRegisteredKeys(E_SaveScope::Character, playerState), playerOrder);
             }
-            for(const FName& key : expected){
-                if(playerKeys.Contains(key)){
-                    UE_LOG(LogAwakenGameFlow, Log, TEXT("Character key %s: OK"), *key.ToString());
-                }else if(key == FName(TEXT("Inventory.Character"))){
-                    UE_LOG(LogAwakenGameFlow, Error, TEXT("Character key %s: MISSING. The PlayerState has no UPlayerInventoryComponent (Step 1, item 4): step P5c would restore nothing and still log done."), *key.ToString());
-                }else{
-                    UE_LOG(LogAwakenGameFlow, Error, TEXT("Character key %s: MISSING."), *key.ToString());
-                }
-            }
+            UE_LOG(LogAwakenGameFlow, Log, TEXT("CheckParticipants: %s (%d problem(s))."), problems == 0 ? TEXT("PASS") : TEXT("FAIL"), problems);
         }));
 
     // Awaken.GameFlow.CheckLoadOrder

@@ -1,5 +1,6 @@
 // Private/GameFrameworkClassTable/AwakenPlayerState.cpp
 #include "GameFrameworkClassTable/AwakenPlayerState.h"
+#include "GameFrameworkClassTable/AwakenNetSettings.h"
 #include "AINPCFramework/AINPCLibrary.h"
 #include "SessionLobbyFramework/SessionSubsystem.h"
 #include "GameFrameworkClassTable/AwakenPlayerController.h"
@@ -29,6 +30,7 @@
 #include "CinematicFramework/CinematicSubsystem.h"
 #include "CinematicFramework/CinematicSaveParticipant.h"
 #include "SurvivalTickFramework/SurvivalSaveParticipant.h"
+#include "StatsFramework/VitalsSaveParticipant.h"
 #include "ProgressionFramework/ProgressionComponent.h"
 #include "ProgressionFramework/01Structs/S_ProgressionFramework.h"
 #include "ProgressionFramework/02Tags/T_ProgressionFramework.h"
@@ -47,6 +49,7 @@ AAwakenPlayerState::AAwakenPlayerState(){
     vitalsRegen = CreateDefaultSubobject<UVitalsRegenComponent>(TEXT("VitalsRegen"));
     survivalMeters = CreateDefaultSubobject<USurvivalMeterComponent>(TEXT("SurvivalMeters"));
     survivalSave = CreateDefaultSubobject<USurvivalSaveParticipant>(TEXT("SurvivalSave"));   // Doc B03: saves the meters, illness sources and blood
+    vitalsSave = CreateDefaultSubobject<UVitalsSaveParticipant>(TEXT("VitalsSave"));   // K9: health, stamina and timed effects (restore row P5b)
     equipment = CreateDefaultSubobject<UEquipmentComponent>(TEXT("Equipment"));
     cinematicSave = CreateDefaultSubobject<UCinematicSaveParticipant>(TEXT("CinematicSave"));
     positionSave = CreateDefaultSubobject<UGameFlowPositionSaveParticipant>(TEXT("PositionSave"));   // Doc B06: saves where the player stands
@@ -55,7 +58,10 @@ AAwakenPlayerState::AAwakenPlayerState(){
     inventory = CreateDefaultSubobject<UPlayerInventoryComponent>(TEXT("Inventory"));
     inventoryRequests = CreateDefaultSubobject<UInventoryRequestComponent>(TEXT("InventoryRequests"));
     containerView = CreateDefaultSubobject<UContainerViewComponent>(TEXT("ContainerView"));
-    SetNetUpdateFrequency(100.0f);
+    // D5 (FIX-16, OPT-CLS-001): a data rate (30 Hz to start) instead of 100 Hz, which was above the frame rate, so every PlayerState was
+    // considered for every guest on every host frame. Discrete changes still call ForceNetUpdate.
+    SetNetUpdateFrequency(UAwakenNetSettings::get()->playerStateNetRate);
+    SetMinNetUpdateFrequency(UAwakenNetSettings::get()->playerStateMinNetRate);
 }
 
 UAbilitySystemComponent* AAwakenPlayerState::GetAbilitySystemComponent() const{

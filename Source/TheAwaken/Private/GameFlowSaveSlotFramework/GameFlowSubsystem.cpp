@@ -27,6 +27,10 @@
 #include "Components/BoxComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "CheckpointRespawnFramework/CheckpointSubsystem.h"   // Doc B02 guide CP3.2
+#include "LoadingScreenFramework/LoadingScreenSubsystem.h"   // SIM-LOAD-001: Doc B16 shows the cover
+#include "LoadingScreenFramework/02Tags/T_LoadingScreenFramework.h"
+#include "ItemInventoryFramework/UBFL_InventoryBag.h"   // K5: a new character gets its bag and starting kit
+#include "EquipmentFramework/UEquipmentComponent.h"
 #endif
 
 DEFINE_LOG_CATEGORY(LogAwakenGameFlow);
@@ -66,9 +70,11 @@ void UGameFlowSubsystem::Initialize(FSubsystemCollectionBase& collection){
     collection.InitializeDependency<UGameplayMessageSubsystem>();
     collection.InitializeDependency<USaveSubsystem>();
     collection.InitializeDependency<UDifficultySubsystem>();
+    registerLoadingListeners();
 }
 
 void UGameFlowSubsystem::Deinitialize(){
+    unregisterLoadingListeners();
     FTSTicker::GetCoreTicker().RemoveTicker(saveIdleTicker);
     FTSTicker::GetCoreTicker().RemoveTicker(deferredTicker);
     saveIdleTicker.Reset();
@@ -279,24 +285,122 @@ void UGameFlowSubsystem::chooseNewCharacterForRefusedFile(){
     UE_LOG(LogAwakenGameFlow, Log, TEXT("The host chose a new character for a refused Character file (next load only)."));
 }
 
-// ---- The cover (Doc B16): TODO_B16 ------------------------------------------------------------------------------------
-// B16 is not built. These three functions only log. When ULoadingScreenSubsystem exists, replace the bodies with:
-//   showCover:     loadingScreen->showLoading(FGameplayTag::RequestGameplayTag(FName(reasonTag)));
-//   openCoverGate: loadingScreen->openGate(FGameplayTag::RequestGameplayTag(FName(gateTag)));
-//   failCover:     loadingScreen->failLoading(<reason tag of the load>, reason);
-// and bind B16's OnLoadingFinished event (B16 3.2) to UGameFlowSubsystem::onCoverGone (decision D12). Until then tryCompleteLoad calls onCoverGone itself.
+// ---- The cover (Doc B16, SIM-LOAD-001/002) ---------------------------------------------------------------------------------
+// B06 shows B16's cover for its own loads, opens the gates it owns (SaveRestored, PawnReady, CharacterRestored) and completes the load on
+// Loading.Finished. With no loading screen (a dedicated server, or a reason with no cover) B06 completes at once, as before.
+
+ULoadingScreenSubsystem* UGameFlowSubsystem::getLoading() const{
+    UGameInstance* gameInstance = GetGameInstance();
+    return gameInstance != nullptr ? gameInstance->GetSubsystem<ULoadingScreenSubsystem>() : nullptr;
+}
 
 void UGameFlowSubsystem::showCover(const TCHAR* reasonTag){
-    UE_LOG(LogAwakenGameFlow, Log, TEXT("Cover up (%s). B16 is not built: nothing is shown."), reasonTag);
+    coverReason = FGameplayTag::RequestGameplayTag(FName(reasonTag), false);
+    coverFinished = false;
+    coverShown = false;
+    if(ULoadingScreenSubsystem* loading = getLoading()){
+        loading->showLoading(coverReason);
+        coverShown = loading->isLoading();
+    }
+    UE_LOG(LogAwakenGameFlow, Log, TEXT("Cover up (%s)%s."), reasonTag, coverShown ? TEXT("") : TEXT(": no cover for this reason, the load completes on its own"));
 }
 
 void UGameFlowSubsystem::openCoverGate(const TCHAR* gateTag){
     UE_LOG(LogAwakenGameFlow, Log, TEXT("Gate open: %s"), gateTag);
     addTrace(FString::Printf(TEXT("Gate:%s"), gateTag));
+    if(coverShown){
+        if(ULoadingScreenSubsystem* loading = getLoading()){
+            loading->openGate(FGameplayTag::RequestGameplayTag(FName(gateTag), false));
+        }
+    }
 }
 
 void UGameFlowSubsystem::failCover(const FGameplayTag& reason){
     UE_LOG(LogAwakenGameFlow, Log, TEXT("Cover error: %s"), *reason.ToString());
+    ULoadingScreenSubsystem* loading = coverShown ? getLoading() : nullptr;
+    // B16's own failure (a gate timeout) reaches failLoad through onLoadingFailed: the dialogue is already up, so it is not raised twice.
+    if(loading != nullptr && loading->isLoading() && loading->getState().phase != E_LoadingPhase::Failed){
+        loading->failLoading(coverReason, reason);
+    }
+}
+
+void UGameFlowSubsystem::registerLoadingListeners(){
+    UGameplayMessageSubsystem* messages = getMessages();
+    if(messages == nullptr){
+        return;
+    }
+    // Game instance scope on both sides: the router and this subsystem live as long as each other, so the object form is not needed.
+    const TWeakObjectPtr<UGameFlowSubsystem> weakThis(this);
+    loadingFinishedHandle = messages->RegisterListener<FS_LoadingMessage>(T_Loading_Finished, [weakThis](FGameplayTag, const FS_LoadingMessage&){
+        if(UGameFlowSubsystem* self = weakThis.Get()){ self->onLoadingFinished(); }
+    });
+    loadingFailedHandle = messages->RegisterListener<FS_LoadingMessage>(T_Loading_Failed, [weakThis](FGameplayTag, const FS_LoadingMessage& message){
+        if(UGameFlowSubsystem* self = weakThis.Get()){ self->onLoadingFailed(message.reason, message.failCode); }
+    });
+    loadingRetryHandle = messages->RegisterListener<FS_LoadingMessage>(T_Loading_RetryRequested, [weakThis](FGameplayTag, const FS_LoadingMessage& message){
+        if(UGameFlowSubsystem* self = weakThis.Get()){ self->onLoadingRetryRequested(message.reason); }
+    });
+    loadingReturnHandle = messages->RegisterListener<FS_LoadingMessage>(T_Loading_ReturnToMenuRequested, [weakThis](FGameplayTag, const FS_LoadingMessage& message){
+        if(UGameFlowSubsystem* self = weakThis.Get()){ self->onLoadingReturnToMenuRequested(message.reason); }
+    });
+}
+
+void UGameFlowSubsystem::unregisterLoadingListeners(){
+    loadingFinishedHandle.Unregister();
+    loadingFailedHandle.Unregister();
+    loadingRetryHandle.Unregister();
+    loadingReturnHandle.Unregister();
+}
+
+void UGameFlowSubsystem::onLoadingFinished(){
+    coverFinished = true;
+    if(state == E_GameFlowState::Loading && loadCompleteRaised && !loadAborted){
+        onCoverGone();
+    }
+}
+
+void UGameFlowSubsystem::onLoadingFailed(const FGameplayTag& reason, const FGameplayTag& failCode){
+    // B16 failed B06's own cover (a gate that never opened: SIM-LOAD-001 (c), a load that used to wait forever). B06 fails the load the
+    // normal way; B16's dialogue stays up and its two buttons come back here.
+    if(!coverShown || reason != coverReason || state != E_GameFlowState::Loading || loadAborted || loadCompleteRaised){
+        return;
+    }
+    failLoad(failCode.IsValid() ? failCode : T_GameFlow_FailReason_PlayerRestoreFailed.GetTag(), false);
+}
+
+void UGameFlowSubsystem::onLoadingRetryRequested(const FGameplayTag& reason){
+    // A guest's join is repeated through Doc B20, which has no retry entry yet: Try Again for a join goes back to the menu.
+    if(reason == T_Loading_Reason_JoinSession.GetTag() || retrySlotName.IsEmpty() || !isHostOrOffline()){
+        UE_LOG(LogAwakenGameFlow, Log, TEXT("Try Again for %s: nothing to repeat here, returning to the Main Menu."), *reason.ToString());
+        onLoadingReturnToMenuRequested(reason);
+        return;
+    }
+    const FString slot = retrySlotName;
+    retrySlotName.Reset();
+    if(state != E_GameFlowState::MainMenu){
+        setState(E_GameFlowState::MainMenu);   // failLoad left the flow ready for a new request; make sure of it
+    }
+    // Continue also covers a new game whose first load failed: a slot with no files continues as a new world (R13 3.8).
+    const FS_GameFlowResult result = continueGame(slot);
+    if(!result.success){
+        UE_LOG(LogAwakenGameFlow, Warning, TEXT("Try Again for slot '%s' was refused (%s): returning to the Main Menu."), *slot, *result.failReasonTag.ToString());
+        onLoadingReturnToMenuRequested(reason);
+    }
+}
+
+void UGameFlowSubsystem::onLoadingReturnToMenuRequested(const FGameplayTag& reason){
+    retrySlotName.Reset();
+    if(!isHostOrOffline()){
+        leaveAsGuest();   // Doc B20: a guest goes offline and opens the menu; B16's cover waits for the menu map
+        return;
+    }
+    if(USaveSubsystem* save = getSave()){
+        save->clearAllRestoreMarks();
+        save->unloadSlot();
+    }
+    activeSlot = FS_ActiveSlotInfo();
+    setState(E_GameFlowState::Loading);   // the menu GameMode calls notifyMainMenuReady
+    openMainMenuLevel();
 }
 
 // ---- Transition (Doc B06 3.3 to 3.5) -----------------------------------------------------------------------------------
@@ -308,6 +412,7 @@ void UGameFlowSubsystem::beginLoad(bool isReload){
     loadCompleteRaised = false;
     loadAborted = false;
     usedBackup = false;
+    coverFinished = false;
     loadTrace.Reset();
     timings = FS_GameFlowTimings();
     loadStartSeconds = FPlatformTime::Seconds();
@@ -434,6 +539,11 @@ FGameplayTag UGameFlowSubsystem::canReturnToMainMenu(bool leaveAnyway) const{
     if(state != E_GameFlowState::InGame){
         return T_GameFlow_FailReason_Busy.GetTag();
     }
+    // SIM-FLOW-001: with no menu level the request used to say "accepted" and stay in the live world while every listener believed it was
+    // in the menu. Refuse instead.
+    if(UAwakenGameFlowSettings::get()->mainMenuLevel.IsNull()){
+        return T_GameFlow_FailReason_LevelNotConfigured.GetTag();
+    }
     // Quitting loses the unsaved progress with no warning (3.9, Index A50). A save that is being written is the one thing worth waiting for.
     // Doc B20 Step 16: the host may confirm "Leave anyway", which waits for the running write but drops what is only queued.
     if(!leaveAnyway && getSave()->hasPendingSaves()){
@@ -527,9 +637,12 @@ void UGameFlowSubsystem::tryCompleteLoad(){
     raiseLoadCompleted();   // 3.4 step 7: the cover may begin to lift. It carries usedBackup (D11)
     addTrace(TEXT("LoadCompleted"));
 
-    // TODO_B16: B16 lifts the cover when every gate for the reason is open, then its OnLoadingFinished event calls onCoverGone.
-    // Nothing lifts a cover until B16 exists, so B06 calls it at once.
-    onCoverGone();
+    // B16 lifts the cover when every gate for the reason is open; its Loading.Finished calls onCoverGone (onLoadingFinished). With no
+    // cover, or when the cover is already gone, B06 completes at once.
+    const ULoadingScreenSubsystem* loading = coverShown ? getLoading() : nullptr;
+    if(loading == nullptr || !loading->isLoading() || coverFinished){
+        onCoverGone();
+    }
 }
 
 void UGameFlowSubsystem::onCoverGone(){
@@ -554,6 +667,7 @@ void UGameFlowSubsystem::failLoad(const FGameplayTag& reason, bool reopenMenu){
     refusedFileUsesNewCharacter = false;
     addTrace(FString::Printf(TEXT("LoadFailed:%s"), *reason.ToString()));
     raiseLoadFailed(reason);   // before activeSlot is cleared: the payload carries the slot name
+    retrySlotName = activeSlot.slotName;   // B16's Try Again repeats this slot
     failCover(reason);
 
     if(USaveSubsystem* save = getSave()){
@@ -769,6 +883,14 @@ FS_GameFlowResult UGameFlowSubsystem::runPlayerRestore(AAwakenGameMode* gameMode
 
     // TODO_D1: add the spawn spot as a streaming source here, before the cover lifts (B16 3.3, World Partition decision D1). Until D1 is decided the
     // persistent level is not partitioned and there is nothing to add.
+    // K5: a player with no saved character (no file, or a refused file the host chose to replace) is a NEW character. Checkpoint resets
+    // the life state before the pawn spawns (CheckpointSubsystem.h: "next to R01's startNewCharacter, before the new pawn spawns").
+    const bool isNewCharacter = plan.source == E_SaveRestoreSource::None || plan.source == E_SaveRestoreSource::FileRefused;
+    if(isNewCharacter){
+        if(UCheckpointSubsystem* checkpointsForReset = UCheckpointSubsystem::get(gameMode)){
+            checkpointsForReset->resetForNewCharacter(playerState);
+        }
+    }
     const FRotator spawnRotation(0.0f, hasSaved ? savedYaw : gameStartYaw, 0.0f);
     gameMode->RestartPlayerAtTransform(controller, FTransform(spawnRotation, spot.location));
     if(controller->GetPawn() == nullptr){
@@ -805,6 +927,15 @@ FS_GameFlowResult UGameFlowSubsystem::runPlayerRestore(AAwakenGameMode* gameMode
         UE_LOG(LogAwakenGameFlow, Log, TEXT("Player restore step %s done: %s"), *step.number, *step.label);
         addTrace(FString::Printf(TEXT("%s"), *step.number));
     }
+    // K5: a new character starts with its bag and the starting kit (R01 S9.8), then the equipment reset (R05 guide E7.4). Only on the
+    // new-character path: a restored character keeps what P5c and P5d gave it, so a load never wipes a bag.
+    if(isNewCharacter){
+        UBFL_InventoryBag::startNewCharacter(playerState, plan.characterId.IsValid() ? plan.characterId : FGuid::NewGuid());
+        if(UEquipmentComponent* equipment = UEquipmentComponent::findFor(playerState)){
+            equipment->resetForNewCharacter();
+        }
+        UE_LOG(LogAwakenGameFlow, Log, TEXT("%s starts as a new character: bag and starting kit granted."), *GetNameSafe(playerState));
+    }
     return FS_GameFlowResult::ok();
 }
 
@@ -823,6 +954,11 @@ void UGameFlowSubsystem::onGameLevelReady(AAwakenGameMode* gameMode){
         activeSlot = FS_ActiveSlotInfo();
         activeSlot.isNewGame = true;   // the difficulty stays whatever the Difficulty subsystem holds (Awaken.Difficulty.Set still works)
         beginLoad(false);   // state Loading, LoadStarted, a fresh trace. No level open is timed: there was none
+        if(coverShown){
+            if(ULoadingScreenSubsystem* loading = getLoading()){
+                loading->openGate(T_Loading_Gate_MapLoaded.GetTag());   // the map is already loaded: no map load follows this cover
+            }
+        }
         applySaveDataToWorld(gameMode);
         return;
     }

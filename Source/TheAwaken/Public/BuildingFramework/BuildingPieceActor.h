@@ -108,7 +108,8 @@ protected:
 
     // ---- replicated to everyone (COND_None, §12) ----
     UPROPERTY(ReplicatedUsing = OnRep_currentDurability) float currentDurability = 0.0f;
-    UPROPERTY(Replicated) float currentIntegrityScore = 0.0f;
+    // D8 (FIX-13, OPT-BLD-003): the score stays on the host. Guests get integrityState only; the build preview asks the host for scores.
+    UPROPERTY() float currentIntegrityScore = 0.0f;
     UPROPERTY(ReplicatedUsing = OnRep_integrityState) E_PieceIntegrityState integrityState = E_PieceIntegrityState::Stable;
     UPROPERTY(ReplicatedUsing = OnRep_objectState) int32 objectState = 0;
 

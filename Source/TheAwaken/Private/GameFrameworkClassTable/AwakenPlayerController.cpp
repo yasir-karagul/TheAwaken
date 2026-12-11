@@ -225,22 +225,3 @@ void AAwakenPlayerController::addInputMappings(){
         inputSubsystem->AddMappingContext(defaultMappings[index], 0);
     }
 }
-
-// TEMPORARY (test 6), remove afterwards.
-void AAwakenPlayerController::debugRespawn(){
-    serverDebugRespawn();
-}
-
-// TEMPORARY (test 6), remove afterwards.
-void AAwakenPlayerController::serverDebugRespawn_Implementation(){
-    AAwakenGameMode* gameMode = GetWorld()->GetAuthGameMode<AAwakenGameMode>();
-    if(gameMode == nullptr){
-        return;
-    }
-    APawn* oldPawn = GetPawn();
-    if(oldPawn != nullptr){
-        UnPossess();
-        oldPawn->Destroy();
-    }
-    gameMode->RestartPlayer(this);
-}

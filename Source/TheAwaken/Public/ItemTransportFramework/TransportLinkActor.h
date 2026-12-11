@@ -8,6 +8,7 @@
 #include "TransportLinkActor.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UStaticMesh;
 
 // B09 §4: the loaded view of one line. Building owns the record (TD1); this actor mirrors what is on the line (3.3),
 // draws it, and is the Interaction.Rope target (3.11). It never decides anything: UTransportSubsystem does.
@@ -69,4 +70,5 @@ protected:
     UPROPERTY(ReplicatedUsing = OnRep_ride) FS_TransportRide ride;
     // Local on each machine, never replicated: one instance per packet in transit (TD27).
     UPROPERTY(VisibleAnywhere, Category = "Transport") TObjectPtr<UInstancedStaticMeshComponent> packetVisuals;
+    UPROPERTY() TObjectPtr<UStaticMesh> fallbackPacketMesh;   // OPT-TRN-002
 };

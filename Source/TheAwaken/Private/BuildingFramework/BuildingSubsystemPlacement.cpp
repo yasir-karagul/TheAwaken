@@ -411,6 +411,9 @@ FS_BuildValidationResult UBuildingSubsystem::requestPlacePiece(APlayerState* pla
     // A recompute still spread over frames has zeroed its region: finish it first, or the checks and the attach pass
     // would read those zeros (and the pieces the new one props up would collapse when it ends).
     flushIntegrity();
+    if(isCollapseInProgress()){
+        return refuse(T_Building_FailReason_InUse);   // D7 rule 8: a collapse is still being taken down; the client can retry
+    }
     // The host re-runs every check (10.1: never trusts the client's preview).
     FS_BuildValidationResult result = validatePlacement(player, request, options);
     if(!result.isValid){

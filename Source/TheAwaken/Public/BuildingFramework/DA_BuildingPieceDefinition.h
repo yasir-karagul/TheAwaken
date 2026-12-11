@@ -80,6 +80,13 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure") bool canHangBelow = false;
     // BD20. Zero = UBuildingSettings::debrisDamage.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0")) float debrisDamage = 0.0f;
+    // D7 (FIX-12): a collapsed piece of this kind breaks (default) or gives its materials back as loose items (Recover).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure") E_CollapseOutcome collapseOutcome = E_CollapseOutcome::Break;
+    // D7: for Recover, the share of the demolish refund that comes back, in percent. Never more than the demolish refund.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0", ClampMax = "100", Units = "Percent")) float collapseRecoverPercent = 100.0f;
+    // FIX-23 (OPT-BLD-008): whether placing or removing this piece changes the navigation mesh. Walls, floors and stairs: true.
+    // Decor, lights and small props: false, so they do not rebuild nav tiles on the host.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure") bool affectsNavigation = true;
     // §1.2: Doc B12 reads Building.Flag.PlayerBase from every piece that has this on.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure") bool countsAsPlayerBase = true;
 
@@ -95,6 +102,8 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light", meta = (ClampMin = "0", EditCondition = "emitsLight")) float lightRadius = 800.0f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light", meta = (ClampMin = "0", EditCondition = "emitsLight")) float lightIntensity = 5000.0f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light", meta = (EditCondition = "emitsLight")) FLinearColor lightColor = FLinearColor(1.0f, 0.6f, 0.3f);
+    // FIX-23 (OPT-BLD-007): a dynamic shadow per lit piece costs GPU time with no cap. Off by default; turn it on for the few big lights.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light", meta = (EditCondition = "emitsLight")) bool lightCastsShadows = false;
 
     // ---- climbing (3.15, PROPOSED A117) ----
     // Doc R07's DA_ClimbKind (narrowed from UDataAsset by the R07 guide). The piece's pieceActorClass is R07's AClimbablePieceActor.

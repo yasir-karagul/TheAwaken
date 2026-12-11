@@ -1,4 +1,5 @@
 #include "ProcessingFramework/ProcessingComponent.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"   // FIX-5
 #include "ProcessingFramework/ProcessingSubsystem.h"
 #include "ProcessingFramework/02Tags/T_ProcessingFramework.h"
 #include "BuildingFramework/BuildingPieceActor.h"
@@ -55,10 +56,8 @@ FS_ProcessingJobView UProcessingComponent::getJobView() const{
 }
 
 void UProcessingComponent::setJobView(const FS_ProcessingJobView& newView){
+    AwakenNet::wakeForWrite(this, true);   // FIX-5: the station's piece may be asleep; a late start time shows a wrong bar, so send it now
     jobView = newView;
-    if(AActor* owner = GetOwner()){
-        owner->ForceNetUpdate();   // a start time that arrives late shows a wrong bar: send it now
-    }
     onJobChanged.Broadcast(this);
 }
 

@@ -314,6 +314,24 @@ void USaveSubsystem::startSave(){
 
     TSharedPtr<FS_SaveWriteJob, ESPMode::ThreadSafe> job = MakeShared<FS_SaveWriteJob, ESPMode::ThreadSafe>();
     inFlightJob = job;
+    writeStarted = false;
+
+    // SIM-SAVE-003: settle the folders a failed commit left behind before anything new is captured. If they cannot be settled, refuse.
+    if(slotNeedsRecovery){
+        const UAwakenSaveSettings* recoverySettings = UAwakenSaveSettings::get();
+        FS_SaveManifest recoveredManifest;
+        TArray<FS_SaveManifestEntry> recoveredBadFiles;
+        bool recoveredFromBackup = false;
+        const FGameplayTag recovery = FSaveSlotStore::recoverSlot(FSaveSlotStore::makePaths(activeSlotName, 0), recoverySettings->minSupportedSchemaVersion,
+            recoverySettings->keepBackupSet, recoveredManifest, recoveredBadFiles, recoveredFromBackup);
+        if(recovery.IsValid()){
+            UE_LOG(LogAwakenSave, Error, TEXT("Save refused: the slot could not be recovered after the last failed write (%s)."), *recovery.ToString());
+            finishSave(recovery);
+            return;
+        }
+        slotNeedsRecovery = false;
+        UE_LOG(LogAwakenSave, Log, TEXT("Slot %s recovered after the last failed write; saving again."), *activeSlotName);
+    }
 
     const FGameplayTag captureFailure = captureSet(*job, committedCounter + 1);   // game thread: reads every UObject and the settings
     if(captureFailure.IsValid()){
@@ -324,6 +342,7 @@ void USaveSubsystem::startSave(){
         deliverToRequester(requester.Get(), T_Save_Started, FGameplayTag());
     }
 
+    writeStarted = true;   // from here a failure may have changed the folders
     if(!UAwakenSaveSettings::get()->writeAsync){
         finishSave(FSaveSlotStore::executeWriteJob(*job));   // fast tests only: the write finishes inside the call. Ship and test with writeAsync = true.
         return;
@@ -396,8 +415,12 @@ void USaveSubsystem::finishSave(FGameplayTag failReason){
         UE_LOG(LogAwakenSave, Log, TEXT("Save committed: slot %s, counter %d, %d file(s) written."),
             *activeSlotName, committedCounter, job->filesToWrite.Num());
     }else{
-        UE_LOG(LogAwakenSave, Warning, TEXT("Save failed: %s. The previous files are untouched."), *failReason.ToString());
+        UE_LOG(LogAwakenSave, Warning, TEXT("Save failed: %s."), *failReason.ToString());
+        if(writeStarted){
+            slotNeedsRecovery = true;   // SIM-SAVE-003: the next save settles the folders first (recoverSlot)
+        }
     }
+    writeStarted = false;
 
     TArray<TWeakObjectPtr<APlayerState>> requesters = MoveTemp(inFlightRequesters);
     inFlightRequesters.Reset();
@@ -423,23 +446,23 @@ void USaveSubsystem::finishSave(FGameplayTag failReason){
 
 
 bool USaveSubsystem::addFileToJob(FS_SaveWriteJob& job, FS_SaveFileHeader& header, USaveGame* save, const FString& fileName) const{
-    TArray<uint8> payload, fileBytes;
-    if(!FSaveFileIO::serializeSave(save, payload)){
+    TArray<uint8> payload;
+    if(!FSaveFileIO::serializeSave(save, payload)){   // SaveGameToMemory: game thread only
         return false;
     }
-    FSaveFileIO::buildFileBytes(header, payload, fileBytes);   // fills schema, build, time, size, CRC
-
+    // FIX-14 (OPT-SAV-001): the CRC, the header fields and the full file copy are built by the worker (FSaveSlotStore::finalizeFiles) before
+    // it writes anything, so the capture frame only serializes. Same file format, same version, same restore order.
+    const int32 manifestIndex = job.manifest.files.Num();
     FS_SaveManifestEntry& entry = job.manifest.files.AddDefaulted_GetRef();
     entry.fileName = fileName;
     entry.scope = static_cast<int32>(header.scope);
-    entry.size = fileBytes.Num();
-    entry.payloadCrc = header.payloadCrc;
     entry.playerIdentity = header.playerIdentity;
 
     FS_SaveWriteJob::FS_OutFile& writeFile = job.filesToWrite.AddDefaulted_GetRef();
     writeFile.fileName = fileName;
-    writeFile.bytes = MoveTemp(fileBytes);
     writeFile.header = header;
+    writeFile.payload = MoveTemp(payload);
+    writeFile.manifestIndex = manifestIndex;
     return true;
 }
 
@@ -737,6 +760,7 @@ void USaveSubsystem::resetLoadedState(){
     worldRestored = false;
     lastLoadUsedBackup = false;
     committedCounter = 0;
+    slotNeedsRecovery = false;   // a new or unloaded slot has nothing left to settle
     activeSlotName.Reset();
     activeWorldID.Invalidate();
 }
@@ -753,9 +777,10 @@ void USaveSubsystem::unloadSlot(){
 }
 
 namespace{
-    /** A slot name must survive FPaths::MakeValidFileName unchanged, so the name in the list is the name that was typed. */
+    /** SIM-SAVE-002: the one slot-name rule is the store's (no trailing dot or space, at most 64 characters, no ".", "..", CON, NUL, COM1...).
+     *  The subsystem used a weaker copy, so such names reached the store and wrote outside the slots folder or failed every write. */
     bool isUsableSlotName(const FString& slotName){
-        return !slotName.IsEmpty() && FPaths::MakeValidFileName(slotName) == slotName;
+        return FSaveSlotStore::isUsableSlotName(slotName);
     }
 }
 
@@ -866,6 +891,7 @@ FS_SaveResult USaveSubsystem::loadSlot(const FString& slotName){
     loadedWorldHeader = newWorldHeader;
     activeWorldID = newWorldHeader.worldID;
     committedCounter = newWorldHeader.saveCounter;
+    slotNeedsRecovery = false;   // loadSlot ran recoverSlot
     characterIndex = MoveTemp(newIndex);
     loadedCharacterSaves = MoveTemp(newSaves);
     refusedCharacterFiles = badFiles;
@@ -1144,6 +1170,21 @@ FS_SaveResult USaveSubsystem::beginCharacterRestore(APlayerState* player, const 
     return FS_SaveResult::ok();
 }
 
+TArray<FName> USaveSubsystem::getRegisteredKeys(E_SaveScope scope, const APlayerState* owner) const{
+    TArray<FName> keys;
+    for(const TWeakObjectPtr<UObject>& weak : participants){
+        UObject* participant = weak.Get();
+        if(participant == nullptr || IBPI_SaveParticipant::Execute_getSaveScope(participant) != scope){
+            continue;
+        }
+        if(scope == E_SaveScope::Character && owner != nullptr && IBPI_SaveParticipant::Execute_getSaveOwner(participant) != owner){
+            continue;
+        }
+        keys.AddUnique(IBPI_SaveParticipant::Execute_getSaveKey(participant));
+    }
+    return keys;
+}
+
 FS_SaveResult USaveSubsystem::restorePlayerParticipant(APlayerState* player, FName saveKey){
     // The source was fixed at beginCharacterRestore. Looking it up again here could find nothing (the hold ran out half way),
     // read as "a new character", and the half-restored player would be saved over their file.
@@ -1285,6 +1326,7 @@ FS_SaveResult USaveSubsystem::startAgain(){
 
     activeWorldID = FGuid::NewGuid();
     committedCounter = 0;
+    slotNeedsRecovery = false;   // a new or unloaded slot has nothing left to settle
     loadedWorld = nullptr;
     heldStates.Reset();
     pendingRekeys.Reset();

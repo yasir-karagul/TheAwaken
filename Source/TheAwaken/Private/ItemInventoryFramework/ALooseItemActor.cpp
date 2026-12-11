@@ -1,4 +1,6 @@
 #include "ItemInventoryFramework/ALooseItemActor.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"
+#include "GameFrameworkClassTable/AwakenNetRestComponent.h"
 #include "ItemInventoryFramework/UItemCatalogSubsystem.h"
 #include "ItemInventoryFramework/UDA_ItemDefinition.h"
 #include "ItemInventoryFramework/UInventorySettings.h"
@@ -13,11 +15,17 @@ ALooseItemActor::ALooseItemActor(){
     mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
     SetRootComponent(mesh);
     mesh->SetCollisionProfileName(TEXT("PhysicsActor"));
+    netRest = CreateDefaultSubobject<UAwakenNetRestComponent>(TEXT("NetRest"));
 }
 
 void ALooseItemActor::BeginPlay(){
     Super::BeginPlay();
     refreshMesh();
+    if(HasAuthority()){
+        // FIX-4 / OPT-INV-001: a data rate while it moves, network dormant once the body sleeps (D2), a cull distance from data (D3).
+        const UInventorySettings* settings = UInventorySettings::get();
+        netRest->configure(settings->looseItemRestMode, settings->looseItemMovingNetRate, settings->looseItemLowRateHz, settings->looseItemCullDistanceCm, true);
+    }
 }
 
 void ALooseItemActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
@@ -26,6 +34,7 @@ void ALooseItemActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 }
 
 void ALooseItemActor::setEntry(const FS_InventoryEntry& newEntry){
+    AwakenNet::wakeForWrite(this);   // FIX-5
     entry = newEntry;
     entry.reservedQuantity = 0;
     const UItemCatalogSubsystem* catalog = UItemCatalogSubsystem::get(this);
@@ -36,10 +45,15 @@ void ALooseItemActor::setEntry(const FS_InventoryEntry& newEntry){
     if(lifetime > 0.0f){
         SetLifeSpan(lifetime);
     }
+    // D3: an item may override the class cull distance (0 = the class default set in BeginPlay).
+    if(definition != nullptr && definition->looseCullDistanceCm > 0.0f && HasAuthority()){
+        SetNetCullDistanceSquared(FMath::Square(definition->looseCullDistanceCm));
+    }
     refreshMesh();
 }
 
 void ALooseItemActor::reduceQuantity(int32 takenQuantity){
+    AwakenNet::wakeForWrite(this);   // FIX-5: a partial pick-up changes the replicated stack
     entry.totalQuantity -= takenQuantity;
     if(entry.totalQuantity <= 0){
         Destroy();

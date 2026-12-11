@@ -57,13 +57,17 @@ public:
     // Downward acceleration in cm/s squared.
     UPROPERTY(EditDefaultsOnly, Category = "Bow", meta = (ClampMin = "0"))
     float arrowGravity = 980.0f;
-    UPROPERTY(EditDefaultsOnly, Category = "Bow", meta = (ClampMin = "0"))
-    float arrowLongestRange = 12000.0f;
+    // D9: an arrow has no range limit; it flies until it hits something or this time runs out (a safety net only).
+    UPROPERTY(EditDefaultsOnly, Category = "Bow", meta = (ClampMin = "1"))
+    float arrowMaxFlightSeconds = 600.0f;
     UPROPERTY(EditDefaultsOnly, Category = "Bow", meta = (ClampMin = "0"))
     float arrowHitRadius = 4.0f;
     // The data chance that an arrow that landed is gone instead of dropping as a loose arrow (3.4, Index A111).
     UPROPERTY(EditDefaultsOnly, Category = "Bow", meta = (ClampMin = "0", ClampMax = "1"))
-    float arrowBreakChance = 0.15f;
+    float arrowBreakChance = 0.10f;   // D9
+    // D9: how long a broken arrow stays visible where it landed. Local only, never replicated, never picked up.
+    UPROPERTY(EditDefaultsOnly, Category = "Bow", meta = (ClampMin = "0"))
+    float brokenArrowLifetimeSeconds = 10.0f;
 
     // ---- Firearm (3.4a). Speed, drop and range are on the firearm item; these are the rest ----
     UPROPERTY(EditDefaultsOnly, Category = "Firearm", meta = (ClampMin = "0"))

@@ -33,6 +33,8 @@ protected:
     void refreshMesh();
 
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> mesh;
+    // FIX-4 (D2): sleeps on the network once the body rests.
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UAwakenNetRestComponent> netRest;
     // Replicated to everyone: anyone may see and pick up a loose item.
     UPROPERTY(ReplicatedUsing = OnRep_entry) FS_InventoryEntry entry;
 };

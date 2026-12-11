@@ -53,13 +53,6 @@ public:
     UFUNCTION(Server, Unreliable)
     void serverInputHeartbeat();
 
-    // TEMPORARY (test 6), remove afterwards: destroys this player's pawn and respawns it.
-    UFUNCTION(Exec)
-    void debugRespawn();
-
-    UFUNCTION(Server, Reliable)
-    void serverDebugRespawn();
-
 private:
     void addInputMappings();
     // Doc B04 step 5 item 3. Reads the settings store of Doc B17 3.13 (UAwakenGameUserSettings).

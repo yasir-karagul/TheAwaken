@@ -103,6 +103,9 @@ public:
 #endif
 
 private:
+    // SIM-INV-001: the IBPI_GameClock seam this world registered with R01's services (one clock).
+    UPROPERTY()
+    TObjectPtr<class UTimeGameClockSeam> gameClockSeam;
     template<typename messageType>
     void raise(const FGameplayTag& channel, const messageType& message) const{
         UGameplayMessageSubsystem::Get(this).BroadcastMessage(channel, message);

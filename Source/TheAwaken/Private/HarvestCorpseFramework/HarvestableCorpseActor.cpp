@@ -1,4 +1,6 @@
 #include "HarvestCorpseFramework/HarvestableCorpseActor.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"
+#include "GameFrameworkClassTable/AwakenNetRestComponent.h"
 #include "HarvestCorpseFramework/DA_HarvestProfile.h"
 #include "HarvestCorpseFramework/HarvestLog.h"
 #include "HarvestCorpseFramework/HarvestServices.h"
@@ -30,6 +32,7 @@ AHarvestableCorpseActor::AHarvestableCorpseActor(){
     body->SetGenerateOverlapEvents(false);
 
     interactionLock = CreateDefaultSubobject<UInteractionLockComponent>(TEXT("InteractionLock"));
+    netRest = CreateDefaultSubobject<UAwakenNetRestComponent>(TEXT("NetRest"));
 }
 
 void AHarvestableCorpseActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
@@ -75,6 +78,9 @@ void AHarvestableCorpseActor::BeginPlay(){
             body->SetAllPhysicsLinearVelocity(inheritedVelocity);
         }
         startDespawnTimer(profile != nullptr ? profile->despawnSeconds : 60.0f);
+        // FIX-4 / OPT-HRV-001: the moving rate stays corpseNetUpdateFrequency; the corpse goes dormant once settled (checkSettled).
+        const UHarvestSettings* settings = UHarvestSettings::get();
+        netRest->configure(settings->corpseRestMode, settings->corpseNetUpdateFrequency, settings->corpseLowRateHz, settings->corpseCullDistanceCm, false);
         startSettleChecks();
         HARVEST_LOG(Log, this, "corpse spawned: %s (%s) at %s", *GetName(), *archetypeTag.ToString(), *GetActorLocation().ToString());
     }
@@ -124,9 +130,12 @@ void AHarvestableCorpseActor::setCorpseState(E_CorpseState newState){
     if(corpseState == newState){
         return;
     }
+    AwakenNet::wakeForWrite(this, true);   // FIX-5: harvest, carry and pick-up change a settled (dormant) corpse
     corpseState = newState;
     applyPhysicsForState();
-    ForceNetUpdate();
+    if(corpseState == E_CorpseState::Carried){
+        netRest->notifyMoving();   // carried: its place changes every frame until it is dropped and settles again
+    }
 }
 
 void AHarvestableCorpseActor::OnRep_meshAsset(){
@@ -153,6 +162,7 @@ void AHarvestableCorpseActor::startSettleChecks(){
         return;
     }
     hasSettled = false;
+    netRest->notifyMoving();
     world->GetTimerManager().SetTimer(settleTimer, this, &AHarvestableCorpseActor::checkSettled, UHarvestSettings::get()->settleCheckSeconds, true);
 }
 
@@ -164,7 +174,7 @@ void AHarvestableCorpseActor::checkSettled(){
     if(UWorld* world = GetWorld()){
         world->GetTimerManager().ClearTimer(settleTimer);
     }
-    ForceNetUpdate();
+    netRest->notifyRested();   // sends hasSettled, then sleeps (FIX-4)
     HARVEST_LOG(Verbose, this, "corpse %s settled at %s", *GetName(), *GetActorLocation().ToString());
 }
 

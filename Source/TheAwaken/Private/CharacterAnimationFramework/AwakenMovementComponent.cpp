@@ -1186,7 +1186,19 @@ void UAwakenMovementComponent::onLanded(const FS_FallInfo& info){
     damage.amount = amount;
     damage.amountBefore = amount;
     damage.damageTypeTag = T_DamageType_Fall;
-    combat->applyDamage(damage);
+    // FIX-15 (OPT-ANI-007): the damage, and a possible death, respawn and ragdoll after it, no longer run inside this movement tick (one
+    // 66.6 ms frame measured). They run on the next tick, once per landing. A weak lambda: nothing runs if the component or its world is gone.
+    UWorld* world = GetWorld();
+    if(world == nullptr || world->bIsTearingDown){
+        return;
+    }
+    world->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, damage](){
+        const UWorld* current = GetWorld();
+        if(current == nullptr || current->bIsTearingDown || combat == nullptr || !IsValid(CharacterOwner)){
+            return;
+        }
+        combat->applyDamage(damage);
+    }));
     CHARACTER_LOG(Log, CharacterOwner, "%s fall damage %.1f after %.0f cm at %.0f cm/s", *GetNameSafe(CharacterOwner), amount, info.fallDistance, info.fallSpeed);
 }
 

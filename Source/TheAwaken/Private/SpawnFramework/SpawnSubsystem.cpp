@@ -104,46 +104,50 @@ void USpawnSubsystem::bindServerListeners(UWorld& world){
     if(router == nullptr || !isServer()){
         return;
     }
-    listenerHandles.Add(router->RegisterListener<FS_AIZoneMessage>(T_AI_Zone_Cleared, [this](FGameplayTag, const FS_AIZoneMessage& message){
-        handleZoneCleared(message.zoneId);
+    listenerRouter = router;
+    // Weak captures only: a listener that outlives this subsystem does nothing (SIM-SPAWN-001).
+    const TWeakObjectPtr<USpawnSubsystem> weakThis(this);
+    listenerHandles.Add(router->RegisterListener<FS_AIZoneMessage>(T_AI_Zone_Cleared, [weakThis](FGameplayTag, const FS_AIZoneMessage& message){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->handleZoneCleared(message.zoneId); }
     }));
-    listenerHandles.Add(router->RegisterListener<FS_DeathMessage>(T_Combat_Death, [this](FGameplayTag, const FS_DeathMessage& message){
-        handleCombatDeath(message.victim);
+    listenerHandles.Add(router->RegisterListener<FS_DeathMessage>(T_Combat_Death, [weakThis](FGameplayTag, const FS_DeathMessage& message){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->handleCombatDeath(message.victim); }
     }));
-    listenerHandles.Add(router->RegisterListener<FS_TimeDayPassedMessage>(T_Time_DayPassed, [this](FGameplayTag, const FS_TimeDayPassedMessage& message){
-        handleDayPassed(message.newDayCount);
+    listenerHandles.Add(router->RegisterListener<FS_TimeDayPassedMessage>(T_Time_DayPassed, [weakThis](FGameplayTag, const FS_TimeDayPassedMessage& message){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->handleDayPassed(message.newDayCount); }
     }));
-    listenerHandles.Add(router->RegisterListener<FS_TimeSkipAnnouncedMessage>(T_Time_SkipAnnounced, [this](FGameplayTag, const FS_TimeSkipAnnouncedMessage&){
-        handleSkipAnnounced();
+    listenerHandles.Add(router->RegisterListener<FS_TimeSkipAnnouncedMessage>(T_Time_SkipAnnounced, [weakThis](FGameplayTag, const FS_TimeSkipAnnouncedMessage&){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->handleSkipAnnounced(); }
     }));
-    listenerHandles.Add(router->RegisterListener<FS_TimePhaseChangedMessage>(T_Time_PhaseChanged, [this](FGameplayTag, const FS_TimePhaseChangedMessage&){
-        handlePhaseChanged();
+    listenerHandles.Add(router->RegisterListener<FS_TimePhaseChangedMessage>(T_Time_PhaseChanged, [weakThis](FGameplayTag, const FS_TimePhaseChangedMessage&){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->handlePhaseChanged(); }
     }));
-    listenerHandles.Add(router->RegisterListener<FS_DifficultyChanged>(T_Difficulty_Changed, [this](FGameplayTag, const FS_DifficultyChanged&){
-        onDifficultyChanged();
+    listenerHandles.Add(router->RegisterListener<FS_DifficultyChanged>(T_Difficulty_Changed, [weakThis](FGameplayTag, const FS_DifficultyChanged&){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->onDifficultyChanged(); }
     }));
-    listenerHandles.Add(router->RegisterListener<FS_ProgressionUnlockMessage>(T_Progression_UnlockGranted, [this](FGameplayTag, const FS_ProgressionUnlockMessage& message){
-        recordFoundPlace(message.unlockedTag);
+    listenerHandles.Add(router->RegisterListener<FS_ProgressionUnlockMessage>(T_Progression_UnlockGranted, [weakThis](FGameplayTag, const FS_ProgressionUnlockMessage& message){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->recordFoundPlace(message.unlockedTag); }
     }));
-    listenerHandles.Add(router->RegisterListener<FS_SessionPlayerMessage>(T_Session_PlayerJoined, [this](FGameplayTag, const FS_SessionPlayerMessage&){
-        recomputePlayerScaling();
+    listenerHandles.Add(router->RegisterListener<FS_SessionPlayerMessage>(T_Session_PlayerJoined, [weakThis](FGameplayTag, const FS_SessionPlayerMessage&){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->recomputePlayerScaling(); }
     }));
-    listenerHandles.Add(router->RegisterListener<FS_SessionPlayerMessage>(T_Session_PlayerLeft, [this](FGameplayTag, const FS_SessionPlayerMessage&){
-        recomputePlayerScaling();
+    listenerHandles.Add(router->RegisterListener<FS_SessionPlayerMessage>(T_Session_PlayerLeft, [weakThis](FGameplayTag, const FS_SessionPlayerMessage&){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->recomputePlayerScaling(); }
     }));
-    listenerHandles.Add(router->RegisterListener<FS_GameFlowEmptyMessage>(T_GameFlow_WorldRestored, [this](FGameplayTag, const FS_GameFlowEmptyMessage&){
-        handleWorldRestored();
+    listenerHandles.Add(router->RegisterListener<FS_GameFlowEmptyMessage>(T_GameFlow_WorldRestored, [weakThis](FGameplayTag, const FS_GameFlowEmptyMessage&){
+        if(USpawnSubsystem* self = weakThis.Get()){ self->handleWorldRestored(); }
     }));
 }
 
 void USpawnSubsystem::unbindServerListeners(){
-    UGameplayMessageSubsystem* router = SpawnMessages::findRouter(this);
+    UGameplayMessageSubsystem* router = listenerRouter.Get();   // not the world lookup: it is null while the world tears down
     for(FGameplayMessageListenerHandle& handle : listenerHandles){
         if(router != nullptr && handle.IsValid()){
             router->UnregisterListener(handle);
         }
     }
     listenerHandles.Reset();
+    listenerRouter.Reset();
 }
 
 // ---------- the world-ready gate (problem 8) ----------

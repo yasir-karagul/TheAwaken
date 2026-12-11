@@ -121,7 +121,18 @@ bool UAIMemoryComponent::isFreshEnough(const FS_PerceptionRecord& record) const{
 
 // ---------- the timer ----------
 
+void UAIMemoryComponent::shutDownForDeath(){
+    if(UWorld* world = GetWorld()){
+        world->GetTimerManager().ClearTimer(updateTimer);
+    }
+    acquiredTarget.Reset();   // no AI.Target.Lost: a dead NPC does not report what it saw
+}
+
 void UAIMemoryComponent::ensureTimer(){
+    const ABaseAICharacter* character = getCharacter();
+    if(character != nullptr && character->isDeadNow()){
+        return;   // SIM-AI-003: a record written after death never restarts the timer
+    }
     UWorld* world = GetWorld();
     if(world == nullptr || world->GetTimerManager().IsTimerActive(updateTimer)){
         return;
@@ -246,6 +257,10 @@ AActor* UAIMemoryComponent::pickBestThreat() const{
 }
 
 void UAIMemoryComponent::evaluateTarget(){
+    const ABaseAICharacter* character = getCharacter();
+    if(character != nullptr && character->isDeadNow()){
+        return;   // SIM-AI-003
+    }
     AActor* current = acquiredTarget.Get();
     if(current != nullptr){
         const FS_PerceptionRecord* record = findRecord(current, T_AI_Memory_Enemy);

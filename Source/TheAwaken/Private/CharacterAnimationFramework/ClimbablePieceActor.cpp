@@ -1,4 +1,5 @@
 #include "CharacterAnimationFramework/ClimbablePieceActor.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"   // FIX-5
 #include "CharacterAnimationFramework/AwakenMovementComponent.h"
 #include "CharacterAnimationFramework/DA_ClimbKind.h"
 #include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
@@ -41,6 +42,7 @@ void AClimbablePieceActor::setOccupant_Implementation(ACharacter* character){
     if(!HasAuthority() || character == nullptr){
         return;
     }
+    AwakenNet::wakeForWrite(this);   // OPT-ANI-006: a ladder or rope piece sleeps after placement
     occupant = character;
     registerUse(T_Locomotion_State_Climb, character);   // B01 refuses hand demolition while a piece is in use (BD12)
 }
@@ -49,6 +51,7 @@ void AClimbablePieceActor::clearOccupant_Implementation(){
     if(!HasAuthority()){
         return;
     }
+    AwakenNet::wakeForWrite(this);   // OPT-ANI-006
     if(occupant != nullptr){
         unregisterUse(T_Locomotion_State_Climb, occupant);
     }

@@ -149,7 +149,7 @@ bool ANPC_Base::canInteract_Implementation(AActor* instigator, FGameplayTag& fai
     if(isHeld || isTalkingToOther){
         failReason = T_Interaction_FailReason_Busy;   // one owner at a time (R16 3.4, A108 D6)
         if(HasAuthority()){
-            NPC_LOG(Log, this, "Talk to %s refused: Busy (held by a scene)", *npcId.ToString());
+            NPC_LOG(Verbose, this, "Talk to %s refused: Busy (held by a scene)", *npcId.ToString());
         }
         return false;
     }

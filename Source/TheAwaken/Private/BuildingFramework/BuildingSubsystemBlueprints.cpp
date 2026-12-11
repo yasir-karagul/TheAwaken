@@ -102,6 +102,9 @@ FS_BuildCommandResult UBuildingSubsystem::requestPlaceBlueprint(APlayerState* pl
         return FS_BuildCommandResult::refusal(T_Building_FailReason_NotFound);
     }
     flushIntegrity();   // the structure test reads settled scores only
+    if(isCollapseInProgress()){
+        return FS_BuildCommandResult::refusal(T_Building_FailReason_InUse);   // D7 rule 8
+    }
     // Doc02 19.6: the host sanitises what the client sent (BD4: yaw only; no scale; no NaN).
     const FTransform siteTransform = sanitiseTransform(transform);
     const FTransform cleanSecond = sanitiseTransform(secondTransform);

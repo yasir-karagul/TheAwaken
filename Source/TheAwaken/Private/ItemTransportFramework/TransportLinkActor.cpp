@@ -1,4 +1,6 @@
 #include "ItemTransportFramework/TransportLinkActor.h"
+#include "UObject/ConstructorHelpers.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"   // FIX-5
 #include "ItemTransportFramework/DA_TransportLinkDefinition.h"
 #include "ItemTransportFramework/TransportLog.h"
 #include "ItemTransportFramework/TransportSubsystem.h"
@@ -27,6 +29,9 @@ ATransportLinkActor::ATransportLinkActor(){
     packetVisuals->SetUsingAbsoluteRotation(true);
     packetVisuals->SetUsingAbsoluteScale(true);
     packetVisuals->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    // OPT-TRN-002 (FIX-7): the fallback cube is found once at construction, never with LoadObject inside Tick.
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> cubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    fallbackPacketMesh = cubeFinder.Succeeded() ? cubeFinder.Object : nullptr;
 }
 
 void ATransportLinkActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
@@ -64,10 +69,10 @@ void ATransportLinkActor::Tick(float DeltaSeconds){
 // ---------------------------------------------------------------- state
 
 void ATransportLinkActor::setTransitState(const TArray<FS_TransportPacket>& newPackets, const FS_TransportRide& newRide){
+    AwakenNet::wakeForWrite(this, true);   // FIX-5 / OPT-TRN-001: lines now sleep; a late start time draws the packet late, so send it now
     packets = newPackets;
     ride = newRide;
     refreshTick();
-    ForceNetUpdate();   // a start time that arrives late draws the packet late: send it now
     onTransitChanged.Broadcast(this);
 }
 
@@ -122,9 +127,10 @@ void ATransportLinkActor::updatePacketVisuals(double time){
     const UTransportSubsystem* transport = UTransportSubsystem::get(this);
     const UDA_TransportLinkDefinition* definition = transport != nullptr ? transport->getDefinition(getDefinitionId()) : nullptr;
     if(packetVisuals->GetStaticMesh() == nullptr){
+        // The packet mesh is held by the FIX-7 preload, so this returns at once in play; the fallback cube was found at construction.
         UStaticMesh* mesh = definition != nullptr ? definition->packetMesh.LoadSynchronous() : nullptr;
         if(mesh == nullptr){
-            mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+            mesh = fallbackPacketMesh;
         }
         packetVisuals->SetStaticMesh(mesh);
     }

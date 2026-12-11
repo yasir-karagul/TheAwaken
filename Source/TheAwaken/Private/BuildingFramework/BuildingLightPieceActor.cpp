@@ -36,6 +36,7 @@ void ABuildingLightPieceActor::applyLightLook(){
         light->SetAttenuationRadius(definition->lightRadius);
         light->SetIntensity(definition->lightIntensity);
         light->SetLightColor(definition->lightColor);
+        light->SetCastShadows(definition->lightCastsShadows);   // FIX-23
     }
     light->SetVisibility(isLit);
 }

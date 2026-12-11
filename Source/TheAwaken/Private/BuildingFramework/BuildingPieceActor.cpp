@@ -37,7 +37,6 @@ void ABuildingPieceActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
     DOREPLIFETIME_CONDITION(ABuildingPieceActor, isAnchorPiece, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(ABuildingPieceActor, placedServerSeconds, COND_InitialOnly);
     DOREPLIFETIME(ABuildingPieceActor, currentDurability);
-    DOREPLIFETIME(ABuildingPieceActor, currentIntegrityScore);
     DOREPLIFETIME(ABuildingPieceActor, integrityState);
     DOREPLIFETIME(ABuildingPieceActor, objectState);
 }
@@ -65,10 +64,14 @@ void ABuildingPieceActor::BeginPlay(){
     applyDefinitionLook();
     UBuildingSubsystem* building = UBuildingSubsystem::get(this);
     const UDA_BuildingPieceDefinition* definition = findDefinition();
+    if(definition != nullptr && mesh != nullptr){
+        mesh->SetCanEverAffectNavigation(definition->affectsNavigation);   // FIX-23
+    }
     if(building != nullptr && definition != nullptr && !definition->keepOutExtent.IsNearlyZero()){
         building->registerKeepOut(this);   // on every machine, so the client's preview is red there too
     }
     if(HasAuthority()){
+        SetNetCullDistanceSquared(FMath::Square(UBuildingSettings::get()->pieceCullDistanceCm));   // D3 (FIX-4): a long distance, a late base pops
         goDormant();
         return;
     }
@@ -253,7 +256,11 @@ void ABuildingPieceActor::setIntegrity(float score, E_PieceIntegrityState state)
     if(FMath::IsNearlyEqual(score, currentIntegrityScore) && state == integrityState){
         return;
     }
-    wakeForChange();
+    // D8: only a change of state wakes the piece for every guest. A score change alone stays on the host (it used to wake every piece above a
+    // changed one in a large base, for every guest).
+    if(state != integrityState){
+        wakeForChange();
+    }
     const E_PieceIntegrityState previous = integrityState;
     currentIntegrityScore = score;
     integrityState = state;
@@ -295,6 +302,9 @@ void ABuildingPieceActor::OnRep_currentDurability(){
 }
 
 void ABuildingPieceActor::OnRep_integrityState(E_PieceIntegrityState previousState){
+    if(UBuildingSubsystem* building = UBuildingSubsystem::get(this)){
+        building->forgetClientScore(pieceId);   // D8: the state changed, so a cached score from the host is stale
+    }
     onIntegrityStateChanged(integrityState);
 }
 

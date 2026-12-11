@@ -24,6 +24,8 @@ public:
     // ---- player checks (B01 10.1 step 0, Doc02 19.6) ----
     // Distance from the host's eye to the placed piece's centre, inclusive.
     UPROPERTY(Config, EditAnywhere, Category = "Requests", meta = (ClampMin = "50")) float placeRange = 600.0f;
+    // D3 (FIX-4): net cull distance of a placed piece and its lines. A base that pops in late is very visible, so it is long. Starting value.
+    UPROPERTY(Config, EditAnywhere, Category = "Network", meta = (ClampMin = "0", Units = "cm")) float pieceCullDistanceCm = 20000.0f;
     // Distance from the host's eye to a piece the player demolishes, repairs, refuels or deposits into.
     UPROPERTY(Config, EditAnywhere, Category = "Requests", meta = (ClampMin = "50")) float useRange = 350.0f;
     // Added to both ranges: the client's view and the host's differ by a few centimetres.
@@ -49,6 +51,10 @@ public:
     // BD20. A definition's own debrisDamage wins when above zero. Amount and area are data (A94).
     UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "0")) float debrisDamage = 25.0f;
     UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "0")) float debrisDamageDepth = 300.0f;
+    // D7 (FIX-12, OPT-BLD-001): pieces taken down per frame in a collapse. Records go at once; actors, debris, damage and messages follow.
+    UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "1")) int32 takedownsPerFrame = 16;
+    // D7: a machine spawns no local debris for a piece farther than this from its local player (the piece still goes). 0 = always.
+    UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "0", Units = "cm")) float debrisMaxDistanceCm = 10000.0f;
     UPROPERTY(Config, EditAnywhere, Category = "Collapse") FName collapseCollisionProfile = TEXT("PhysicsActor");
     UPROPERTY(Config, EditAnywhere, Category = "Collapse") FName placedCollisionProfile = TEXT("BlockAll");
 

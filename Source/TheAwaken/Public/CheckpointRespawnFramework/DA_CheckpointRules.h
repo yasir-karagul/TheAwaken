@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "GameFrameworkClassTable/AwakenNetRestComponent.h"   // E_NetRestMode (FIX-4)
 #include "DA_CheckpointRules.generated.h"
 
 // Every number of Doc B02 (CD21). One asset, set in Project Settings -> Awaken Checkpoint. All values PROPOSED unless noted.
@@ -49,6 +50,11 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bag", meta = (ClampMin = "0")) int32 bagDetachRetryLimit = 3;
     // 3.6: a bag whose ground went away settles; over water or lava it moves to valid ground within this radius.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bag", meta = (ClampMin = "0")) float bagResettleRadius = 500.0f;
+    // D2 (FIX-4, OPT-CHK-001): Sleep = dormant once placed (a bag only moves when resettled); LowRate = never dormant, bagLowRateHz.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bag") E_NetRestMode bagRestMode = E_NetRestMode::Sleep;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bag", meta = (ClampMin = "1", Units = "Hz")) float bagLowRateHz = 2.0f;
+    // D3: net cull distance of a death bag. 0 = the engine default (D3: "to be set").
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bag", meta = (ClampMin = "0", Units = "cm")) float bagCullDistanceCm = 0.0f;
 
     // The run-time data check (Doc02 19.8). Returns the errors; empty = valid.
     TArray<FString> validate() const;

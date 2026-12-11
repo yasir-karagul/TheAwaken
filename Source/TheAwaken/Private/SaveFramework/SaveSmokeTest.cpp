@@ -836,8 +836,11 @@ namespace{
         }
     }
 
+#if !UE_BUILD_SHIPPING
+    // SIM-SAVE-001: destructive (deletes the SmokeTest slot, damages a file on purpose), so never registered in Shipping.
     FAutoConsoleCommandWithWorldAndArgs saveSmokeTestCommand(
         TEXT("Awaken.Save.SmokeTest"),
         TEXT("Dev only. Runs the Save Framework smoke test on the slot 'SmokeTest' with a fake player. Needs Play-In-Editor with no real slot loaded."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&runSaveSmokeTest));
+#endif
 }

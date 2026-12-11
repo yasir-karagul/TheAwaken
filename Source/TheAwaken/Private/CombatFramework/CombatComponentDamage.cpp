@@ -121,7 +121,7 @@ FS_DamageResult UCombatComponent::applyDamage(const FS_DamageEvent& damageEvent)
     // ---- Step 2: dodge. Attack damage only. The hit still reached the order, so it is not refused ----
     if(isAttack && asc->HasMatchingGameplayTag(T_Action_State_DodgeInvulnerable)){
         result.isDodged = true;
-        UE_LOG(LogAwakenCombat, Log, TEXT("[%s][%s] hit dodged: %s from %s"), *UStatsLibrary::getRoleName(this), *UStatsLibrary::getPlayerId(owner), *working.damageTypeTag.ToString(), *GetNameSafe(instigator));
+        UE_LOG(LogAwakenCombat, Verbose, TEXT("[%s][%s] hit dodged: %s from %s"), *UStatsLibrary::getRoleName(this), *UStatsLibrary::getPlayerId(owner), *working.damageTypeTag.ToString(), *GetNameSafe(instigator));
         return result;
     }
 
@@ -183,7 +183,7 @@ FS_DamageResult UCombatComponent::applyDamage(const FS_DamageEvent& damageEvent)
     result.healthAfter = vitals->getCurrentHP();
     result.amountApplied = FMath::Max(0.0f, result.healthBefore - result.healthAfter);
     result.isDepleted = hasPendingDepletion;
-    UE_LOG(LogAwakenCombat, Log, TEXT("[%s][%s] damage %s: %.2f (asked %.2f) from %s, bone %s, health %.2f -> %.2f, blocked=%d"), *UStatsLibrary::getRoleName(this), *UStatsLibrary::getPlayerId(owner),
+    UE_LOG(LogAwakenCombat, Verbose, TEXT("[%s][%s] damage %s: %.2f (asked %.2f) from %s, bone %s, health %.2f -> %.2f, blocked=%d"), *UStatsLibrary::getRoleName(this), *UStatsLibrary::getPlayerId(owner),
         *working.damageTypeTag.ToString(), damage, working.amountBefore, *GetNameSafe(instigator), *working.hitBone.ToString(), result.healthBefore, result.healthAfter, working.isBlocked);
 
     // ---- Step 9: events. Combat.DamageApplied first, then Combat.HPDepleted if health reached zero ----

@@ -13,6 +13,15 @@
 #include "CheckpointRespawnFramework/00Enums/E_CheckpointRespawnFramework.h"
 #include "SurvivalTickFramework/SurvivalMeterComponent.h"
 
+const USurvivalMeterComponent* UVitalsRegenComponent::findSurvival() const{
+    if(const USurvivalMeterComponent* cached = cachedSurvival.Get()){
+        return cached;
+    }
+    const USurvivalMeterComponent* found = GetOwner() != nullptr ? GetOwner()->FindComponentByClass<USurvivalMeterComponent>() : nullptr;
+    cachedSurvival = found;
+    return found;
+}
+
 UVitalsRegenComponent::UVitalsRegenComponent(){
     PrimaryComponentTick.bCanEverTick = false;
 }
@@ -76,7 +85,7 @@ float UVitalsRegenComponent::getRegenCapWithSource(FName& source) const{
         source = FName("None");
         return 0.0f;
     }
-    const USurvivalMeterComponent* survival = GetOwner()->FindComponentByClass<USurvivalMeterComponent>();
+    const USurvivalMeterComponent* survival = findSurvival();
     float cap = definition->naturalRegenCapPercent;
     source = FName("Natural");
     if(survival != nullptr && survival->isHungryOrThirsty() && definition->hungryThirstyRegenCapPercent < cap){
@@ -115,7 +124,7 @@ bool UVitalsRegenComponent::isHealthRegenEligible() const{
     if(playerState != nullptr && playerState->getLifeState() == E_PlayerLifeState::Downed){
         return false;
     }
-    const USurvivalMeterComponent* survival = GetOwner()->FindComponentByClass<USurvivalMeterComponent>();
+    const USurvivalMeterComponent* survival = findSurvival();
     if(survival != nullptr && survival->isIll()){
         return false;
     }
@@ -217,7 +226,7 @@ void UVitalsRegenComponent::refreshLowHealthTag(){
     if(asc == nullptr || vitals == nullptr || definition == nullptr){
         return;
     }
-    const USurvivalMeterComponent* survival = GetOwner()->FindComponentByClass<USurvivalMeterComponent>();
+    const USurvivalMeterComponent* survival = findSurvival();
     const float threshold = definition->lowHealthPercent * 0.01f * vitals->getMaxHP();
     const bool isLow = vitals->getCurrentHP() <= threshold || (survival != nullptr && survival->isIll());
     const bool hasTag = asc->HasMatchingGameplayTag(T_Stats_State_LowHealth);

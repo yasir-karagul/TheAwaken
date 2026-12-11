@@ -28,6 +28,7 @@ public class TheAwaken : ModuleRules
 		});
 		PrivateDependencyModuleNames.AddRange(new string[] { "AssetRegistry" });   // Camera guide step 1: DA_ScreenEffectMapping data check
 		PrivateDependencyModuleNames.Add("MoviePlayer");   // Doc B16: the engine-level loading screen of the MoviePlayer bridge
+		PrivateDependencyModuleNames.AddRange(new string[] { "RHI", "RenderCore" });   // FIX-6: the ShadersReady gate reads the PSO precache counters
 
 		// Doc B17 (settings framework, guide Step 1.2 and 13.x): the monitor list (FDisplayMetrics), the DLSS and
 		// frame generation capability checks, and the audio output device subsystem. DLSSBlueprint and

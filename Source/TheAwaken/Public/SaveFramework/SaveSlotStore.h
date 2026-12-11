@@ -41,4 +41,6 @@ public:
 
     /** Worker thread. Write, carry over, manifest LAST, read back, commit. Fills Job.skippedIdentities. */
     static FGameplayTag executeWriteJob(FS_SaveWriteJob& job);
+    /** Worker thread (FIX-14). Builds each file's bytes (header, CRC, full copy) from its payload and fills its manifest entry. */
+    static void finalizeFiles(FS_SaveWriteJob& job);
 };
