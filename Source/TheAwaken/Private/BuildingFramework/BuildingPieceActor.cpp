@@ -72,6 +72,8 @@ void ABuildingPieceActor::BeginPlay(){
     }
     if(HasAuthority()){
         SetNetCullDistanceSquared(FMath::Square(UBuildingSettings::get()->pieceCullDistanceCm));   // D3 (FIX-4): a long distance, a late base pops
+        SetNetUpdateFrequency(UBuildingSettings::get()->pieceNetUpdateFrequency);   // FIX-22 follow-up: 1 Hz; wakeForChange forces the update
+        SetMinNetUpdateFrequency(FMath::Min(GetMinNetUpdateFrequency(), GetNetUpdateFrequency()));
         goDormant();
         return;
     }
@@ -240,6 +242,7 @@ void ABuildingPieceActor::GetOwnedGameplayTags(FGameplayTagContainer& TagContain
 
 void ABuildingPieceActor::wakeForChange(){
     FlushNetDormancy();   // B01-07: dormant until durability or state changes
+    ForceNetUpdate();     // the piece runs at a low net rate (FIX-22 follow-up): send this change now, not at the next 1 Hz slot
     goDormant();
 }
 

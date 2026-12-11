@@ -26,6 +26,9 @@ public:
     UPROPERTY(Config, EditAnywhere, Category = "Requests", meta = (ClampMin = "50")) float placeRange = 600.0f;
     // D3 (FIX-4): net cull distance of a placed piece and its lines. A base that pops in late is very visible, so it is long. Starting value.
     UPROPERTY(Config, EditAnywhere, Category = "Network", meta = (ClampMin = "0", Units = "cm")) float pieceCullDistanceCm = 20000.0f;
+    // FIX-22 follow-up: how often the host checks a placed piece for changes. A piece is dormant and its changes force an update at once,
+    // so a low rate only lowers the host cost of pieces far away (measured: about half at 1 Hz, same bytes). Starting value.
+    UPROPERTY(Config, EditAnywhere, Category = "Network", meta = (ClampMin = "0.1", Units = "Hz")) float pieceNetUpdateFrequency = 1.0f;
     // Distance from the host's eye to a piece the player demolishes, repairs, refuels or deposits into.
     UPROPERTY(Config, EditAnywhere, Category = "Requests", meta = (ClampMin = "50")) float useRange = 350.0f;
     // Added to both ranges: the client's view and the host's differ by a few centimetres.

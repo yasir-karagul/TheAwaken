@@ -47,6 +47,7 @@ Added the fix-pass section with 12 rows:
 - Wake and sleep (`BlueprintSiteActor`, `BuildingLineActor`, `BuildingPieceActor`) (FIX-5, D3): Writes to replicated values go through `AwakenNet::wakeForWrite`; sites and lines go dormant after BeginPlay; pieces set their cull distance.
 - `BuildingLightPieceActor::applyLightLook`, `BuildingPieceActor::BeginPlay` (FIX-23): Shadows come from `lightCastsShadows`; the mesh nav effect comes from `affectsNavigation`.
 - `hasPlayerBasePieceWithin` (FIX-8): New query used by the AI base-target check.
+- `UBuildingSettings::pieceNetUpdateFrequency` (FIX-22 follow-up, added later): pieces are checked once a second; `wakeForChange` forces the update so changes still go at once.
 
 ## CarryEncumbrance_B07_StepByStepImplementationGuide_TheAwaken.md
 
@@ -84,6 +85,7 @@ Added the fix-pass section with 7 rows:
 - `UCombatVisualSubsystem` (new) (D9): World subsystem that listens to `Cosmetic.Received` and draws the arrow copies and broken arrows.
 - `CombatLibrary` damage-type lookup (SIM-COMBAT-001, OPT-CMB-003): Tag-keyed row cache, rebuilt when the table changes (editor `OnDataTableChanged`).
 - `CombatFrameworkTests.cpp` (SIM-COMBAT-002): The table test fails (AddError) when `DT_DamageTypes` is missing.
+- `CombatSelfTestSpec.cpp` (SIM-COMBAT-002, added later): the damage-order self-test runs as `Awaken.Combat.SelfTest.DamageOrder`.
 - `CombatComponentDamage.cpp` (FIX-20): Per-hit and dodge logs at Verbose.
 
 ## CosmeticEventsEnvironment_B21_StepByStepImplementationGuide_TheAwaken.md
@@ -93,6 +95,7 @@ Added the fix-pass section with 3 rows:
 - `FS_CosmeticEvent` (D7, D9): Three optional fields: `detailId` (FName), `detailVector` (FVector_NetQuantize10), `detailYaw`.
 - Tags (D9): New `Cosmetic.Event.Combat.ArrowLaunched` and `Cosmetic.Event.Combat.ArrowBroken`, both in `getCosmeticEventTags`.
 - `EnvironmentManagerEffects.cpp` (OPT-UI-003): "Quality preset applied" logs at Verbose (it ran per slider step).
+- `Tests/CosmeticEnvironmentTests.cpp` (SIM-ENV-001, added later): NightMinimum clears a new colour curve's default keys first; it passes now.
 
 ## Crafting_R02_StepByStepImplementationGuide_TheAwaken.md
 

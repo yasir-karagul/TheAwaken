@@ -584,14 +584,16 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 | Editor side | not started; list in `FIXPASS_EDITOR_CHANGES.md` |
 | K11 Steam and Epic auth | done in code; portal setup open (editor note section 13) |
 | K7 host handover copy | done; live two-PC check waits for the EOS transport (B20 Step 22) |
-| K34 held life state | done; gap: hold expiring after a bleed-out (needs a real `detachHeldBag`) |
+| K34 held life state | done; gap: hold expiring after a bleed-out. A real `detachHeldBag` would duplicate the bag (previous file keeps it); decision open |
 | SIM-TEST-002/003 co-op tests | done, 9 tests |
 | FIX-22 / D11 | measured, outcome (c) |
 | FIX-9 | deferred: re-measure a collapse first |
 | FIX-10 project-wide relevance owner | open (AI tiers done) |
 | FIX-14 serialization over frames | partial (bytes and CRC on the worker) |
-| SIM-ENV-001 night minimum test | open (fails as before) |
+| SIM-ENV-001 night minimum test | done (test fix: default curve keys) |
+| SIM-COMBAT-002 self-test spec | done (`Awaken.Combat.SelfTest.DamageOrder`, 24 checks pass) |
+| FIX-22 follow-up: piece net rate 1 Hz | done |
 
 ## Build / test log
 - 2026-12-11: editor build passes after every merge. Co-op 9/9, Save 12/12; no test that passed before fails now. Most remaining failures are missing content (difficulty profiles, survival tuning, environment settings, `DT_DamageTypes`).
-
+- 2026-12-11 (follow-ups): build passes. Environment 8/8, Coop 9/9, Combat damage-order 24/24 checks (test marked failed only by missing difficulty profiles), Building 7/11 as before.

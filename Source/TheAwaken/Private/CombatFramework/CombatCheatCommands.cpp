@@ -2,6 +2,7 @@
 // logs one line with its result, and never saves. Registered straight with the console, in the pattern of ProgressionCheatCommands.cpp.
 // When Doc B22's cheat manager exists, move the registration there. Delete this file to remove the commands.
 #include "CombatFramework/CombatComponent.h"
+#include "CombatFramework/CombatSelfTest.h"
 #include "CombatFramework/CombatLibrary.h"
 
 #if !UE_BUILD_SHIPPING
@@ -78,12 +79,15 @@ namespace{
     struct FS_CombatSelfTest{
         int32 passed = 0;
         int32 failed = 0;
+        TArray<FString> failures;   // SIM-COMBAT-002: the automation spec reports each one
+        TArray<FString> skipped;
 
         void expect(const TCHAR* name, bool isOk, const FString& detail){
             if(isOk){
                 passed++;
             }else{
                 failed++;
+                failures.Add(FString::Printf(TEXT("%s (%s)"), name, *detail));
             }
             UE_LOG(LogAwakenCombat, Log, TEXT("SelfTest %s: %s (%s)"), isOk ? TEXT("PASS") : TEXT("FAIL"), name, *detail);
         }
@@ -137,7 +141,7 @@ namespace{
         return vitals != nullptr ? vitals->getCurrentHP() : -1.0f;
     }
 
-    void runSelfTest(UWorld* world){
+    FS_CombatSelfTest runSelfTest(UWorld* world){
         FS_CombatSelfTest run;
         const UDA_CombatTuning& tuning = *UCombatLibrary::getTuning();
         const UDA_HitZoneMultipliers& zones = *UCombatLibrary::getHitZones();
@@ -171,7 +175,8 @@ namespace{
                 for(ACombatTestDummy* made : spawned){
                     made->Destroy();
                 }
-                return;
+                run.expect(TEXT("setup: six dummies spawn"), false, TEXT("a dummy could not be spawned"));
+                return run;
             }
             spawned.Add(dummy);
         }
@@ -278,6 +283,7 @@ namespace{
             deathHandle.Unregister();
         }else{
             UE_LOG(LogAwakenCombat, Warning, TEXT("SelfTest C and E skipped: no message subsystem."));
+            run.skipped.Add(TEXT("C and E: no message subsystem"));
         }
 
         // ---- D: a friendly NPC ----
@@ -286,6 +292,7 @@ namespace{
             run.expect(TEXT("D1 a player cannot damage a friendly NPC"), byPlayer.isRefused && byPlayer.failReason == T_Combat_FailReason_TargetProtected.GetTag(), byPlayer.failReason.ToString());
         }else{
             UE_LOG(LogAwakenCombat, Log, TEXT("SelfTest D1 SKIPPED: no player 0 pawn to act as the attacker"));
+            run.skipped.Add(TEXT("D1: no player 0 pawn"));
         }
         const FS_DamageResult byWorld = UCombatLibrary::applyDamage(dummyD, makeSelfTestEvent(dummyD, nullptr, fall, 10.0f, NAME_None, fromFront));
         run.expect(TEXT("D2 the environment can still hurt a friendly NPC"), !byWorld.isRefused && FMath::IsNearlyEqual(byWorld.amountApplied, 10.0f, 0.01f), FString::Printf(TEXT("refused=%d applied=%.2f"), byWorld.isRefused, byWorld.amountApplied));
@@ -299,6 +306,7 @@ namespace{
             dummy->Destroy();
         }
         UE_LOG(LogAwakenCombat, Log, TEXT("SelfTest finished: %d passed, %d failed"), run.passed, run.failed);
+        return run;
     }
 
     FAutoConsoleCommandWithWorldAndArgs cmdHit(TEXT("Awaken.Combat.Hit"), TEXT("Awaken.Combat.Hit <DamageType> <amount> [bone] [playerIndex]. Host. Damage with NO instigator on a player (default player 0), through the full damage order. Example: Awaken.Combat.Hit DamageType.Fall 10"),
@@ -511,6 +519,22 @@ namespace{
             runSelfTest(world);
         }));
 }
+}
+
+// SIM-COMBAT-002: the same checks as Awaken.Combat.SelfTest, for the automation spec (Tests/CombatSelfTestSpec.cpp).
+FS_CombatSelfTestResult CombatSelfTest::run(UWorld* world){
+    FS_CombatSelfTestResult result;
+    if(world == nullptr || UCombatLibrary::getTuning() == nullptr || UCombatLibrary::getHitZones() == nullptr){
+        result.failures.Add(TEXT("setup: no world, or no combat tuning or hit zone asset"));
+        result.failed = 1;
+        return result;
+    }
+    const CombatCheatCommands::FS_CombatSelfTest checks = CombatCheatCommands::runSelfTest(world);
+    result.passed = checks.passed;
+    result.failed = checks.failed;
+    result.failures = checks.failures;
+    result.skipped = checks.skipped;
+    return result;
 }
 
 #endif

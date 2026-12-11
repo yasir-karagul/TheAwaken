@@ -57,7 +57,6 @@ Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), Dev
 | FIX-10 `URelevanceSubsystem` for players and corpses | AI tiers are done. A project-wide owner is a bigger design step. |
 | FIX-14 serialization spread over frames | Bytes, CRC and manifest moved to the worker. `SaveGameToMemory` still runs on the game thread. |
 | D9 arrow pooling | The host arrow no longer replicates, so a spawn is cheap. Add a pool only if a profile shows it. |
-| SIM-COMBAT-002 self-test spec | Only the table test was fixed. |
 | FIX-22 (how pieces are stored), K11 (Steam and Epic auth), K7 (host handover), K34 (held life state), SIM-TEST-002 (co-op tests) | Separate sessions, as you chose. |
 
 ## Build and test results (2026-12-11)
@@ -84,6 +83,19 @@ Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), Dev
 | Checkpoint and Respawn | B02 | K34: tests only (`Awaken.Checkpoint.Away (K34)`); B02 code unchanged. | `4b99dcf` |
 | Co-op tests (new folder `Private/CoopTests`) | — | SIM-TEST-002/003: a PIE host plus 2 guests harness and 8 tests (`Awaken.Coop.*`) for net wake, owner-only vitals, cut trees, integrity score, arrows and debris. FIX-22 added `Awaken.Coop.Measure.PieceStorage`. | `b8d061a`, `dbc87f4` |
 | Building (measurement only) | B01 | FIX-22 / D11 measured: 2,000 pieces give a 234–238 KB join burst and about 1 ms host time for far pieces. Outcome (c): pieces stay one actor each. Report: `OptReports/FIX22_PIECE_STORAGE_MEASURE.md`. No Building code changed. | `dbc87f4` |
+
+## Follow-ups done on 2026-12-11 (after the merges)
+
+| Framework | Doc | What changed | From |
+|---|---|---|---|
+| Building | B01 | New `UBuildingSettings::pieceNetUpdateFrequency` (1 Hz). Placed pieces use it on the host; `wakeForChange` calls `ForceNetUpdate`, so a change is still sent at once. | FIX-22 follow-up |
+| Combat | R03 | The damage-order self-test now also runs as the automation test `Awaken.Combat.SelfTest.DamageOrder` (new `CombatSelfTest.h`, `Tests/CombatSelfTestSpec.cpp`; `runSelfTest` returns its results). | SIM-COMBAT-002 |
+| Cosmetic Events and Environment | B21 | Test only: `Awaken.Environment.NightMinimum` cleared the default keys of a new `UCurveLinearColor` before adding its own. The game code was right. | SIM-ENV-001 |
+| Session Lobby | B20 | Not changed. A real `detachHeldBag` was not built; see below. | K34 gap |
+
+Results: the build passes. Environment 8/8 (NightMinimum passes now). Coop 9/9 (pieces report 1 Hz). Combat: the 24 damage-order checks all pass (D1 skipped, no player pawn in the fixture); the test is still marked failed only by the missing difficulty profiles' error logs, like every world test, and `DamageTypeTable` fails until `DT_DamageTypes` exists. Building 7/11, as before.
+
+**K34 gap, not built:** a real `detachHeldBag` would create the world bag at the bleed-out and take it out of the held character. But when the hold then expires, nothing is written (R13 3.3), and a player who left Downed returns from their previous Character file, which still has the bag. The bag would exist twice. Waiting on a decision.
 
 Test results after all merges: the build passes. `Awaken.Coop.*` 9/9, `Awaken.Save.*` 12/12, Session Lobby and Handshake pass with their new tests. No test that passed before fails now. K34's 5 new Checkpoint tests fail only on the missing-content error logs (difficulty profiles, survival tuning asset), with no failed check, like every Checkpoint world test.
 

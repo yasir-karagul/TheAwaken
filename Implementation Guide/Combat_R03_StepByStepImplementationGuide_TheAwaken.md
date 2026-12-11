@@ -34,6 +34,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `UCombatVisualSubsystem` (new) | World subsystem that listens to `Cosmetic.Received` and draws the arrow copies and broken arrows. Not created on a dedicated server. | D9 |
 | `CombatLibrary` damage-type lookup | Tag-keyed row cache, rebuilt when the table changes (editor `OnDataTableChanged`). A missing row for Melee, Projectile or Explosion counts as an attack and logs an Error (and an ensure outside shipping). | SIM-COMBAT-001, OPT-CMB-003 |
 | `CombatFrameworkTests.cpp` | The table test fails (AddError) when `DT_DamageTypes` is missing. | SIM-COMBAT-002 |
+| `CombatSelfTest.h` (new, Private), `CombatCheatCommands.cpp`, `Tests/CombatSelfTestSpec.cpp` (new) | The damage-order checks of `Awaken.Combat.SelfTest` now also run as the automation test `Awaken.Combat.SelfTest.DamageOrder` in the inventory fixture world. Both call the same `runSelfTest`, which now returns the passed, failed and skipped checks. D1 (needs a player pawn) is reported as skipped in the fixture; the console command in PIE still covers it. | SIM-COMBAT-002 |
 | `CombatComponentDamage.cpp` | Per-hit and dodge logs at Verbose. | FIX-20 |
 
 ---

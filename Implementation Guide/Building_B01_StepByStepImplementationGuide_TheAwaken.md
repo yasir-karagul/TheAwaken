@@ -17,6 +17,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | Wake and sleep (`BlueprintSiteActor`, `BuildingLineActor`, `BuildingPieceActor`) | Writes to replicated values go through `AwakenNet::wakeForWrite`; sites and lines go dormant after BeginPlay; pieces set their cull distance. | FIX-5, D3 |
 | `BuildingLightPieceActor::applyLightLook`, `BuildingPieceActor::BeginPlay` | Shadows come from `lightCastsShadows`; the mesh nav effect comes from `affectsNavigation`. | FIX-23 |
 | `hasPlayerBasePieceWithin` | New query used by the AI base-target check. | FIX-8 |
+| `UBuildingSettings::pieceNetUpdateFrequency` (new, 1 Hz), `BuildingPieceActor::BeginPlay`, `wakeForChange` | A placed piece is checked for changes once a second instead of 100 times. `wakeForChange` calls `ForceNetUpdate`, so a change is still sent at once. FIX-22 measured about half the host cost of far pieces, with the same bytes. | FIX-22 follow-up |
 
 ---
 
