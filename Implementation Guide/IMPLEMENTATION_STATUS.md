@@ -572,3 +572,26 @@ See the report, sections 5 and 7. Main open items: two-player check; NPC mesh, v
 
 ## Imported FAB assets
 None.
+
+# Implementation Status — Fix pass 2026-12 (DECISIONS D1 to D12)
+
+Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), `b8d061a` (co-op tests), `4b99dcf` (K34), `dbc87f4` (FIX-22), plus guide and note commits.
+
+## Sections
+| Item | State |
+| --- | --- |
+| D1 to D12 code changes | done (see `FIXPASS_FRAMEWORKS_CHANGED.md`) |
+| Editor side | not started; list in `FIXPASS_EDITOR_CHANGES.md` |
+| K11 Steam and Epic auth | done in code; portal setup open (editor note section 13) |
+| K7 host handover copy | done; live two-PC check waits for the EOS transport (B20 Step 22) |
+| K34 held life state | done; gap: hold expiring after a bleed-out (needs a real `detachHeldBag`) |
+| SIM-TEST-002/003 co-op tests | done, 9 tests |
+| FIX-22 / D11 | measured, outcome (c) |
+| FIX-9 | deferred: re-measure a collapse first |
+| FIX-10 project-wide relevance owner | open (AI tiers done) |
+| FIX-14 serialization over frames | partial (bytes and CRC on the worker) |
+| SIM-ENV-001 night minimum test | open (fails as before) |
+
+## Build / test log
+- 2026-12-11: editor build passes after every merge. Co-op 9/9, Save 12/12; no test that passed before fails now. Most remaining failures are missing content (difficulty profiles, survival tuning, environment settings, `DT_DamageTypes`).
+

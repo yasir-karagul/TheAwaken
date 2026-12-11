@@ -239,3 +239,10 @@ Added the fix-pass section with 1 row:
 
 - `CheckpointRespawn_B02_StepByStepImplementationGuide_TheAwaken.md`: one row (CP9.6 away-death resolver; B20's `USessionHeldLifeBook` is now the registered resolver; tests `Awaken.Checkpoint.Away (K34)`).
 - `SessionLobby_B20_StepByStepImplementationGuide_TheAwaken.md`: one row (`runLeave` captures the life state; `USessionHeldLifeBook`; `applyHeldLifeState` after the player restore).
+
+## Added after the merges (K11, K7)
+
+- `SessionHandshake_B05_StepByStepImplementationGuide_TheAwaken.md`: one row in the fix-pass table (K11), and a "K11 done" block under "Step 11. The Steam and Epic providers" (identity, guest token, host checks, new files and settings, build flags, the setup to ship, what is still open).
+- `SessionLobby_B20_StepByStepImplementationGuide_TheAwaken.md`: one row in the fix-pass table (K7); a "Built (K7)" block at the end of Step 18.1; conflict 6 marked settled in section 3 and in the open questions (every file of the copy is restamped, Doc R13 3.10).
+- The section files the sessions left (`*_GuideSection.md`) were pasted in and deleted.
+

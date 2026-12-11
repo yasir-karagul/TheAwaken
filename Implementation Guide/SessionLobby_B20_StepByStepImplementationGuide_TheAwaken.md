@@ -10,6 +10,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 |---|---|---|
 | `USessionSubsystem::abandonGuestJoin` | Fails the JoinSession cover (`T_Session_EndReason_ConnectionLost`) when it is up and not already failed. | SIM-LOAD-002 |
 | Step 13 `runLeave`, Step 10 return, new `USessionHeldLifeBook` | Before the leave's cleanups, B20 captures the life state (`UCheckpointSubsystem::captureHeldLifeState`). When Save stores the held character, the book keeps that life state for the same hold (`awayHoldSeconds`, real time). The book is B02's `IBPI_AwayDeathResolver`: the kept Downed pawn's outcome (bled out, or revived by a teammate) is stored next to it. After B06's player restore succeeds (P6), `AAwakenGameMode::beginPlayerRestore` calls `USessionSubsystem::applyHeldLifeState`: a stored outcome goes to `resolveReturnedPlayer` (bled out: the bag drops at the death spot and the respawn runs; revived: `DownedRevivePercent`), otherwise a non-Healthy state goes to `restoreHeldLifeState` (still Downed with the same absolute bleed-out end, still Restrained, the respawn under way). The entry is dropped when the hold ends (expiry, remove, ban, Start Again, a leave without a hold), but kept on a `RestoreFailed` leave, where Save keeps its held character too. The life state still replicates to everyone (`UPlayerLifeComponent`, unchanged). | K34 |
+| `exportHandoverCopy`, `importHandoverCopy`, `FSaveSlotStore::writeHandoverExport` / `installHandoverSet` / `makeUniqueSlotName` | K7 done: the B20 3.10 handover copy is built. Every file of the copy is restamped with the new WorldID (conflict 6 settled). See the note at the end of Step 18.1. | K7 |
 
 ---
 
@@ -67,7 +68,7 @@ These are not mine to settle. Each one is handled in the guide in the way shown.
 3. **`Session.Removed`** is in B20 section 6 but is missing from the Tag Registry list. Add it.
 4. **The claim channel.** B05 says B20 carries the guest's claim and the host's verdict ("step 13") and never says how. *Guide:* the transport of Step 6.
 5. **The store account id.** `FS_PeerAuthToken` needs the Steam id the guest holds. `UPlatformAuthProvider` has no accessor. *Guide:* add `getLocalStoreAccountId()` (Step 12).
-6. **Handover WorldID.** B20 3.10 stamps the new WorldID on files "written into" the copy. Character files of players who are neither connected nor held are only copied, so they keep the old WorldID and count as "no file". *Guide:* flagged in Step 18; needs a designer answer.
+6. **Handover WorldID.** *Settled by Doc R13 3.10 ("every file in it is stamped with it"): carried files are restamped (K7, 2026-12-11).*
 7. **Locked servers.** "Friends on Steam or Epic" means two friend lists mapped to EOS ids. *Guide:* the transport caches the set (Step 6, 22).
 8. **Pause rule.** `LocalUIManager::updatePause` tests `NM_Standalone`. *Guide:* replace with `isCoopSession()` (Step 20).
 9. **Tag Registry.** It still lists `Loading.Reason.WorldToMenu` and `BootToMenu`, and does not list `Session.PlayerIdentity.Replicated`. *Guide:* update the registry; nothing changes in code.
@@ -2462,6 +2463,15 @@ How to build `exportHandoverCopy` with the least change: add a small `FS_Capture
 
 > **Decision needed (conflict 6).** Character files of players who are neither connected nor held are carried over by file copy, so they keep the **old** WorldID and count as "no file" under the new one. B20 3.10 stamps only files "written into" the copy. Recommended: re-stamp them too, by loading each file header and rewriting it into the export. Ask the designer before you build the export.
 
+> **Built (K7, 2026-12-11).** The two copy functions are no longer stubs. Session code did not change: `handleHandoverResponse` and `finishHandoverReceive` already call them.
+>
+> - **Conflict 6 is settled by Doc R13 3.10**, which says that every file of a handover copy is stamped with the new WorldID. So the Character files of players who are neither connected nor held are **restamped** too. Only the header's WorldID and counter change; the payload, schema, build and write time stay the same (`FSaveFileIO::restampFile`), so an older file still migrates when it is restored.
+> - **`exportHandoverCopy`** (host): refuses with `NotAuthority`, `NoActiveSlot` or `SaveInProgress`. It runs `captureSet` with a new `stampWorldId` parameter (a save passes `activeWorldID`; the export passes a new GUID and counter 1). Then `FSaveSlotStore::writeHandoverExport` writes one flat, whole set to `<Saved>/SessionHandover/Export_<guid>`: the files the capture wrote, the carried Character files read from the active slot's `Current` and restamped, and `Manifest.json` last. It then reads the set back. A carried file that is damaged or missing is left out of the copy and logged; the old slot is only read. A file from another game version is copied as it is. The wire manifest lists every file, `Manifest.json` included, with its size and md5, plus `totalBytes`, `newWorldId` and `suggestedSlotName` (`<slot>_Handover`). The active slot, `activeWorldID` and the counter do not change.
+> - **The copy holds the whole Character set**, as B20 3.10 says. `playersToInclude` is used only to log a session player who has no file in the copy (they start as a new character on the new host).
+> - **`importHandoverCopy`** (new host): checks that the folder holds exactly the manifest's files (flat names only) and that every size and md5 matches. It picks a free slot name with `FSaveSlotStore::makeUniqueSlotName` (`<slot>_Handover`, then `_2`, `_3` and so on, never a listed slot or one with files). Then `FSaveSlotStore::installHandoverSet` moves the folder to that slot's `Staging_1`, checks the whole set and that its WorldID is `newWorldId`, writes the slot name into its manifest and commits it as `Current`. On any failure the new slot folder is deleted (both or neither). The slot is not loaded here: Game Flow loads it when the new host starts the session (Step 18.3).
+> - **Tests:** `Awaken.Save.HandoverRestamp`, `Awaken.Save.HandoverExportSet`, `Awaken.Save.HandoverInstall`, `Awaken.Save.HandoverSlotName`, and `Awaken.SessionLobby.HandoverRoundTrip`. The round trip covers export, transfer, import, a second copy (`_2`), a tampered copy (refused, no slot), and loading the copy: both guests are returning players with the same CharacterID and the same bytes, the old slot is unchanged, and the old host's WorldID and counter are unchanged.
+> - **Not covered by the automated tests:** connected players (captured from their PlayerState) and held states need a real co-op session. They go through the same `captureSet` lines, with `header.worldID = stampWorldId`. Run them by hand with Step 18's checks once the EOS transport (Step 22) works.
+
 ### 18.2 The wire
 
 Add to `USessionRelayComponent`:
@@ -2705,7 +2715,7 @@ The review added one site and changed one. The kick for a guest whose restore fa
 
 ### Questions for you
 
-1. **Handover and unconnected characters** (conflict 6): re-stamp every Character file in the copy, or only the ones the capture writes?
+1. **Handover and unconnected characters** (conflict 6): *settled (K7, 2026-12-11): every Character file in the copy is restamped, per Doc R13 3.10.*
 2. **Password and the lobby** (Step 12 known limit): is it acceptable that a wrong password shows only after the host starts?
 3. **Reconnect model (G5, SPEC CHANGE).** B20 3.8 (S1-F08) is designer-approved: the newest connection gets the existing pawn and no hold is created. This guide runs hold-then-restore instead, because the state lives on the PlayerState, which the engine destroys with the old controller. Do you approve the change, or must the existing pawn be handed over? The second option needs the old PlayerState kept alive and handed over with it, which is real extra work.
 4. **The invite secret** (G2): one secret for the whole session, so a leaked link stays valid until the host closes the server. Do you want a Reset Link button later?

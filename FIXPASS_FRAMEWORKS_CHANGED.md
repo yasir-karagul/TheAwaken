@@ -71,3 +71,19 @@ Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), Dev
   - Every other result is the same as the baseline. Most of the failing world tests fail on missing content (difficulty profiles, survival tuning asset, environment settings), not on code. They should pass once the editor steps in `FIXPASS_EDITOR_CHANGES.md` sections 2 and 3 are done.
   - Still failing, as in the baseline: `Awaken.Environment.NightMinimum` (SIM-ENV-001). The function looks right; the suspect is `UCurveLinearColor::GetLinearColorValue` adjusting the test's flat colour curve. Needs a debugger look.
 - `graphify update .` run.
+
+## Added by the separate sessions (merged into `yasir`, 2026-12-11)
+
+| Framework | Doc | Changed because | Merge |
+|---|---|---|---|
+| Session Handshake | B05 | K11: real player authentication. Guests are verified with an EOS Connect ID token, plus a Steam ticket and licence check on a Steam host. The verified EOS Product User Id is the PlayerIdentity. New `PlatformAuthRules`, `EosConnectAuth`; `USteamAuthProvider` now derives from `UEosAuthProvider`; new settings `allowedGuestStores`, `allowedEosClientIds`, `eosDeploymentId`, `requireSteamTicketOnSteamHost`, `steamTicketWaitSeconds`. | `5d5d573` |
+| Project (build) | — | K11: `TheAwaken.uproject` enables `EOSShared` and `SteamShared`; `TheAwaken.Build.cs` links EOS and Steamworks only when those plugins are on (`AWAKEN_WITH_EOS`, `AWAKEN_WITH_STEAMWORKS`). | `5d5d573` |
+| Save | R13 | K7: handover copy (`writeHandoverExport`, `installHandoverSet`, `makeUniqueSlotName`, `FSaveFileIO::restampFile`, `captureSet` gained `stampWorldId`). At the merge, `writeHandoverExport` was made to finalize the job first (FIX-14). | `ed79001` |
+| Session Lobby | B20 | K7: `exportHandoverCopy` and `importHandoverCopy` built. K34: new `USessionHeldLifeBook` (keeps an away player's life state for the hold, and is Checkpoint's away-death resolver); `runLeave` captures it; `applyHeldLifeState` after the player restore. | `ed79001`, `4b99dcf` |
+| Game Framework Class Table | B19 | K34: `AAwakenGameMode::beginPlayerRestore` calls `applyHeldLifeState`. | `4b99dcf` |
+| Checkpoint and Respawn | B02 | K34: tests only (`Awaken.Checkpoint.Away (K34)`); B02 code unchanged. | `4b99dcf` |
+| Co-op tests (new folder `Private/CoopTests`) | — | SIM-TEST-002/003: a PIE host plus 2 guests harness and 8 tests (`Awaken.Coop.*`) for net wake, owner-only vitals, cut trees, integrity score, arrows and debris. FIX-22 added `Awaken.Coop.Measure.PieceStorage`. | `b8d061a`, `dbc87f4` |
+| Building (measurement only) | B01 | FIX-22 / D11 measured: 2,000 pieces give a 234–238 KB join burst and about 1 ms host time for far pieces. Outcome (c): pieces stay one actor each. Report: `OptReports/FIX22_PIECE_STORAGE_MEASURE.md`. No Building code changed. | `dbc87f4` |
+
+Test results after all merges: the build passes. `Awaken.Coop.*` 9/9, `Awaken.Save.*` 12/12, Session Lobby and Handshake pass with their new tests. No test that passed before fails now. K34's 5 new Checkpoint tests fail only on the missing-content error logs (difficulty profiles, survival tuning asset), with no failed check, like every Checkpoint world test.
+

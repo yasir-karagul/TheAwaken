@@ -114,4 +114,17 @@ Presentation, UI and loading content (K56, K64, K1): sounds, VFX, widgets, the c
 ## 12. Not editor work, listed so it is not missed
 
 - Measure the collapse stutter again before doing FIX-9 (deferred by you).
-- Measure 2,000 placed pieces (D11, FIX-22) before choosing how pieces are stored.
+- ~~Measure 2,000 placed pieces (D11, FIX-22)~~: done, outcome (c), pieces stay one actor each (`OptReports/FIX22_PIECE_STORAGE_MEASURE.md`).
+
+## 13. Platform setup for Steam and Epic (K11)
+
+The code verifies players (K11), but it needs your store portal ids, which are not in the repo. Per store build:
+
+| Do | Where |
+|---|---|
+| Enable `OnlineSubsystemEOS` and `SocketSubsystemEOS`; for the Steam build also `OnlineSubsystemSteam`. | Plugins |
+| Set `DefaultPlatformService=EOS`; the Steam build adds `NativePlatformService=Steam`. | `DefaultEngine.ini` (per build) |
+| Fill the EOS artifact settings: product, sandbox, deployment, client id and secret. Steam login goes through EOS Connect; the Epic build uses Epic Account Services. | Project Settings → Epic Online Services |
+| Set **Provider Class** to `SteamAuthProvider` or `EosAuthProvider`, and fill `allowedEosClientIds` (and `eosDeploymentId`). | Project Settings → Awaken → Session Handshake |
+
+Until this is done, every real join check fails closed; the dev door (`Awaken.Handshake.DevAdmitAll`, Null provider) still works for testing.
