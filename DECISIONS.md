@@ -346,6 +346,8 @@ The actor constructors read the field, so changing the mode needs no code change
 
 **Decision: measure placed pieces first (the recommendation). If 2,000 pieces cost more than a few ms of host time or a 250 KB join burst, choose (a) together with the planned world streaming (Doc02 18.1). If the result is below that, the pieces stay as they are (c), to be confirmed at the test.**
 
+**Measured (2026-12-11, `OptReports/FIX22_PIECE_STORAGE_MEASURE.md`): (c) by the thresholds.** 2,000 pieces, one guest: join burst 234 to 238 KB (117 B per piece, just under 250 KB). Host +0.01 to +0.13 ms per frame with the pieces dormant near the guest, +0.9 to +1.2 ms while they are far from a guest (a piece a guest has never seen is checked every frame; about 0.5 ms per 1,000 pieces). Both grow in a straight line: 4,000 pieces gave 447 KB and +2.3 ms. Pieces stay one actor per piece. Confirm at the test. Follow-up inside (c): piece update rate from data (1 Hz halved the far cost).
+
 **What it controls:** how every placed building piece exists in the game. Card FIX-22 (OPT-BLD-006), Batch 9. The findings mark it DECIDE-NOW: decide before more frameworks hang off the piece actor. It does not change the no-cap decision on placed pieces.
 
 **Today (OPT-BLD-006, suspected, not measured):**
