@@ -328,6 +328,10 @@ void AAwakenGameMode::beginPlayerRestore(APlayerController* player){
     // Doc B06 3.6 P1 to P6. P3 spawns with RestartPlayerAtTransform, never with the default start.
     const FS_GameFlowResult result = gameFlow->restorePlayer(this, player);
     if(result.success){
+        // K34 (Doc B02 CP9.6, B20): a player back inside the hold gets the life state they left in, or their kept pawn's outcome.
+        if(USessionSubsystem* session = getSession()){
+            session->applyHeldLifeState(player);
+        }
         // Doc B15 3.4: a player placed inside a volume gets no reliable overlap event. Step P6 has run (GroundReady, the cover lifts) and the unlock set
         // is restored, so prerequisites are judged on the restored set. This is the place Doc B15 3.4 names for the call.
         AAreaTriggerVolume::recheckPlayer(this, player->GetPawn());
