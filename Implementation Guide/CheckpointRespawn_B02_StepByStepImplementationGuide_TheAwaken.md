@@ -9,6 +9,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `UDA_CheckpointRules` | New: `bagRestMode`, `bagLowRateHz`, `bagCullDistanceCm` (0 = engine default). | D2, D3 |
 | `resetForNewCharacter` | Called by Game Flow before a new character spawns. | K5 |
 | `CheckpointSpec.cpp` | Expects the "is Friendly inside dungeon" error once. | SIM-CHK-001 |
+| CP9.6, `IBPI_AwayDeathResolver`, `UStubAwayDeathResolver` | The CP9.6 calls are made, by B20. `captureHeldLifeState` runs at every leave, `restoreHeldLifeState` or `resolveReturnedPlayer` at the return inside the hold. B20's `USessionHeldLifeBook` is the registered resolver, so the stub is only used where no `USessionSubsystem` exists. B02 code did not change. `detachHeldBag` still answers false, which is the contract's fallback: a pawn that bled out while away drops its bag on the return, from the restored inventory, at the stored death spot. Tests: `Awaken.Checkpoint.Away (K34)` (5 cases). | K34 |
 
 ---
 

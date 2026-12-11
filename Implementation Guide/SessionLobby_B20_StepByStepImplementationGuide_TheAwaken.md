@@ -9,6 +9,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | Where (class / file) | What is different now | From |
 |---|---|---|
 | `USessionSubsystem::abandonGuestJoin` | Fails the JoinSession cover (`T_Session_EndReason_ConnectionLost`) when it is up and not already failed. | SIM-LOAD-002 |
+| Step 13 `runLeave`, Step 10 return, new `USessionHeldLifeBook` | Before the leave's cleanups, B20 captures the life state (`UCheckpointSubsystem::captureHeldLifeState`). When Save stores the held character, the book keeps that life state for the same hold (`awayHoldSeconds`, real time). The book is B02's `IBPI_AwayDeathResolver`: the kept Downed pawn's outcome (bled out, or revived by a teammate) is stored next to it. After B06's player restore succeeds (P6), `AAwakenGameMode::beginPlayerRestore` calls `USessionSubsystem::applyHeldLifeState`: a stored outcome goes to `resolveReturnedPlayer` (bled out: the bag drops at the death spot and the respawn runs; revived: `DownedRevivePercent`), otherwise a non-Healthy state goes to `restoreHeldLifeState` (still Downed with the same absolute bleed-out end, still Restrained, the respawn under way). The entry is dropped when the hold ends (expiry, remove, ban, Start Again, a leave without a hold), but kept on a `RestoreFailed` leave, where Save keeps its held character too. The life state still replicates to everyone (`UPlayerLifeComponent`, unchanged). | K34 |
 
 ---
 
