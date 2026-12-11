@@ -1,4 +1,17 @@
 # TheAwaken — Doc B02 Step-by-Step Implementation Guide
+## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
+
+This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**, and the rows below say what changed and why. The editor side is in `FIXPASS_EDITOR_CHANGES.md`; the list of all frameworks changed is in `FIXPASS_FRAMEWORKS_CHANGED.md`.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `DeathBagActor` | Has a `UAwakenNetRestComponent`: it sleeps at rest (new BeginPlay) and `wakeAndMove` wakes it when resettled. `DeathBagSubsystem` calls `wakeAndMove`. | D2, FIX-4 |
+| `UDA_CheckpointRules` | New: `bagRestMode`, `bagLowRateHz`, `bagCullDistanceCm` (0 = engine default). | D2, D3 |
+| `resetForNewCharacter` | Called by Game Flow before a new character spawns. | K5 |
+| `CheckpointSpec.cpp` | Expects the "is Friendly inside dungeon" error once. | SIM-CHK-001 |
+
+---
+
 ## Checkpoint & Respawn Framework (death branching, Downed and revive, Enemy and Friendly checkpoints, the arrival wait, Restrained and escape, the death bag)
 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints

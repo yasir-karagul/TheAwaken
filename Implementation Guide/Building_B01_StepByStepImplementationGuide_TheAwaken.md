@@ -1,4 +1,25 @@
 # TheAwaken — Doc B01 Step-by-Step Implementation Guide
+## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
+
+This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**, and the rows below say what changed and why. The editor side is in `FIXPASS_EDITOR_CHANGES.md`; the list of all frameworks changed is in `FIXPASS_FRAMEWORKS_CHANGED.md`.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `UBuildingSubsystem` collapse (`tickIntegrity`, `takeDownRecord`, `finishTakedown`, `drainTakedowns`) | Records of a fallen batch are removed at once; the views (actor removal, contents, damage, messages, logs) are taken down `takedownsPerFrame` (16) per frame. `flushIntegrity` no longer drains views; `clearAll` drains everything. | D7, FIX-12 |
+| Build requests during a collapse | `requestPlacePiece`, demolish and `requestPlaceBlueprint` are refused with `InUse` while `isCollapseInProgress()`. | D7 rule 8 |
+| Debris | `ABuildingDebrisActor` no longer replicates. Each machine spawns its own from `Cosmetic.Event.Building.PieceCollapsed` (`onCosmeticReceived`), skipped past `debrisMaxDistanceCm` (10000) and on a dedicated server. Debris does not affect navigation. | D7 rules 3, 6 |
+| `UDA_BuildingPieceDefinition` | New fields: `collapseOutcome` (`Break` / `Recover`), `collapseRecoverPercent`, `affectsNavigation` (default true), `lightCastsShadows` (default false). A `Recover` piece drops its materials (never more than the demolish refund) as loose items. | D7, FIX-23 |
+| `E_CollapseOutcome` | New enum in `E_BuildingFramework.h`. | D7 |
+| Integrity score (`BuildingPieceActor`, `UBuildingSubsystem`, `BPC_BuildComponent`) | `currentIntegrityScore` is no longer replicated; only `integrityState` is. A client asks the host (`serverRequestIntegrityScores`, at most 64 ids, rate-limited and range-checked) and caches the answer for 2 s; until then it estimates from the state. | D8, FIX-13 |
+| `FBuildingSupportGraph::predictFallingIfRemoved` | Copies only the connected part of the graph, unless a recompute is running. | OPT-BLD-002 |
+| `movePiece` | Rebuilds the view with `spawnViewFor` instead of `SetActorTransform`. | OPT-BLD-005 |
+| `UBuildingSettings` | New: `pieceCullDistanceCm` (20000), `takedownsPerFrame` (16), `debrisMaxDistanceCm` (10000). | D3, D7 |
+| Wake and sleep (`BlueprintSiteActor`, `BuildingLineActor`, `BuildingPieceActor`) | Writes to replicated values go through `AwakenNet::wakeForWrite`; sites and lines go dormant after BeginPlay; pieces set their cull distance. | FIX-5, D3 |
+| `BuildingLightPieceActor::applyLightLook`, `BuildingPieceActor::BeginPlay` | Shadows come from `lightCastsShadows`; the mesh nav effect comes from `affectsNavigation`. | FIX-23 |
+| `hasPlayerBasePieceWithin` | New query used by the AI base-target check. | FIX-8 |
+
+---
+
 ## Building Framework (freeform pieces, the support graph, collapse, demolition and refunds, prebuilt blueprints, lights, ropes, ladders, saving)
 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints

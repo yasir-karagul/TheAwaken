@@ -1,4 +1,18 @@
 # TheAwaken — Doc R01 Step-by-Step Implementation Guide
+## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
+
+This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**, and the rows below say what changed and why. The editor side is in `FIXPASS_EDITOR_CHANGES.md`; the list of all frameworks changed is in `FIXPASS_FRAMEWORKS_CHANGED.md`.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `ALooseItemActor` | Has a `UAwakenNetRestComponent` (sleeps at rest, about 10 Hz while moving); wakes in `setEntry` and `reduceQuantity`; cull distance from the definition or the class default. | D2, D3, FIX-4 |
+| `UInventorySettings` | `defaultLooseLifetimeSeconds` = 0 (no lifetime). New: `looseItemRestMode`, `looseItemMovingNetRate` (10), `looseItemLowRateHz` (2), `looseItemCullDistanceCm` (6500). | D2, D3 |
+| `UDA_ItemDefinition` | New `looseCullDistanceCm` (0 = class default). | D3 |
+| `ULooseItemSpawner` | Spawns at the same point in the same frame are spread on a golden-angle spiral. | OPT-INV-002 |
+| `UBFL_InventoryBag::startNewCharacter` | Called by Game Flow for a new character. | K5 |
+
+---
+
 ## Item & Inventory Framework (items, the bag, containers, hotbar, held item, staging, spoilage, the Bagless state)
 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints

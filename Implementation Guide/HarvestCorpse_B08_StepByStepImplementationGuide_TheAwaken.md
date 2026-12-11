@@ -1,4 +1,16 @@
 # TheAwaken — Doc B08 Step-by-Step Implementation Guide
+## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
+
+This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**, and the rows below say what changed and why. The editor side is in `FIXPASS_EDITOR_CHANGES.md`; the list of all frameworks changed is in `FIXPASS_FRAMEWORKS_CHANGED.md`.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `HarvestableCorpseActor` | Has a `UAwakenNetRestComponent`. `setCorpseState` wakes; Carried and `startSettleChecks` call `notifyMoving`; `checkSettled` calls `notifyRested`. | D2, FIX-4 |
+| `UHarvestSettings` | New: `corpseRestMode`, `corpseLowRateHz`, `corpseCullDistanceCm` (6500). | D2, D3 |
+| Cut trees | The carrier is now a fast array (see B19); `pushCutTrees` is unchanged. | FIX-17 |
+
+---
+
 ## Harvest & Corpse Framework (enemy corpses, the deterministic harvest, carrying a body, despawn, felling trees and their regrowth)
 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints

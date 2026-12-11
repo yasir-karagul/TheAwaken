@@ -2,6 +2,20 @@
 
 Step-by-step build guide · Unreal Engine 5.8 · Written from Framework\_v14 (Doc R07 and the documents it depends on) · Code follows Doc02 §20 · Version 3: checked against the TheAwaken project source a second time
 
+## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
+
+This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**, and the rows below say what changed and why. The editor side is in `FIXPASS_EDITOR_CHANGES.md`; the list of all frameworks changed is in `FIXPASS_FRAMEWORKS_CHANGED.md`.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `UCharacterAnimationSettings` | Caches `climbKindByTag` and `weaponSetByType` (cleared in `resetForTest`). | FIX-11 |
+| `AwakenAnimInstance` | Caches the carry component and the look-target source; refreshes the climb set only when the climb kind changes. | FIX-11 |
+| `AwakenMovementComponent::onLanded` | Fall damage is applied on the next tick (weak lambda), not inside the landing callback. | FIX-15 |
+| `DA_MovementTuning`, `AwakenCharacter::startRagdoll` | New `ragdollSleepAfterSeconds` (5). The ragdoll pauses animation and is put to sleep after that time. | FIX-15 |
+| `ClimbPointActor`, `ClimbablePieceActor` | Wake before writes; climb points go dormant after BeginPlay. | FIX-5 |
+
+---
+
 ## 1. How to use this guide
 
 This guide turns Doc R07 into an ordered build. It changes no design decision. Where the documents are silent, contradict each other or carry stale text, section 2 says so. Anything the guide has to invent is marked **PROPOSED (guide)** so it can be logged in the Index (Doc00 7.3). Version 2 also checks the guide against the project source (TheAwaken.zip). Where the project already holds a class, a folder, a property or a tag, this guide uses it and says so. Section 2.1 lists what exists and what does not yet. Version 3 repeats the check against the same source, now with every file read, and corrects what that found: rows 30 to 41 of section 2, and the rows of section 2.1 that were added.

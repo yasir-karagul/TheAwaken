@@ -1,4 +1,15 @@
 # TheAwaken — Doc B07 Step-by-Step Implementation Guide
+## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
+
+This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**, and the rows below say what changed and why. The editor side is in `FIXPASS_EDITOR_CHANGES.md`; the list of all frameworks changed is in `FIXPASS_FRAMEWORKS_CHANGED.md`.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `UCarryComponent.cpp` | Uses a local `findMessageRouter()` (world valid, not tearing down, game world) instead of `HasInstance` / `Get`. | SIM-CARRY-001 |
+| `AThrownItemActor` constructor | Net update rate 20 Hz, minimum 10 Hz (was the 100 Hz default). | D9, FIX-18 |
+
+---
+
 ## Carry & Encumbrance Framework (heavy items in the hands, carry slots, drop, throw, forced drops)
 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints

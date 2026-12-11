@@ -2,6 +2,16 @@
 
 Step-by-step build guide · Unreal Engine 5.8 · Written from Doc R14 (with every amendment up to Index A110) and the documents it touches · Code follows Doc02 §20 · Version 2: checked against the TheAwaken project source (branch yasir, after Doc R07) and against the Doc B12 implementation guide in this folder, then corrected after an independent review (nothing acts before GameFlow.WorldRestored, seam and save unregistration, friendly placement and streaming, guard rings, the fill result, spawn point reuse)
 
+## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
+
+This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**, and the rows below say what changed and why. The editor side is in `FIXPASS_EDITOR_CHANGES.md`; the list of all frameworks changed is in `FIXPASS_FRAMEWORKS_CHANGED.md`.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `USpawnSubsystem` (.h/.cpp) | Listeners capture a weak `this`; unregistering goes through a cached router. | SIM-SPAWN-001 |
+
+---
+
 ## 1. How to use this guide
 
 This guide turns Doc R14 into an ordered build. It changes no design decision. Where the documents are silent, contradict each other or carry stale text, section 2 says so. Anything the guide has to invent is marked **PROPOSED (guide)** so it can be logged in the Index (Doc00 7.3). Where the project already holds a class, a field, a seam or a tag, the guide uses it and says so (section 2.1).

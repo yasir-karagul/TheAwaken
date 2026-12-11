@@ -2,6 +2,16 @@
 
 Oct 24, 2026 · @Silver · Revised Oct 25, 2026 after a review against Doc B18, B11, Doc02, Doc00 and the Tag Registry (see Revision notes at the end)
 
+## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
+
+This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**, and the rows below say what changed and why. The editor side is in `FIXPASS_EDITOR_CHANGES.md`; the list of all frameworks changed is in `FIXPASS_FRAMEWORKS_CHANGED.md`.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `UInteractionLockComponent` acquire / release | Wake before the write. | FIX-5 |
+
+---
+
 ## Before you start
 
 This guide builds Doc B18 (Interaction Core) in 12 steps: a client-side focus trace, a prompt, and server-checked requests, holds, locks and noise. It follows Doc B18 and Doc B11 as written. Where those specs and Doc02 disagree on names, Doc02 section 20 wins; the guide says so each time.

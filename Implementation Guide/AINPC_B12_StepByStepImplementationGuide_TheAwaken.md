@@ -2,6 +2,24 @@
 
 Step-by-step build guide · Unreal Engine 5.8 · Written from Doc B12 (with every amendment up to R04-R08-IG31) and the documents it touches · Code follows Doc02 §20 · Version 2: checked against the TheAwaken project source (branch yasir, after Doc R07) and the UE 5.8 engine headers, then corrected after an independent review (init order against the World restore, killed placed actors staying dead, the one hold set, compile fixes in the StateTree and registry code)
 
+## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
+
+This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**, and the rows below say what changed and why. The editor side is in `FIXPASS_EDITOR_CHANGES.md`; the list of all frameworks changed is in `FIXPASS_FRAMEWORKS_CHANGED.md`.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `UAISimulationSubsystem` (.h/.cpp) | Message listeners capture a weak `this`; unregistering goes through a cached router (`listenerRouter`). A listener can no longer run on a destroyed subsystem. | SIM-AI-001 |
+| `UAIMemoryComponent::shutDownForDeath`, `BaseAICharacter::handleDeath` | A dead AI turns off perception and its memory timers; `ensureTimer` and `evaluateTarget` return early when the owner is dead. | SIM-AI-003 |
+| `BaseAICharacter::BeginPlay` | On authority, an AI that is not waiting for the spawner and has no valid `npcId` gets a new one, with a Warning. | SIM-AI-002 |
+| `FS_TierSettings`, `UAINPCSettings` | New tier columns: `actorTickInterval`, `movementTickEnabled`, `movementTickInterval`, `poseTickEnabled`, `poseTickInterval`, `skipPoseWhenNotRendered`, `footstepsEnabled`. Starting values per tier are set in the settings constructor. | D6, FIX-3, FIX-10 |
+| `UAISimulationSubsystem::registerAI`, `applyTier` | The tier is picked and applied at registration. `applyTier` sets the net rate, actor and controller tick intervals, movement tick, mesh tick option and footsteps (`BaseAICharacter::setFootstepsAllowed`). | D6 |
+| `BaseAICharacter` constructor | Body mesh `OnlyTickMontagesWhenNotRendered` and update rate optimisations. | OPT-ANI-001 |
+| `AIStateTreeTasks` ReachTarget | The path query runs at most every `pathRequeryIntervalSeconds` (0.5 s) or when the target moved more than `pathRequeryDistanceCm` (200). The last result is kept; the breach trace runs only on query ticks. | FIX-8 |
+| `isBaseTarget`, `baseTargetCacheSeconds` | Uses `UBuildingSubsystem::hasPlayerBasePieceWithin` and a per-post cache (1 s). | FIX-8 |
+| Piece messages (`queuePieceChange`, `flushPieceChanges`) | Building piece messages are queued and handled next tick: one replan per AI per frame and one boss `onStructureRemoved` per frame, instead of one per piece. | FIX-8 |
+
+---
+
 ## 1. How to use this guide
 
 This guide turns Doc B12 into an ordered build. It changes no design decision. Where the documents are silent, contradict each other or carry stale text, section 2 says so. Anything the guide has to invent is marked **PROPOSED (guide)** so it can be logged in the Index (Doc00 7.3). The guide was checked against the project source: where the project already holds a class, a folder, a property, a seam or a tag, the guide uses it and says so. Section 2.1 lists what exists and what does not.
