@@ -184,6 +184,10 @@ private:
 
     void createTransport();
     void bindTransport();
+    /** Step 22. While Idle: chooses the transport again (EOS may have started after Initialize) and swaps it when the choice changed. */
+    void refreshTransportChoice();
+    /** Step 22. A platform invitation (EOS overlay) carries no B20 secret: join by room id; the host's door still asks for a password. */
+    FS_SessionResult joinByPlatformInvite(const FString& targetRoomId);
     FS_RoomInfo makeRoomInfo() const;
     void refreshRoom();
     void resetAll();

@@ -137,6 +137,14 @@ bool AwakenEosAuth::isAvailable(){
     return getPlatform() != nullptr;
 }
 
+EOS_PlatformHandle* AwakenEosAuth::getPlatformHandle(){
+    return getPlatform();
+}
+
+EOS_ProductUserIdDetails* AwakenEosAuth::getLocalUserHandle(){
+    return getLocalUser(getConnect());
+}
+
 FString AwakenEosAuth::getLocalProductUserId(){
     const EOS_ProductUserId user = getLocalUser(getConnect());
     return user != nullptr ? LexToString(user).ToLower() : FString();

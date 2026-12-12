@@ -33,3 +33,17 @@ namespace AwakenEosAuth{
     /** The display name EOS holds for a Product User Id (the Steam persona or the Epic display name). Empty when it cannot. */
     void queryDisplayName(const FString& productUserId, TFunction<void(const FString& displayName)> onDone);
 }
+
+#if AWAKEN_WITH_EOS
+struct EOS_PlatformHandle;
+struct EOS_ProductUserIdDetails;
+
+/** B20 Step 22: the EOS session transport runs on the same platform and the same signed-in player as K11. It never creates a
+ *  platform and never logs in a second time. */
+namespace AwakenEosAuth{
+    /** The EOS platform OnlineSubsystemEOS created (EOS_HPlatform), or nullptr. */
+    EOS_PlatformHandle* getPlatformHandle();
+    /** The local Product User Id signed in to EOS Connect (EOS_ProductUserId), or nullptr. */
+    EOS_ProductUserIdDetails* getLocalUserHandle();
+}
+#endif
