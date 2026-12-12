@@ -1,4 +1,5 @@
 #include "EquipmentFramework/EquipmentServices.h"
+#include "StatsFramework/StatsArmorSink.h"
 #include "EquipmentFramework/EquipmentLog.h"
 #include "EquipmentFramework/UEquipmentComponent.h"
 #include "EquipmentFramework/03Interfaces/BPI_ArmorStatsSink.h"
@@ -20,7 +21,7 @@ void UEquipmentServices::Initialize(FSubsystemCollectionBase& Collection){
     }
     // Default each outgoing seam to its stub, unless a real framework registered first.
     if(registry->getSeam(UBPI_ArmorStatsSink::StaticClass()) == nullptr){
-        registry->registerSeam(UBPI_ArmorStatsSink::StaticClass(), NewObject<UStubArmorStatsSink>(this));
+        registry->registerSeam(UBPI_ArmorStatsSink::StaticClass(), NewObject<UStatsArmorSink>(this));   // K16: Doc R08's real sink
     }
     // Replace R01's UStubEquipmentGear with the real implementation (R01 guide, stub register).
     registry->registerSeam(UBPI_EquipmentGear::StaticClass(), this);

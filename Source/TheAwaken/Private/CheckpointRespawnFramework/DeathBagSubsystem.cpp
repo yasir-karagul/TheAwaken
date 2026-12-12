@@ -199,7 +199,7 @@ void UDeathBagSubsystem::resettleBag(const FGuid& bagId){
     if(!settled.Equals(info->location, 1.0f)){
         info->location = settled;
         if(ADeathBagActor* actor = findView(bagId)){
-            actor->SetActorLocation(settled);
+            actor->wakeAndMove(settled);   // FIX-5: the bag is dormant
         }
         CHECKPOINT_LOG(Log, this, "Bag %s settled at %s", *bagId.ToString(), *settled.ToCompactString());
     }

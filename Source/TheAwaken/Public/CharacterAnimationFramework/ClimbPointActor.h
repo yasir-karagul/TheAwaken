@@ -43,6 +43,7 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Climb") FGuid climbPointId;
 
 protected:
+    virtual void BeginPlay() override;
     virtual void OnConstruction(const FTransform& transform) override;
 
     UPROPERTY(VisibleAnywhere, Category = "Climb") TObjectPtr<USceneComponent> bottomAnchor;

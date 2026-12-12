@@ -32,6 +32,10 @@ bool UAwakenSessionSettings::isValid(FString& problem) const{
         problem = TEXT("reconnectTries must be at least 1");
         return false;
     }
+    if(eosBucketId.IsEmpty()){
+        problem = TEXT("eosBucketId must not be empty (Step 22)");
+        return false;
+    }
     if(chatBurst < 1){
         problem = TEXT("chatBurst must be at least 1");
         return false;

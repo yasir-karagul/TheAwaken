@@ -39,15 +39,27 @@ void UAwakenAnimInstance::NativeInitializeAnimation(){
         held->onHeldItemChanged.AddUniqueDynamic(this, &UAwakenAnimInstance::onHeldItemChanged);   // dynamic: AddDynamic (problem 39)
     }
     combat = character->FindComponentByClass<UCombatComponent>();
+    cachedCarry = character->FindComponentByClass<UCarryComponent>();   // FIX-11
+    hasLookTargetSource = character->GetClass()->ImplementsInterface(UBPI_LookTargetSource::StaticClass());
     if(combat.IsValid()){
         combat->onAttackStarted.AddUniqueDynamic(this, &UAwakenAnimInstance::onAttackStarted);   // the owner's attack montage
     }
     UWorld* world = GetWorld();
     if(world != nullptr && world->IsGameWorld() && UGameplayMessageSubsystem::HasInstance(world)){
-        UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(world);
-        listenerHandles.Add(router.RegisterListener(T_Cosmetic_Received.GetTag(), this, &UAwakenAnimInstance::onCosmeticReceived));
-        listenerHandles.Add(router.RegisterListener(T_Interaction_HoldStarted.GetTag(), this, &UAwakenAnimInstance::onHoldMessage));
-        listenerHandles.Add(router.RegisterListener(T_Interaction_HoldCancelled.GetTag(), this, &UAwakenAnimInstance::onHoldMessage));
+        if(UMessageFanOutSubsystem* fanOut = UMessageFanOutSubsystem::get(world)){
+            // FIX-9 / OPT-CEV-001: the instigator is resolved ONCE per event (UCosmeticEventSubsystem's id cache), then only this
+            // pawn's instance runs. Before, every anim instance built and compared an id for every event.
+            const FS_FanOutKey self = FS_FanOutKey::ofObject(character);
+            TWeakObjectPtr<UWorld> weakWorld(world);
+            fanOutHandles.Add(fanOut->listen<FS_CosmeticEvent>(T_Cosmetic_Received.GetTag(), self, this, &UAwakenAnimInstance::onCosmeticReceived,
+                [weakWorld](const FS_CosmeticEvent& event){
+                    const UCosmeticEventSubsystem* cosmetic = weakWorld.IsValid() ? UCosmeticEventSubsystem::get(weakWorld.Get()) : nullptr;
+                    return FS_FanOutKey::ofObject(cosmetic != nullptr ? cosmetic->findInstigatorActor(event) : nullptr);
+                }));
+            auto holdKey = [](const FS_InteractionHoldMessage& message){ return FS_FanOutKey::ofObject(message.player); };
+            fanOutHandles.Add(fanOut->listen<FS_InteractionHoldMessage>(T_Interaction_HoldStarted.GetTag(), self, this, &UAwakenAnimInstance::onHoldMessage, holdKey));
+            fanOutHandles.Add(fanOut->listen<FS_InteractionHoldMessage>(T_Interaction_HoldCancelled.GetTag(), self, this, &UAwakenAnimInstance::onHoldMessage, holdKey));
+        }
         subscribeContextMontages();
     }
     refreshWeaponSet();
@@ -61,6 +73,10 @@ void UAwakenAnimInstance::NativeUninitializeAnimation(){
         handle.Unregister();
     }
     listenerHandles.Reset();
+    for(FAwakenFanOutHandle& handle : fanOutHandles){
+        handle.Unregister();
+    }
+    fanOutHandles.Reset();
     Super::NativeUninitializeAnimation();
 }
 
@@ -82,12 +98,14 @@ void UAwakenAnimInstance::NativeUpdateAnimation(float deltaSeconds){
     climbAlpha = move->getClimbAlpha();
     isStruggling = move->getIsStrugglingInCurrent();
     chargeFraction = combat.IsValid() && combat->isCharging() ? combat->getChargeFraction() : 0.0f;
-    const UCarryComponent* carry = pawn->FindComponentByClass<UCarryComponent>();
+    const UCarryComponent* carry = cachedCarry.Get();
     isCarrying = carry != nullptr && carry->isCarryActive();
     lifeState = UPlayerLifeComponent::getLifeStateOf(pawn->GetPlayerState());
-    if(move->getClimbKind().IsValid()){
-        refreshClimbSet();
+    const FGameplayTag climbKind = move->getClimbKind();
+    if(climbKind.IsValid() && (climbKind != lastClimbKind || climbSet == nullptr)){
+        refreshClimbSet();   // OPT-ANI-003: only when the kind changes (or the set is still missing)
     }
+    lastClimbKind = climbKind;
     climbPlayRate = computeClimbPlayRate();
     if(isWaitingForMount && climbSet != nullptr && locomotionState == E_LocomotionState::Climb){
         // The state change came before the kind (another machine): play the mount from the first update that has both.
@@ -98,7 +116,7 @@ void UAwakenAnimInstance::NativeUpdateAnimation(float deltaSeconds){
 
 void UAwakenAnimInstance::updateLookTarget(const APawn* pawn, float deltaSeconds){
     const AActor* target = nullptr;
-    if(pawn != nullptr && pawn->GetClass()->ImplementsInterface(UBPI_LookTargetSource::StaticClass())){
+    if(pawn != nullptr && hasLookTargetSource){
         target = IBPI_LookTargetSource::Execute_getLookTarget(pawn);
     }
     float wantedAlpha = 0.0f;

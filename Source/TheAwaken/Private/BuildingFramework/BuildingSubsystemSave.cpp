@@ -38,6 +38,7 @@ void UBuildingSubsystem::getSnapshotForSave(FS_BuildingWorldSnapshot& outSnapsho
 void UBuildingSubsystem::clearAll(){
     onLinesCleared.Broadcast();   // Doc B09 guide TR4: traffic on the lines is discarded, never saved (B09 3.9, A93)
     flushIntegrity();
+    drainTakedowns(MAX_int32);   // clearing the world: the queued collapse views go now
     TArray<FGuid> litIds;
     lightTimers.GetKeys(litIds);
     for(const FGuid& id : litIds){

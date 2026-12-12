@@ -219,6 +219,21 @@ AActor* UCosmeticEventSubsystem::findInstigatorActor(const FS_CosmeticEvent& eve
     if(!event.instigator.IsValid()){
         return nullptr;
     }
+    if(const TWeakObjectPtr<AActor>* cached = instigatorCache.Find(event.instigator)){
+        AActor* actor = cached->Get();
+        if(actor != nullptr && makeInstigatorId(actor) == event.instigator){
+            return actor;
+        }
+        instigatorCache.Remove(event.instigator);
+    }
+    AActor* found = findInstigatorActorSlow(event);
+    if(found != nullptr){
+        instigatorCache.Add(event.instigator, found);
+    }
+    return found;
+}
+
+AActor* UCosmeticEventSubsystem::findInstigatorActorSlow(const FS_CosmeticEvent& event) const{
     const UWorld* world = GetWorld();
     const AGameStateBase* gameState = world ? world->GetGameState() : nullptr;
     if(gameState != nullptr){

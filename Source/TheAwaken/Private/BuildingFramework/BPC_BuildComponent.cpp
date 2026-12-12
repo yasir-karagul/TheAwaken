@@ -522,6 +522,41 @@ void UBPC_BuildComponent::serverDepositToBlueprint_Implementation(FGuid siteId, 
     }
 }
 
+void UBPC_BuildComponent::serverRequestIntegrityScores_Implementation(const TArray<FGuid>& pieceIds){
+    UBuildingSubsystem* building = UBuildingSubsystem::get(this);
+    const UWorld* world = GetWorld();
+    const APawn* pawn = Cast<APawn>(GetOwner());
+    if(building == nullptr || world == nullptr || pawn == nullptr || pieceIds.Num() == 0 || pieceIds.Num() > 64){
+        return;   // the host validates everything: a malformed request is ignored
+    }
+    const double now = world->GetTimeSeconds();
+    if(lastScoreRequestTime >= 0.0 && now - lastScoreRequestTime < 0.05){
+        return;
+    }
+    lastScoreRequestTime = now;
+    const UBuildingSettings* settings = UBuildingSettings::get();
+    const float rangeSquared = FMath::Square(settings->placeRange + settings->previewTraceDistance + settings->rangeSlack);
+    TArray<FGuid> ids;
+    TArray<float> scores;
+    for(const FGuid& id : pieceIds){
+        const FS_PieceSaveRecord* record = building->findPieceRecord(id);
+        if(record == nullptr || FVector::DistSquared(record->transform.GetLocation(), pawn->GetActorLocation()) > rangeSquared){
+            continue;   // unknown, or farther than any preview can reach
+        }
+        ids.Add(id);
+        scores.Add(building->getIntegrityScore(id));
+    }
+    if(ids.Num() > 0){
+        clientIntegrityScores(ids, scores);
+    }
+}
+
+void UBPC_BuildComponent::clientIntegrityScores_Implementation(const TArray<FGuid>& pieceIds, const TArray<float>& scores){
+    if(UBuildingSubsystem* building = UBuildingSubsystem::get(this)){
+        building->receiveClientScores(pieceIds, scores);
+    }
+}
+
 void UBPC_BuildComponent::serverRefuelLight_Implementation(FGuid pieceId){
     UBuildingSubsystem* building = UBuildingSubsystem::get(this);
     if(building == nullptr || !passGate()){

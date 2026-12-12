@@ -30,6 +30,12 @@ EDataValidationResult UDA_ItemDefinition::IsDataValid(FDataValidationContext& Co
     const bool isNeverStored = itemId == UInventorySettings::get()->unarmedItemId;
     const bool isBagItem = !isNeverStored && !isHeavy();
 
+    // ---- D3: a cull distance override below the safe minimum hides an item a player can still aim at ----
+    if(looseCullDistanceCm > 0.0f && looseCullDistanceCm < UInventorySettings::get()->looseItemMinCullDistanceCm){
+        fail(*FString::Printf(TEXT("looseCullDistanceCm %.0f is below the D3 minimum %.0f (UInventorySettings::looseItemMinCullDistanceCm). Use 0 for the class default."),
+            looseCullDistanceCm, UInventorySettings::get()->looseItemMinCullDistanceCm));
+    }
+
     // ---- identity ----
     if(itemId.IsNone()){
         fail(TEXT("itemId is empty (Doc02 19.8: a missing id fails the check)."));

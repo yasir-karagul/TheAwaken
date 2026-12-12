@@ -572,3 +572,45 @@ See the report, sections 5 and 7. Main open items: two-player check; NPC mesh, v
 
 ## Imported FAB assets
 None.
+
+# Implementation Status — Fix pass 2026-12 (DECISIONS D1 to D12)
+
+Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), `b8d061a` (co-op tests), `4b99dcf` (K34), `dbc87f4` (FIX-22), plus guide and note commits.
+
+## Sections
+| Item | State |
+| --- | --- |
+| D1 to D12 code changes | done (see `FIXPASS_FRAMEWORKS_CHANGED.md`) |
+| Editor side | not started; list in `FIXPASS_EDITOR_CHANGES.md` |
+| K11 Steam and Epic auth | done in code; portal setup open (editor note section 13) |
+| K7 host handover copy | done; live two-PC check waits for the EOS transport (B20 Step 22) |
+| B20 Step 22 EOS session transport | code done (merged `efe12b8`); portal and editor setup open (editor note section 15); live two-PC check open (checklist in the Step 22 report, includes K7's handover check) |
+| K34 held life state | done; the gap is closed: a bleed-out whose hold ends stays a pending death (saved in the Session record) and resolves on the next return |
+| SIM-TEST-002/003 co-op tests | done, 9 tests |
+| FIX-22 / D11 | measured, outcome (c) |
+| FIX-9 | done: `UMessageFanOutSubsystem`, listeners keyed by actor or piece id (card item 4, the engine plugin, stays deferred) |
+| FIX-10 project-wide relevance owner | done: `URelevanceSubsystem` for players, AI and corpses on every machine (report `Implementation Guide/Reports/FIX10_Relevance_Report.md`); tuning in the editor (editor note section 14) |
+| FIX-14 serialization over frames | done: capture frame reads and copies only; `SaveGameToMemory`, CRC and bytes on the worker; files with object references serialized on the game thread over frames (`serializeBudgetMsPerFrame`). Tests `Awaken.Save.SpreadSameBytes`, `Awaken.Save.SpreadCancelMidCapture`. Report `Reports/FIX14_SaveSerializationOffCaptureFrame_Report.md` |
+| SIM-ENV-001 night minimum test | done (test fix: default curve keys) |
+| SIM-COMBAT-002 self-test spec | done (`Awaken.Combat.SelfTest.DamageOrder`, 24 checks pass) |
+| FIX-22 follow-up: piece net rate 1 Hz | done |
+
+## Build / test log
+- 2026-12-11: editor build passes after every merge. Co-op 9/9, Save 12/12; no test that passed before fails now. Most remaining failures are missing content (difficulty profiles, survival tuning, environment settings, `DT_DamageTypes`).
+- 2026-12-11 (follow-ups): build passes. Environment 8/8, Coop 9/9, Combat damage-order 24/24 checks (test marked failed only by missing difficulty profiles), Building 7/11 as before.
+- 2026-12-11 (K34 pending deaths): build passes. Checkpoint 4/19 with 0 failed checks (content logs only), Session Lobby 3/3, Save 12/12, Coop 9/9, Session Handshake 6/2 as before.
+- 2026-12-12 (FIX-10 relevance owner): build passes, 0 warnings. Coop 10/10 (new `Awaken.Coop.Relevance.Players`). Relevance 0/5, AI 0/14, Harvest 4/11, Audio 7/11 marked failed only by logged content errors (difficulty profiles, survival tuning, environment settings); no failed check in any of them.
+- 2026-12-12 (B20 Step 22): build passes, no warnings. Session Lobby 8/8 (5 new `Wire.*`), Session Handshake 6/2 as before (Modes, Pipeline: missing-content logs), Coop 9/9.
+- 2026-12-12 (merge of FIX-10, FIX-14, B20 Step 22 into `yasir`): build passes. Coop 10/10, Save 14/14, Session Lobby 8/8, Session Handshake 6/2, GameFlow 3/5, Relevance 0/5, AI 0/14, Checkpoint 4/19; no failed check anywhere (every failure is the missing-content logs).
+| D9 arrow pooling | done: `UProjectilePoolSubsystem` |
+| D3 cull distances | done in code: players 300 m, bags 80 m, item override minimum 50 m (data check); numbers still to confirm in play |
+- 2026-12-12 (FIX-9, D9 pooling, D3): build passes. Coop 10/10; Combat 3/2, Character 4/4, Interaction 7/0, Cosmetic 2/0, Equipment 1/11, Inventory 3/33, Checkpoint 4/19, Audio 7/4, all as before; no failed check.
+| FIX-14 reads over several frames | not built, decided 2026-12-12: the reads stay in one frame (about 0.23 ms; spreading them could save an item twice) |
+| OPT-TIM-003 day-0 joiner | done |
+| K16 armor sink | done (`UStatsArmorSink`) |
+| K23 carried items | done, option B: saved, back as loose items at the carrier's place |
+| K18 throw impact | done (Combat sink); K21 key mapping is editor work (editor note 16 D) |
+| K25 / K49 station range | done |
+| K62 dev tools | command core, forwarding check, `Awaken.Net.Emulate` done; debug views, scenarios and dev menu (B22 phases 4, 8) not built |
+| SIM-TEST-003 | Difficulty, Stats, Camera, Dev Tools now tested; Ability Action, Area Trigger, VFX not yet |
+- 2026-12-12 (remaining PROBLEMS_AND_ACTIONS items): build passes; no failed check in Dev, Difficulty, Stats, Camera, Combat, Carry, Crafting, Equipment, Interaction, Time, Save, GameFlow, Session Lobby, Coop (failures are content logs only).

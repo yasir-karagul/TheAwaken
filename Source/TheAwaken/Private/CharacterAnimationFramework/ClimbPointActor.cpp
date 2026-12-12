@@ -1,4 +1,5 @@
 #include "CharacterAnimationFramework/ClimbPointActor.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"
 #include "CharacterAnimationFramework/AwakenMovementComponent.h"
 #include "CharacterAnimationFramework/02Tags/T_CharacterAnimationFramework.h"
 #include "InteractionFrameworkExtension/02Tags/T_InteractionFrameworkExtension.h"
@@ -52,14 +53,21 @@ bool AClimbPointActor::isOccupied_Implementation() const{
 
 void AClimbPointActor::setOccupant_Implementation(ACharacter* character){
     if(HasAuthority()){
+        AwakenNet::wakeForWrite(this);   // FIX-5
         occupant = character;
     }
 }
 
 void AClimbPointActor::clearOccupant_Implementation(){
     if(HasAuthority()){
+        AwakenNet::wakeForWrite(this);   // FIX-5
         occupant = nullptr;
     }
+}
+
+void AClimbPointActor::BeginPlay(){
+    Super::BeginPlay();
+    AwakenNet::goDormantSoon(this);   // FIX-4: a climb point only changes when someone mounts or leaves it
 }
 
 FGameplayTag AClimbPointActor::getInteractionTag_Implementation() const{

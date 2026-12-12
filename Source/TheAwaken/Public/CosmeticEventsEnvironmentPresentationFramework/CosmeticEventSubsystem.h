@@ -40,6 +40,10 @@ public:
 
     // Null when the actor is not loaded on this machine (B21 A.5). A listener then skips any attach and plays at event.location.
     AActor* findInstigatorActor(const FS_CosmeticEvent& event) const;
+    // FIX-9 / OPT-CEV-001: instigator id to actor, filled on the first lookup and checked on each use (a pawn that changed
+    // players or an AI that changed id falls back to the scan once).
+    mutable TMap<FGuid, TWeakObjectPtr<AActor>> instigatorCache;
+    AActor* findInstigatorActorSlow(const FS_CosmeticEvent& event) const;
 
     // The one helper that turns an actor into an instigator id (gap G11), shared by the callers and by findInstigatorActor.
     // A player pawn gives the deterministic GUID of its PlayerIdentity. An NPC gives its NPCId once R16 names the accessor (stub: empty).

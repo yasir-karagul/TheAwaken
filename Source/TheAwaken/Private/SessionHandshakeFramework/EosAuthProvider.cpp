@@ -1,34 +1,63 @@
 #include "SessionHandshakeFramework/EosAuthProvider.h"
+#include "SessionHandshakeFramework/PlatformAuthRules.h"
+#include "SessionHandshakeFramework/SessionHandshakeSubsystem.h"   // LogAwakenHandshake
+#include "EosConnectAuth.h"
 
-// SKELETON (guide step 11). Every function fails closed. Replace each TODO with the SDK calls listed in the step 11 table.
-// Rules for every body: call back on the game thread, call back exactly once (or never), and return an id the provider verified itself.
-// The Epic ownership proof is still open in review B05-02: decide it before shipping on the Epic store.
+// K11. Rules for every body: call back on the game thread, call back exactly once, and return an id the provider verified itself.
 
 E_StoreKind UEosAuthProvider::getStoreKind() const{
     return E_StoreKind::Epic;
 }
 
 FString UEosAuthProvider::getLocalAccountId() const{
-    // TODO: the EOS Connect id of the signed-in local user.
-    return FString();
+    return AwakenEosAuth::getLocalProductUserId();   // the EOS Connect id: the peer id and the PlayerIdentity on every store
+}
+
+FString UEosAuthProvider::getLocalStoreAccountId() const{
+    return AwakenEosAuth::getLocalEpicAccountId();   // EOS_Connect_VerifyIdToken reports this id for an Epic login
 }
 
 void UEosAuthProvider::requestLocalAuthToken(TFunction<void(const FString& authToken)> onDone){
-    // TODO: the local user's Connect ID token (EOS_Connect_CopyIdToken), as text.
-    onDone(FString());
+    FS_PackedAuthToken token;
+    token.eosIdToken = AwakenEosAuth::copyLocalIdToken();
+    if(token.eosIdToken.IsEmpty()){
+        UE_LOG(LogAwakenHandshake, Warning, TEXT("No EOS ID token: the local player is not signed in to EOS Connect. The host will refuse the join."));
+    }
+    onDone(FPlatformAuthRules::packToken(token));   // empty when signed out
+}
+
+void UEosAuthProvider::verifyEosPart(const FString& peerId, const FS_PeerAuthToken& claim,
+    TFunction<void(const FS_OwnershipResult& ownership, const FS_PackedAuthToken& token)> onDone){
+    FS_PackedAuthToken token;
+    if(!FPlatformAuthRules::unpackToken(claim.token, token)){
+        UE_LOG(LogAwakenHandshake, Log, TEXT("The claim of %s holds no readable EOS ID token. Refused."), *peerId);
+        onDone(FS_OwnershipResult(), token);
+        return;
+    }
+    const FS_PeerAuthToken claimCopy = claim;
+    AwakenEosAuth::verifyIdToken(peerId, token.eosIdToken,
+        [peerId, claimCopy, token, onDone = MoveTemp(onDone)](const FS_VerifiedPlatformToken& verified){
+            FString reason;
+            const FS_OwnershipResult ownership = FPlatformAuthRules::checkVerifiedToken(verified, peerId, claimCopy, AwakenEosAuth::makeHostPolicy(), reason);
+            if(!ownership.verified){
+                UE_LOG(LogAwakenHandshake, Log, TEXT("The ID token of %s is refused: %s."), *peerId, *reason);
+            }
+            onDone(ownership, token);
+        });
 }
 
 void UEosAuthProvider::verifyPeerOwnership(const FString& peerId, const FS_PeerAuthToken& claim, TFunction<void(const FS_OwnershipResult& ownership)> onDone){
-    // TODO: EOS_Connect_VerifyIdToken on the host, plus an entitlement proof from the guest (for example EOS_Ecom_QueryOwnershipToken).
-    // accountId is the verified Connect id.
-    onDone(FS_OwnershipResult());   // verified is false: fails closed
+    // Ownership on the Epic store: EOS issues a Connect ID token for an Epic login only to an account signed in to this product's
+    // deployment. A store entitlement check (EOS_Ecom) needs a trusted server and is still open in review B05-02.
+    verifyEosPart(peerId, claim, [onDone = MoveTemp(onDone)](const FS_OwnershipResult& ownership, const FS_PackedAuthToken& token){
+        onDone(ownership);
+    });
 }
 
 void UEosAuthProvider::queryDisplayName(const FString& peerId, TFunction<void(const FString& displayName)> onDone){
-    // TODO: map the Connect id to an Epic account id, then EOS_UserInfo_QueryUserInfo and EOS_UserInfo_CopyUserInfo.
-    onDone(FString());
+    AwakenEosAuth::queryDisplayName(peerId, MoveTemp(onDone));
 }
 
 void UEosAuthProvider::releasePeer(const FString& peerId){
-    // Nothing to end for a verified token; clear any cached state here.
+    // A verified ID token holds no session on the host: nothing to end.
 }

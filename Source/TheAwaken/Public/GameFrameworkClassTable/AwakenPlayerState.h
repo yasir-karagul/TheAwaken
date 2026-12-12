@@ -23,6 +23,7 @@ class UPlayerIdentityComponent;
 class UCinematicSaveParticipant;
 class UDA_CharacterMeshPool;
 class USurvivalSaveParticipant;
+class UVitalsSaveParticipant;
 class UGameplayAbility;
 class UVitalsRegenComponent;
 class UDA_AbilityLoadout;
@@ -126,6 +127,8 @@ private:
     // Doc B03 section 11, Doc R13 3.3: the Character-scope participant that saves the survival meters, the illness sources and the blood.
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<USurvivalSaveParticipant> survivalSave;
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UVitalsSaveParticipant> vitalsSave;   // K9
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UEquipmentComponent> equipment;

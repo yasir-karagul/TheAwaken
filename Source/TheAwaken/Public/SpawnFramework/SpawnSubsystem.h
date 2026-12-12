@@ -279,4 +279,7 @@ private:
 
     // listeners
     TArray<FGameplayMessageListenerHandle> listenerHandles;
+    // The router the listeners were registered on (game instance scope). Unregister through it, not the world lookup, which is null
+    // while the world tears down (SIM-SPAWN-001).
+    TWeakObjectPtr<UGameplayMessageSubsystem> listenerRouter;
 };

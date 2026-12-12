@@ -11,6 +11,8 @@
 #include "ItemInventoryFramework/UInventoryRegistrySubsystem.h"
 #include "ItemInventoryFramework/UItemCatalogSubsystem.h"
 #include "ItemInventoryFramework/UPlayerInventoryComponent.h"
+#include "GameFrameworkClassTable/BuildingRegistryCarrierComponent.h"
+#include "ItemTransportFramework/TransportLog.h"
 #include "GameFramework/PlayerState.h"
 
 TArray<FS_BuildMaterialCost> UBuildingSubsystem::computeRefund(const TArray<FS_BuildMaterialCost>& spent, bool builtFromBlueprint, float manualPercent, float blueprintFraction){
@@ -144,6 +146,9 @@ FS_BuildCommandResult UBuildingSubsystem::requestDemolishPiece(APlayerState* pla
         }
     }
     flushIntegrity();   // decide on settled scores, never on a half-finished recompute
+    if(isCollapseInProgress()){
+        return FS_BuildCommandResult::refusal(T_Building_FailReason_InUse);   // D7 rule 8
+    }
     const FGameplayTag blocker = findDemolishBlocker(pieceId);
     if(blocker.IsValid()){
         BUILD_LOG(Log, this, "Demolish %s refused: %s", *pieceId.ToString(), *blocker.ToString());

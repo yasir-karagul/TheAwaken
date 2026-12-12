@@ -282,6 +282,9 @@ EStateTreeRunStatus FS_AITaskReachTarget::EnterState(FStateTreeExecutionContext&
     data.unreachableSeconds = 0.0f;
     data.reportedLost = false;
     data.breachTarget = nullptr;
+    data.requeryCountdown = 0.0f;   // the first tick queries at once
+    data.lastPathComplete = false;
+    data.hasPartialEnd = false;
     return AIStateTree::resolveCharacter(context, data.character) != nullptr ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Failed;
 }
 
@@ -297,9 +300,23 @@ EStateTreeRunStatus FS_AITaskReachTarget::Tick(FStateTreeExecutionContext& conte
     if(FVector::Dist(character->GetActorLocation(), target->GetActorLocation()) <= data.acceptanceRadiusCm){
         return EStateTreeRunStatus::Succeeded;
     }
+    // FIX-8 (OPT-AI-002): the synchronous path query and the breach trace run at a data interval, or when the target moved far enough,
+    // never every frame (B12 3.2). Between queries the last answer is reused. unreachableSeconds still grows on every tick, so the give-up
+    // and lost timings do not change.
+    const UAINPCSettings* aiSettings = UAINPCSettings::get();
+    data.requeryCountdown -= deltaTime;
+    const bool shouldQuery = data.requeryCountdown <= 0.0f
+        || FVector::DistSquared(target->GetActorLocation(), data.lastQueryTargetLocation) > FMath::Square(aiSettings->pathRequeryDistanceCm);
+    if(shouldQuery){
+        data.requeryCountdown = aiSettings->pathRequeryIntervalSeconds;
+        data.lastQueryTargetLocation = target->GetActorLocation();
+        UNavigationPath* path = UNavigationSystemV1::FindPathToLocationSynchronously(world, character->GetActorLocation(), target->GetActorLocation(), character);
+        data.lastPathComplete = path != nullptr && path->IsValid() && !path->IsPartial();
+        data.hasPartialEnd = !data.lastPathComplete && path != nullptr && path->PathPoints.Num() > 0;
+        data.lastPartialEnd = data.hasPartialEnd ? path->PathPoints.Last() : FVector::ZeroVector;
+    }
     // 1. A complete path: move.
-    UNavigationPath* path = UNavigationSystemV1::FindPathToLocationSynchronously(world, character->GetActorLocation(), target->GetActorLocation(), character);
-    if(path != nullptr && path->IsValid() && !path->IsPartial()){
+    if(data.lastPathComplete){
         data.unreachableSeconds = 0.0f;
         if(AIStateTreeHelpers::isMoveDone(controller)){
             controller->MoveToActor(target, data.acceptanceRadiusCm * 0.8f);
@@ -308,13 +325,13 @@ EStateTreeRunStatus FS_AITaskReachTarget::Tick(FStateTreeExecutionContext& conte
     }
     // 2. Partial (or none): the closest reachable point.
     data.unreachableSeconds += deltaTime;
-    if(path != nullptr && path->PathPoints.Num() > 0 && AIStateTreeHelpers::isMoveDone(controller)){
-        controller->MoveToLocation(path->PathPoints.Last(), 50.0f);
+    if(data.hasPartialEnd && AIStateTreeHelpers::isMoveDone(controller)){
+        controller->MoveToLocation(data.lastPartialEnd, 50.0f);
     }
     // 3. A ranged attack from there waits for NPC ranged attacks (problem 19).
-    // 4. Breach: the nearest player-base piece between the NPC and the target, for a profile with CanBreach.
+    // 4. Breach: the nearest player-base piece between the NPC and the target, for a profile with CanBreach. Inside the same throttle.
     const UDA_NPCProfile* profile = character->getProfile();
-    if(profile != nullptr && profile->hasCapability(T_AI_Capability_CanBreach) && AIStateTreeHelpers::isMoveDone(controller)){
+    if(shouldQuery && profile != nullptr && profile->hasCapability(T_AI_Capability_CanBreach) && AIStateTreeHelpers::isMoveDone(controller)){
         FHitResult hit;
         FCollisionQueryParams params(SCENE_QUERY_STAT(AIBreach), false, character);
         if(world->LineTraceSingleByChannel(hit, character->GetActorLocation(), target->GetActorLocation(), ECC_Visibility, params)

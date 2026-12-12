@@ -1,4 +1,6 @@
 #include "CarryEncumbranceFramework/UCarryComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "CarryEncumbranceFramework/CarryLog.h"
 #include "CarryEncumbranceFramework/CarryServices.h"
 #include "CarryEncumbranceFramework/UBFL_Carry.h"
@@ -204,24 +206,39 @@ void UCarryComponent::applyCarryStateTag(bool isActive) const{
     abilitySystem->SetLooseGameplayTagCount(T_Carry_State_Active, isActive ? 1 : 0, EGameplayTagReplicationState::TagOnly);
 }
 
+namespace{
+    // SIM-CARRY-001 / K30: UGameplayMessageSubsystem::HasInstance asserts (World && bSupported) when the owner's world is already gone, which is
+    // the case in an EndPlay(Destroyed) after world teardown. This lookup returns null instead: no world, a world tearing down, no game instance.
+    UGameplayMessageSubsystem* findMessageRouter(const UObject* context){
+        const UWorld* world = context != nullptr ? context->GetWorld() : nullptr;
+        if(world == nullptr || world->bIsTearingDown || !world->IsGameWorld()){
+            return nullptr;
+        }
+        const UGameInstance* gameInstance = world->GetGameInstance();
+        return gameInstance != nullptr ? gameInstance->GetSubsystem<UGameplayMessageSubsystem>() : nullptr;
+    }
+}
+
 // ---------- messages (B07 §9, Doc02 §19.2: local on every machine) ----------
 
 void UCarryComponent::raiseBegan(int32 slotIndex, FName itemId) const{
-    if(!UGameplayMessageSubsystem::HasInstance(this)){
+    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    if(router == nullptr){
         return;
     }
     FS_CarryBeganMessage message;
     message.carrier = GetOwner();
     message.itemId = itemId;
     message.slotIndex = slotIndex;
-    UGameplayMessageSubsystem::Get(this).BroadcastMessage(T_Carry_Began, message);
+    router->BroadcastMessage(T_Carry_Began, message);
 }
 
 void UCarryComponent::raiseEnded(int32 slotIndex, FName itemId, E_EndCarryReason reason, const FGameplayTag& interruptCause){
     if(reason == E_EndCarryReason::Interrupted){
         lastInterruptCause = interruptCause;
     }
-    if(!UGameplayMessageSubsystem::HasInstance(this)){
+    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    if(router == nullptr){
         return;
     }
     FS_CarryEndedMessage message;
@@ -230,7 +247,7 @@ void UCarryComponent::raiseEnded(int32 slotIndex, FName itemId, E_EndCarryReason
     message.reason = reason;
     message.itemId = itemId;
     message.interruptCause = interruptCause;
-    UGameplayMessageSubsystem::Get(this).BroadcastMessage(T_Carry_Ended, message);
+    router->BroadcastMessage(T_Carry_Ended, message);
 }
 
 // A client learns of a change only here. The previous value lets it tell what began and what ended.
@@ -680,4 +697,10 @@ void UCarryComponent::serverThrowCarried_Implementation(int32 slotIndex, FVector
     }
     const int32 wantedSlot = slotIndex < 0 ? getActiveSlotIndex() : slotIndex;
     replyIfRefused(throwCarried(wantedSlot, requested).failReason, TEXT("throwCarried"));
+}
+
+TArray<FS_InventoryEntry> UCarryComponent::getCarriedEntriesForSave() const{
+    TArray<FS_InventoryEntry> entries;
+    carriedEntries.GenerateValueArray(entries);
+    return entries;
 }

@@ -46,6 +46,8 @@ public:
     // Server. Ends the session of whoever uses the station. Doc B18 calls it with OutOfRange when its lock is released;
     // the component calls it itself with StationLost when the piece goes away.
     void forceRelease(E_CraftingCloseReason reason);
+    // K25 / K49: the user's lock watch saw them walk out of range.
+    void onLockLostOutOfRange(AActor* holder);
 
 protected:
     UPROPERTY(Replicated) FGuid stationId;

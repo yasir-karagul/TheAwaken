@@ -16,6 +16,7 @@ class UProgressionSaveParticipant;
 class UDifficultySaveParticipant;
 class USessionSaveParticipant;
 class UDialogueSaveParticipant;
+class UCarrySaveParticipant;
 class UBuildingSaveParticipant;
 
 UCLASS()
@@ -76,6 +77,10 @@ public:
         return dialogueSave;
     }
 
+    UCarrySaveParticipant* getCarrySave() const{
+        return carrySave;
+    }
+
     UBuildingSaveParticipant* getBuildingSave() const{
         return buildingSave;
     }
@@ -126,6 +131,10 @@ private:
     // World-scope save participant of Doc R11 (Dialogue guide, G3): the granting nodes reached, per NPC. Key DialogueSeen. It exists on every machine and registers with Save on the host only.
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UDialogueSaveParticipant> dialogueSave;
+
+    // K23: world-scope save participant of Doc B07. Key Carry: what players carried at the save, put back as loose items at their feet.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UCarrySaveParticipant> carrySave;
 
     // World-scope save participant of Doc B01 (Building guide BU13). Key Building. It exists on every machine and registers with Save on the host only.
     UPROPERTY(VisibleAnywhere)

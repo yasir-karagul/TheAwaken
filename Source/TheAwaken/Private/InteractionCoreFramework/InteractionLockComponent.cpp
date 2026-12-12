@@ -1,5 +1,6 @@
 // Private/InteractionCoreFramework/InteractionLockComponent.cpp
 #include "InteractionCoreFramework/InteractionLockComponent.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"   // FIX-5
 #include "InteractionCoreFramework/InteractionComponent.h"
 #include "InteractionCoreFramework/InteractionRules.h"
 #include "Net/UnrealNetwork.h"
@@ -37,6 +38,7 @@ void UInteractionLockComponent::acquire(AActor* player, E_InteractionLockPolicy 
     if(player == nullptr){
         return;
     }
+    AwakenNet::wakeForWrite(this);   // OPT-INT-001: the owner (a piece, a Save Point) may be asleep
     pruneHolders();
     holders.AddUnique(player);
     if(policy == E_InteractionLockPolicy::Exclusive){
@@ -47,6 +49,7 @@ void UInteractionLockComponent::acquire(AActor* player, E_InteractionLockPolicy 
 }
 
 void UInteractionLockComponent::release(AActor* player){
+    AwakenNet::wakeForWrite(this);   // OPT-INT-001
     pruneHolders();
     holders.Remove(player);
     if(holders.IsEmpty()){

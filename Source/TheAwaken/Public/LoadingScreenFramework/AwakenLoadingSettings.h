@@ -69,6 +69,12 @@ public:
     UPROPERTY(Config, EditAnywhere, Category = "Ground", meta = (ClampMin = "1"))
     int32 groundStableChecks = 2;
 
+    /** D10 (FIX-6): the ShadersReady gate opens when PSO precaching and the asset preload are done, or after this many seconds from the cover
+     *  going up, whichever comes first. It never fails the load. The value is set by testing (10 s is the analysis's example). Keep it well
+     *  below the reasons' timeouts so the gate always opens on its own. */
+    UPROPERTY(Config, EditAnywhere, Category = "Shaders", meta = (ClampMin = "0", Units = "s"))
+    float shadersReadyTimeoutSeconds = 10.0f;
+
     /** Z order used only while no Common UI layer host exists (the interim path of step 7). */
     UPROPERTY(Config, EditAnywhere, Category = "Interim")
     int32 interimViewportZOrder = 10000;

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameFrameworkClassTable/MessageFanOutSubsystem.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
 #include "TimerManager.h"
@@ -68,6 +69,12 @@ public:
 
     // Server. A station keeps its lock until its own framework calls this (for example when the bag screen closes).
     void releaseLock(AActor* target);
+
+    // K25 / K49: server. A framework that takes a lock itself (a crafting station) puts it under this player's lock watch, so walking
+    // away (or through a wall) is noticed. untrackLock removes it from the watch without freeing the lock (the framework freed it).
+    void trackLock(AActor* target);
+    void untrackLock(AActor* target);
+    static UInteractionComponent* findOn(const AActor* actor);
 
     // Server. Frees every lock this component's player holds (B18 section 4: ReleaseLocksFor(Player)).
     void releaseLocksFor(AActor* player);
@@ -136,8 +143,8 @@ private:
 
     // Doc R17 9e: a scene starts or ends for this pawn's player. Registered on every machine and for every pawn (the host locks its copy of a guest's pawn).
     void onSceneMessage(FGameplayTag channel, const FS_CinematicSceneMessage& message);
-    FGameplayMessageListenerHandle sceneStartHandle;
-    FGameplayMessageListenerHandle sceneEndHandle;
+    FAwakenFanOutHandle sceneStartHandle;   // FIX-9: keyed by this pawn (the scene's player's pawn)
+    FAwakenFanOutHandle sceneEndHandle;
 
     // ---- Aim (client) and eye (host) ----
     // The aim is the one origin and direction of Doc B04 3.1, read from the camera rig. Never read the camera from anywhere else.

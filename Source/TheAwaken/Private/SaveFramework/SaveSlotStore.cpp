@@ -296,7 +296,40 @@ FGameplayTag FSaveSlotStore::recoverSlot(const FS_SaveSlotPaths& p, int32 minSch
     return T_Save_FailReason_SlotUnreadable;   // B06 offers: try again, delete this slot, start a new game
 }
 
+FGameplayTag FSaveSlotStore::finalizeFiles(FS_SaveWriteJob& job){
+    const bool onGameThread = IsInGameThread();
+    for(FS_SaveWriteJob::FS_OutFile& file : job.filesToWrite){
+        if(file.save != nullptr){
+            // FIX-14: SaveGameToMemory, off the capture frame. A file that holds object references was serialized on the game thread already.
+            if(file.serializeOnGameThread && !onGameThread){
+                UE_LOG(LogAwakenSave, Error, TEXT("Save: %s holds object references and reached the worker unserialized; the save is refused."), *file.fileName);
+                return T_Save_FailReason_WriteFailed;
+            }
+            if(!FSaveFileIO::serializeSave(file.save, file.payload)){
+                return T_Save_FailReason_WriteFailed;
+            }
+            file.save = nullptr;   // the job never reads the object again
+        }
+        if(file.payload.Num() == 0 && file.bytes.Num() > 0){
+            continue;   // already built (a job made before FIX-14, or a test)
+        }
+        FSaveFileIO::buildFileBytes(file.header, file.payload, file.bytes);   // fills schema, build, time, size, CRC
+        if(job.manifest.files.IsValidIndex(file.manifestIndex)){
+            FS_SaveManifestEntry& entry = job.manifest.files[file.manifestIndex];
+            entry.size = file.bytes.Num();
+            entry.payloadCrc = file.header.payloadCrc;
+        }
+        file.payload.Empty();
+    }
+    return FGameplayTag();
+}
+
 FGameplayTag FSaveSlotStore::executeWriteJob(FS_SaveWriteJob& job){
+    // FIX-14: off the capture frame (the worker, or the caller's thread when writeAsync is off). Nothing is on disk yet if it fails.
+    const FGameplayTag finalized = finalizeFiles(job);
+    if(finalized.IsValid()){
+        return finalized;
+    }
     IFileManager& fileManager = IFileManager::Get();
     const FS_SaveSlotPaths& p = job.paths;
     auto fail = [&](const FGameplayTag& reason){
@@ -358,6 +391,164 @@ FGameplayTag FSaveSlotStore::executeWriteJob(FS_SaveWriteJob& job){
         return fail(T_Save_FailReason_WriteFailed);
     }
     return T_Save_FailReason_WriteFailed;   // Current is gone: leave Staging and Retired exactly as they are; recoverSlot rolls forward or back
+}
+
+// =====================================================================================================
+// Host handover (Doc B20 3.10, Step 18.1)
+// =====================================================================================================
+
+FGameplayTag FSaveSlotStore::writeHandoverExport(const FS_SaveWriteJob& capturedJob, const FString& sourceDir, const FString& destDir, const FGuid& worldId,
+                                                 int32 counter, TArray<FString>& droppedIdentities){
+    // FIX-14: a captured job holds payloads; the file bytes, CRCs and manifest sizes are built here, as executeWriteJob does.
+    // Game thread (exportHandoverCopy): the captured save objects are serialized here too, the ones with object references included.
+    FS_SaveWriteJob job = capturedJob;
+    droppedIdentities.Reset();
+    const FGameplayTag finalized = finalizeFiles(job);
+    if(finalized.IsValid()){
+        return finalized;
+    }
+    IFileManager& fileManager = IFileManager::Get();
+    auto fail = [&](const FGameplayTag& reason){
+        fileManager.DeleteDirectory(*destDir, false, true);
+        return reason;
+    };
+
+    fileManager.DeleteDirectory(*destDir, false, true);
+    if(!fileManager.MakeDirectory(*destDir, true)){
+        return fail(T_Save_FailReason_WriteFailed);
+    }
+
+    FS_SaveManifest manifest = job.manifest;
+    manifest.worldId = worldId.ToString();
+    manifest.saveCounter = counter;
+
+    for(const FS_SaveWriteJob::FS_OutFile& file : job.filesToWrite){
+        if(file.header.worldID != worldId || file.header.saveCounter != counter){
+            return fail(T_Save_FailReason_ManifestInvalid);   // the capture must have stamped the copy's worldID: never ship a file of the old world
+        }
+        if(!writeBytesDurably(destDir / file.fileName, file.bytes.GetData(), file.bytes.Num())){
+            return fail(T_Save_FailReason_WriteFailed);
+        }
+    }
+
+    for(const FS_SaveManifestEntry& entry : job.filesToCarryOver){
+        auto sameFile = [&entry](const FS_SaveManifestEntry& e){
+            return e.fileName == entry.fileName;
+        };
+        FS_SaveFileHeader header;
+        TArray<uint8> bytes;
+        bool versionOnly = false;
+        const FGameplayTag reason = validateEntry(sourceDir, entry, job.minSchema, header, &bytes, &versionOnly);
+        if(reason == T_Save_FailReason_IoError){
+            return fail(reason);   // a lock is never judged: the handover fails and the session goes on
+        }
+        if(reason.IsValid()){
+            // Damaged or missing in the old host's slot. The old slot is never touched (S1-F03): the file is only left out of the copy.
+            UE_LOG(LogAwakenSave, Warning, TEXT("Handover copy: the Character file %s failed its check (%s) and is left out of the copy."),
+                *entry.fileName, *reason.ToString());
+            droppedIdentities.Add(entry.playerIdentity);
+            manifest.files.RemoveAll(sameFile);
+            continue;
+        }
+        TArray<uint8> outBytes;
+        if(versionOnly){
+            outBytes = MoveTemp(bytes);   // another game version wrote it: not damaged, carried as opaque bytes (it cannot be read to restamp it)
+        }else{
+            const FGameplayTag restamp = FSaveFileIO::restampFile(bytes, worldId, counter, job.minSchema, outBytes);
+            if(restamp.IsValid()){
+                return fail(restamp);
+            }
+        }
+        if(!writeBytesDurably(destDir / entry.fileName, outBytes.GetData(), outBytes.Num())){
+            return fail(T_Save_FailReason_WriteFailed);
+        }
+        if(FS_SaveManifestEntry* listed = manifest.files.FindByPredicate(sameFile)){
+            listed->size = outBytes.Num();   // the payload and its CRC are unchanged; the size is set from the bytes written
+        }
+    }
+
+    // LAST, then read back: the copy is offered only if it is a whole set
+    if(writeManifest(destDir, manifest).IsValid()){
+        return fail(T_Save_FailReason_WriteFailed);
+    }
+    FS_SaveManifest readBack;
+    const FGameplayTag check = validateSet(destDir, job.minSchema, readBack);
+    if(check.IsValid()){
+        return fail(check);
+    }
+    return FGameplayTag();
+}
+
+FGameplayTag FSaveSlotStore::installHandoverSet(const FString& receivedDir, const FS_SaveSlotPaths& paths, const FString& slotName,
+                                                const FString& expectedWorldId, int32 minSchema){
+    IFileManager& fileManager = IFileManager::Get();
+    if(fileManager.DirectoryExists(*paths.root)){
+        return T_Save_FailReason_SlotNotEmpty;   // never overwrite a slot (Index A105, S1-F23); the caller picks a free name
+    }
+    auto fail = [&](const FGameplayTag& reason){
+        fileManager.DeleteDirectory(*paths.root, false, true);   // the folder is new: nothing of an older save is in it
+        return reason;
+    };
+    if(!fileManager.MakeDirectory(*paths.root, true)){
+        return fail(T_Save_FailReason_WriteFailed);
+    }
+    if(!moveDir(paths.staging, receivedDir)){
+        // another volume, or a lock: copy instead (the received folder is deleted by its owner)
+        if(!FPlatformFileManager::Get().GetPlatformFile().CopyDirectoryTree(*paths.staging, *receivedDir, true)){
+            return fail(T_Save_FailReason_WriteFailed);
+        }
+    }
+
+    FS_SaveManifest manifest;
+    FGameplayTag reason = validateSet(paths.staging, minSchema, manifest);
+    if(reason.IsValid()){
+        return fail(reason);
+    }
+    FGuid manifestWorld;
+    if(!FGuid::Parse(manifest.worldId, manifestWorld) || manifest.worldId != expectedWorldId){
+        return fail(T_Save_FailReason_ManifestInvalid);
+    }
+    for(const FS_SaveManifestEntry& entry : manifest.files){
+        if(entry.scope != static_cast<int32>(E_SaveScope::World)){
+            continue;
+        }
+        FS_SaveFileHeader header;
+        if(FSaveFileIO::readHeaderFromDisk(paths.staging / entry.fileName, header).IsValid() || header.worldID != manifestWorld){
+            return fail(T_Save_FailReason_ManifestInvalid);   // the World file is the slot: it must carry the copy's worldID
+        }
+    }
+    manifest.slotName = slotName;
+    if(writeManifest(paths.staging, manifest).IsValid()){
+        return fail(T_Save_FailReason_WriteFailed);
+    }
+    FS_SaveManifest readBack;
+    reason = validateSet(paths.staging, minSchema, readBack);
+    if(reason.IsValid()){
+        return fail(reason);
+    }
+    if(!moveDir(paths.current, paths.staging)){
+        return fail(T_Save_FailReason_WriteFailed);
+    }
+    return FGameplayTag();
+}
+
+FString FSaveSlotStore::makeUniqueSlotName(const FString& suggested, TFunctionRef<bool(const FString&)> isTaken){
+    const FString base = isUsableSlotName(suggested) ? suggested : FString(TEXT("Handover"));
+    if(!isTaken(base)){
+        return base;
+    }
+    for(int32 index = 2; index < 1000; ++index){
+        const FString suffix = FString::Printf(TEXT("_%d"), index);
+        FString stem = base.Left(64 - suffix.Len()).TrimEnd();
+        while(stem.EndsWith(TEXT("."))){
+            stem.LeftChopInline(1);
+        }
+        const FString candidate = stem + suffix;
+        if(isUsableSlotName(candidate) && !isTaken(candidate)){
+            return candidate;
+        }
+    }
+    return FString();
 }
 
 bool FSaveSlotStore::isVersionReason(const FGameplayTag& reason){

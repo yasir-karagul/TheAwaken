@@ -1,5 +1,6 @@
 // Private/GameFrameworkClassTable/AwakenGameState.cpp
 #include "GameFrameworkClassTable/AwakenGameState.h"
+#include "CarryEncumbranceFramework/CarrySaveParticipant.h"
 #include "GameFrameworkClassTable/TimeCarrierComponent.h"
 #include "GameFrameworkClassTable/WeatherCarrierComponent.h"
 #include "GameFrameworkClassTable/DifficultyCarrierComponent.h"
@@ -29,5 +30,6 @@ AAwakenGameState::AAwakenGameState(){
     difficultySave = CreateDefaultSubobject<UDifficultySaveParticipant>(TEXT("DifficultySave"));
     sessionSave = CreateDefaultSubobject<USessionSaveParticipant>(TEXT("SessionSave"));
     dialogueSave = CreateDefaultSubobject<UDialogueSaveParticipant>(TEXT("DialogueSave"));
+    carrySave = CreateDefaultSubobject<UCarrySaveParticipant>(TEXT("CarrySave"));   // K23
     buildingSave = CreateDefaultSubobject<UBuildingSaveParticipant>(TEXT("BuildingSave"));
 }

@@ -19,6 +19,9 @@
 AThrownItemActor::AThrownItemActor(){
     bReplicates = true;
     SetReplicatingMovement(true);
+    // FIX-18: a thrown item is short-lived and only its path matters; 10 to 20 updates a second is enough (was the 100 Hz default).
+    SetNetUpdateFrequency(20.0f);
+    SetMinNetUpdateFrequency(10.0f);
 
     collision = CreateDefaultSubobject<USphereComponent>(TEXT("Collision"));
     collision->InitSphereRadius(UCarrySettings::get()->throwCollisionRadius);

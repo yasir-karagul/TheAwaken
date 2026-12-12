@@ -49,7 +49,9 @@ APlayerState* USaveSmokeTestParticipant::getSaveOwner_Implementation() const{
 
 bool USaveSmokeTestParticipant::getSnapshotForSave_Implementation(FInstancedStruct& snapshot) const{
     // A query: it only reads. True + a valid struct = "write this".
-    if(scope == E_SaveScope::World){
+    if(snapshotOverride.IsValid()){
+        snapshot = snapshotOverride;
+    }else if(scope == E_SaveScope::World){
         snapshot = FInstancedStruct::Make(worldData);
     }else{
         snapshot = FInstancedStruct::Make(characterData);
@@ -836,8 +838,11 @@ namespace{
         }
     }
 
+#if !UE_BUILD_SHIPPING
+    // SIM-SAVE-001: destructive (deletes the SmokeTest slot, damages a file on purpose), so never registered in Shipping.
     FAutoConsoleCommandWithWorldAndArgs saveSmokeTestCommand(
         TEXT("Awaken.Save.SmokeTest"),
         TEXT("Dev only. Runs the Save Framework smoke test on the slot 'SmokeTest' with a fake player. Needs Play-In-Editor with no real slot loaded."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&runSaveSmokeTest));
+#endif
 }

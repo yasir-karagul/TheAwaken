@@ -7,6 +7,7 @@
 #include "GameFlowSaveSlotFramework/00Enums/E_GameFlowSaveSlotFramework.h"
 #include "GameFlowSaveSlotFramework/01Structs/S_GameFlowSaveSlotFramework.h"
 #include "SaveFramework/01Structs/S_SaveFramework.h"   // FS_CharacterRestorePlan
+#include "GameFramework/GameplayMessageSubsystem.h"   // FGameplayMessageListenerHandle (the B16 listeners)
 #include "GameFlowSubsystem.generated.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogAwakenGameFlow, Log, All);   // Doc B22 3.9 names the category LogAwakenGameFlow
@@ -97,7 +98,7 @@ public:
     void failLoad(const FGameplayTag& reason, bool reopenMenu);
 
     // ---- Called by the loading screen (Doc B16 3.2) ----
-    /** The cover is fully gone. Doc B16's OnLoadingFinished event calls this (TODO_B16). Sets InGame and raises ReadyForGameplay (decision D12). */
+    /** The cover is fully gone. Doc B16's Loading.Finished message calls this (SIM-LOAD-001). Sets InGame and raises ReadyForGameplay (decision D12). */
     void onCoverGone();
 
 #if !UE_BUILD_SHIPPING
@@ -118,10 +119,17 @@ private:
     void setState(E_GameFlowState newState);
     void addTrace(const FString& entry);
 
-    // ---- The cover of Doc B16 (TODO_B16). One small adapter, so B16 is a one-file change later (Step 6). ----
+    // ---- The cover of Doc B16 (SIM-LOAD-001/002). One small adapter around ULoadingScreenSubsystem. ----
     void showCover(const TCHAR* reasonTag);
     void openCoverGate(const TCHAR* gateTag);
     void failCover(const FGameplayTag& reason);
+    class ULoadingScreenSubsystem* getLoading() const;
+    void registerLoadingListeners();
+    void unregisterLoadingListeners();
+    void onLoadingFinished();
+    void onLoadingFailed(const FGameplayTag& reason, const FGameplayTag& failCode);
+    void onLoadingRetryRequested(const FGameplayTag& reason);
+    void onLoadingReturnToMenuRequested(const FGameplayTag& reason);
 
     // ---- Transition (Steps 7 and 8) ----
     FS_GameFlowResult checkCanBegin() const;
@@ -155,6 +163,15 @@ private:
     float waitedForSaveSeconds = 0.0f;
     FTSTicker::FDelegateHandle saveIdleTicker;
     FTSTicker::FDelegateHandle deferredTicker;
+    // ---- Doc B16 wiring ----
+    FGameplayTag coverReason;   // the reason of the cover B06 put up (Loading.Reason.MenuToWorld or ReloadSave)
+    bool coverShown = false;   // B16 accepted the cover: the load completes on Loading.Finished, not at once
+    bool coverFinished = false;   // Loading.Finished arrived for the current cover
+    FString retrySlotName;   // the slot of the last failed load, for B16's Try Again
+    FGameplayMessageListenerHandle loadingFinishedHandle;
+    FGameplayMessageListenerHandle loadingFailedHandle;
+    FGameplayMessageListenerHandle loadingRetryHandle;
+    FGameplayMessageListenerHandle loadingReturnHandle;
 
     // ---- Measurement and trace (B22 Index A100) ----
     TArray<FString> loadTrace;

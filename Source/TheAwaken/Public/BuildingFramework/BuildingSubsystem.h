@@ -61,15 +61,28 @@ public:
     virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;
+    virtual void OnWorldBeginPlay(UWorld& inWorld) override;
+    /** D7 rule 8: a collapse's views are still being taken down; build requests are refused until it ends (the client can retry). */
+    bool isCollapseInProgress() const{
+        return takedownQueue.Num() > 0;
+    }
 
     // ---- queries ----
     bool isServer() const;
     const UDA_BuildingPieceDefinition* getPieceDefinition(FName pieceId) const;
     // Host: the record. Null on a client: records are host-only (BD1).
     const FS_PieceSaveRecord* findPieceRecord(const FGuid& pieceId) const;
+    /** QUERY, host. FIX-8 (OPT-AI-003): is any piece that counts as a player base within radius of location? Reads the records and the
+     *  spatial index, no physics query, so its cost follows the pieces near the point, not every primitive in the scene. */
+    bool hasPlayerBasePieceWithin(const FVector& location, float radiusCm) const;
     ABuildingPieceActor* findPieceActor(const FGuid& pieceId) const;
     // B01 GetIntegrityScore: the host reads the graph, a client the replicated actor.
     UFUNCTION(BlueprintPure, Category = "Awaken|Building") float getIntegrityScore(const FGuid& pieceId) const;
+    // ---- D8 (FIX-13): the client's copy of scores the host sent for its build preview ----
+    /** Client. Stores the host's answer to a preview request. */
+    void receiveClientScores(const TArray<FGuid>& pieceIds, const TArray<float>& scores);
+    /** Client. Drops a cached score (its piece changed state). */
+    void forgetClientScore(const FGuid& pieceId);
     const FBuildingSupportGraph& getGraph() const;
     int32 getPieceCount() const;
     UBuildingRegistryCarrierComponent* getCarrier() const;
@@ -251,6 +264,26 @@ protected:
     void dropContents(const FS_PieceSaveRecord& record);
     void applyDebrisDamage(const FS_PieceSaveRecord& record, const UDA_BuildingPieceDefinition& definition);
     void spawnDebris(const FS_PieceSaveRecord& record, const UDA_BuildingPieceDefinition& definition);
+    // ---- D7 (FIX-12, OPT-BLD-001): a collapse takes its records down at once and its views over frames ----
+    struct FQueuedTakedown{
+        FS_PieceSaveRecord record;
+        E_PieceRemovalReason reason = E_PieceRemovalReason::Collapsed;
+        FGuid removedByPlayerId;
+        FGameplayTag reasonTag;
+    };
+    TArray<FQueuedTakedown> takedownQueue;
+    bool drainViewsInTick = true;   // false while flushIntegrity settles the records: the view queue never runs in one frame
+    /** Records part (at once): lines, light timer, record, index, carrier. Returns false when the piece has no record. */
+    bool takeDownRecord(const FGuid& pieceId, E_PieceRemovalReason reason, const FGuid& removedByPlayerId, const FGameplayTag& reasonTag, FQueuedTakedown& outTakedown);
+    /** View part (queued for collapses): station, contents, debris damage, recovered materials, the actor, the message, the cosmetic event. */
+    void finishTakedown(const FQueuedTakedown& takedown);
+    /** Runs up to maxCount queued takedowns. Returns true while some remain. */
+    bool drainTakedowns(int32 maxCount);
+    /** D7 collapse recovery: the piece's materials as loose items, at most its demolish refund. */
+    void recoverMaterials(const FS_PieceSaveRecord& record, const UDA_BuildingPieceDefinition& definition);
+    /** D7 local debris: every machine spawns its own, from the collapse cosmetic event. */
+    void onCosmeticReceived(FGameplayTag channel, const struct FS_CosmeticEvent& event);
+    FGameplayMessageListenerHandle cosmeticListener;
     // Hooks that Sections 9 and 10 fill: lines on a removed end, a removed light's timer.
     void removeLinesAttachedTo(const FGuid& pieceId);
     void cancelLightTimer(const FGuid& pieceId);
@@ -317,6 +350,15 @@ protected:
     TMap<FGuid, TArray<FIntVector>> indexCellsOf;
     TMap<FIntVector, TArray<FGuid>> index;
     TMap<FGuid, TWeakObjectPtr<ABuildingPieceActor>> pieceViews;
+    // D8: scores the host sent to this client, with the time they arrived, and the ids waiting to be asked for (one request per frame).
+    struct FClientScore{
+        float score = 0.0f;
+        double time = 0.0;
+    };
+    mutable TMap<FGuid, FClientScore> clientScores;
+    mutable TSet<FGuid> pendingScoreRequests;
+    mutable bool scoreRequestQueued = false;
+    void sendPendingScoreRequests() const;
     TArray<TWeakObjectPtr<UObject>> keepOutSources;
     UPROPERTY() mutable TObjectPtr<UBuildingRegistryCarrierComponent> fallbackCarrier;
     mutable TWeakObjectPtr<UBuildingRegistryCarrierComponent> cachedCarrier;

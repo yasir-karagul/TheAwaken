@@ -1,5 +1,7 @@
 // Private/GameFrameworkClassTable/AwakenCharacter.cpp
 #include "GameFrameworkClassTable/AwakenCharacter.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
+#include "GameFrameworkClassTable/AwakenNetSettings.h"
 #include "CharacterAnimationFramework/AwakenMovementComponent.h"
 #include "CharacterAnimationFramework/BreathComponent.h"
 #include "CharacterAnimationFramework/CharacterAnimationLog.h"
@@ -51,6 +53,15 @@ AAwakenCharacter::AAwakenCharacter(const FObjectInitializer& objectInitializer)
     // Doc R07 guide Step 3: the outfit, the visuals and the breath. Step 11: the movement component owns the body yaw (problem 35).
     outfitMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("OutfitMesh"));
     outfitMesh->SetupAttachment(GetMesh());
+    // OPT-ANI-001 (R07 Step 16: set it explicitly, never rely on the default). A body off screen ticks only its montages, with update rate
+    // optimization on; the leader-pose outfit ticks only when drawn. The local player's own body is set back to AlwaysTickPose on possession.
+    GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickMontagesWhenNotRendered;
+    GetMesh()->bEnableUpdateRateOptimizations = true;
+    // D3: the player character's cull distance from data. 0 keeps the engine default until the value is chosen in testing.
+    if(UAwakenNetSettings::get()->playerCharacterCullDistanceCm > 0.0f){
+        SetNetCullDistanceSquared(FMath::Square(UAwakenNetSettings::get()->playerCharacterCullDistanceCm));
+    }
+    outfitMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
     visuals = CreateDefaultSubobject<UCharacterVisualsComponent>(TEXT("Visuals"));
     visuals->setOutfitMesh(outfitMesh);
     breath = CreateDefaultSubobject<UBreathComponent>(TEXT("Breath"));
@@ -161,11 +172,19 @@ void AAwakenCharacter::BeginPlay(){
         camera->attachToHeadSocket(GetMesh());
     }
     // Doc R07 guide Step 13: the host keeps the last hit and writes the death presentation.
-    UWorld* world = GetWorld();
-    if(HasAuthority() && world != nullptr && UGameplayMessageSubsystem::HasInstance(world)){
-        UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(world);
-        damageAppliedHandle = router.RegisterListener(T_Combat_DamageApplied.GetTag(), this, &AAwakenCharacter::onCombatDamageApplied);
-        deathHandle = router.RegisterListener(T_Combat_Death.GetTag(), this, &AAwakenCharacter::onCombatDeath);
+    UMessageFanOutSubsystem* fanOut = UMessageFanOutSubsystem::get(this);
+    if(HasAuthority() && fanOut != nullptr){
+        // FIX-9: one router listener per channel; only this character's entries run for a hit on it.
+        const FS_FanOutKey self = FS_FanOutKey::ofObject(this);
+        damageAppliedHandle = fanOut->listen<FS_DamageEvent>(T_Combat_DamageApplied.GetTag(), self, this, &AAwakenCharacter::onCombatDamageApplied,
+            [](const FS_DamageEvent& damage){ return FS_FanOutKey::ofObject(damage.victim); });
+        deathHandle = fanOut->listen<FS_DeathMessage>(T_Combat_Death.GetTag(), self, this, &AAwakenCharacter::onCombatDeath,
+            [](const FS_DeathMessage& death){ return FS_FanOutKey::ofObject(death.victim); });
+    }
+    // FIX-10 (D6): every machine registers every player body. Another player's pose slows with distance (never stops); the local body
+    // runs at full rate (NotifyControllerChanged re-applies once the controller is known).
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->registerActor(this, E_RelevanceKind::Player);
     }
     CHARACTER_LOG(Verbose, this, "%s BeginPlay, movement %s", *GetName(), *GetNameSafe(GetCharacterMovement() != nullptr ? GetCharacterMovement()->GetClass() : nullptr));
 }
@@ -173,6 +192,9 @@ void AAwakenCharacter::BeginPlay(){
 void AAwakenCharacter::EndPlay(const EEndPlayReason::Type endPlayReason){
     damageAppliedHandle.Unregister();
     deathHandle.Unregister();
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->unregisterActor(this);
+    }
     Super::EndPlay(endPlayReason);
 }
 
@@ -253,12 +275,31 @@ void AAwakenCharacter::startRagdoll(){
     if(!impulse.IsNearlyZero()){
         body->AddImpulse(impulse, deathPresentation.hitBone, true);
     }
+    // FIX-15 (OPT-ANI-008, OPT-CLS-004): the animation graph stops under the simulating body, and the bodies are put to sleep after a while,
+    // so a ragdoll that keeps twitching does not simulate for its whole linger time. Visual only, never delays death or respawn (R07 3.11).
+    body->bPauseAnims = true;
+    const float sleepAfter = tuning != nullptr ? tuning->ragdollSleepAfterSeconds : 0.0f;
+    if(sleepAfter > 0.0f && GetWorld() != nullptr){
+        FTimerHandle sleepTimer;
+        GetWorld()->GetTimerManager().SetTimer(sleepTimer, FTimerDelegate::CreateWeakLambda(this, [this](){
+            if(USkeletalMeshComponent* mesh = GetMesh()){
+                mesh->PutAllRigidBodiesToSleep();
+            }
+        }), sleepAfter, false);
+    }
     CHARACTER_LOG(Log, this, "%s ragdoll started", *GetName());
 }
 
 
 void AAwakenCharacter::NotifyControllerChanged(){
     Super::NotifyControllerChanged();
+    // FIX-10: local control changed, so the pose row changes. OPT-ANI-001: the local player's own body always animates (AlwaysTickPose, full
+    // rate); every other body follows its relevance row. Before the camera check, which may return.
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->reapply(this);
+    }else if(GetMesh() != nullptr && IsLocallyControlled()){
+        URelevanceSubsystem::applyFullRatePose(GetMesh());
+    }
     UFirstPersonCameraComponent* camera = findCamera();
     if(camera == nullptr){
         if(IsLocallyControlled()){

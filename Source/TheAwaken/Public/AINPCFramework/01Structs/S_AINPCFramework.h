@@ -271,6 +271,21 @@ struct THEAWAKEN_API FS_TierSettings{
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0")) float stateTreeTickInterval = 0.0f;   // 0 = every frame
     UPROPERTY(EditAnywhere, BlueprintReadOnly) bool movementAllowed = true;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0")) float netUpdateFrequency = 10.0f;
+    // ---- D6 (FIX-10, OPT-AI-005, OPT-ANI-001): how much a far character costs on every machine. Starting values, to be tested. ----
+    /** Actor and controller tick interval in seconds. 0 = every frame. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", Units = "s")) float actorTickInterval = 0.0f;
+    /** The movement component ticks at all (off for Dormant). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly) bool movementTickEnabled = true;
+    /** Movement component tick interval in seconds. 0 = every frame. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", Units = "s")) float movementTickInterval = 0.0f;
+    /** The skeletal mesh (the pose) ticks at all. Off = no pose update; montages stop too. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly) bool poseTickEnabled = true;
+    /** Pose tick interval in seconds (0.033 = every 2nd frame at 60 fps, 0.1 = every 6th). 0 = every frame. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", Units = "s")) float poseTickInterval = 0.0f;
+    /** A character not on screen skips its pose (montages still tick). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly) bool skipPoseWhenNotRendered = true;
+    /** Footstep notifies play sounds and traces. Off for far characters (FIX-21). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly) bool footstepsEnabled = true;
 };
 
 // 3.5, 8.2: one side of a faction pair.

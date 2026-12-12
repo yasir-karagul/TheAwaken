@@ -1,6 +1,7 @@
 // Doc R02 guide CR9.5: the automation specs of the Crafting framework (the ten Doc B22 starter tests), plus the
 // automatable Verify rows of Sections 1, 4, 5 and 7 that the ten do not cover.
 #include "Misc/AutomationTest.h"
+#include "InteractionCoreFramework/InteractionLockComponent.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -350,6 +351,29 @@ void FCraftingSpec::Define(){
 
     // ---- Section 4 / 7 Verify — station id, forceRelease, pawn removed (tier 2) ----
     Describe("Station lifecycle", [this](){
+        It("K25 / K49: when the lock watch frees an out-of-range user, the session closes with OutOfRange", [this](){
+            FInventoryTestFixture fixture;
+            addExampleContent(fixture);
+            const FTransform at(FVector::ZeroVector);
+            AStubCraftingStation* table = fixture.world()->SpawnActorDeferred<AStubCraftingStation>(AStubCraftingStation::StaticClass(), at);
+            UInteractionLockComponent* lock = NewObject<UInteractionLockComponent>(table, TEXT("Lock"));
+            lock->keepsLockUntilReleased = true;
+            lock->RegisterComponent();
+            table->FinishSpawning(at);
+            table->stationComponent->stationTags.AddTag(T_Station_CraftingTable);
+            AInventoryTestPlayerState* player = nullptr;
+            UInventoryData* bag = nullptr;
+            UCraftingComponent* crafting = makeCrafter(fixture, player, bag);
+            bag->addStack(TEXT("Rock"), 5);
+            crafting->enterStation(table->stationComponent);
+            crafting->stageIngredient(item(TEXT("Rock")), 2);
+            TestTrue(TEXT("the station's lock is held by the user"), lock->isHeldBy(crafting->GetOwner()));
+            lock->onLostOutOfRange.Broadcast(crafting->GetOwner());   // what UInteractionComponent's watch raises
+            TestFalse(TEXT("the session ended"), crafting->isSessionOpen());
+            TestFalse(TEXT("the station is free"), table->stationComponent->isInUse());
+            TestEqual(TEXT("the staged rocks are available again"), bag->getAvailableQuantity(TEXT("Rock")), 5);
+        });
+
         It("keeps a given id, frees itself on forceRelease and when the user's pawn is removed", [this](){
             FInventoryTestFixture fixture;
             addExampleContent(fixture);

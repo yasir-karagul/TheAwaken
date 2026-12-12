@@ -11,6 +11,7 @@ UE_DEFINE_GAMEPLAY_TAG(T_Loading_Gate_SaveRestored, "Loading.Gate.SaveRestored")
 UE_DEFINE_GAMEPLAY_TAG(T_Loading_Gate_PawnReady, "Loading.Gate.PawnReady");
 UE_DEFINE_GAMEPLAY_TAG(T_Loading_Gate_CharacterRestored, "Loading.Gate.CharacterRestored");
 UE_DEFINE_GAMEPLAY_TAG(T_Loading_Gate_GroundReady, "Loading.Gate.GroundReady");
+UE_DEFINE_GAMEPLAY_TAG(T_Loading_Gate_ShadersReady, "Loading.Gate.ShadersReady");
 UE_DEFINE_GAMEPLAY_TAG(T_Loading_Gate_WorldStateReceived, "Loading.Gate.WorldStateReceived");
 UE_DEFINE_GAMEPLAY_TAG(T_Loading_Gate_SleepSkipDone, "Loading.Gate.SleepSkipDone");
 

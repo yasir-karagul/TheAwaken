@@ -41,6 +41,11 @@ public:
     // ---- navigation (3.17, 3.19) ----
     UPROPERTY(Config, EditAnywhere, Category = "Navigation", meta = (ClampMin = "0")) float unreachableGiveUpSeconds = 20.0f;          // grey-box (S5-F20)
     UPROPERTY(Config, EditAnywhere, Category = "Navigation", meta = (ClampMin = "0")) float unreachableResidentLostSeconds = 120.0f;   // grey-box (S5-F20)
+    // FIX-8 (OPT-AI-002): a chasing AI asks for a new path at most this often, or sooner when the target moved this far. B12 3.2: never per frame.
+    UPROPERTY(Config, EditAnywhere, Category = "Navigation", meta = (ClampMin = "0.05", Units = "s")) float pathRequeryIntervalSeconds = 0.5f;
+    UPROPERTY(Config, EditAnywhere, Category = "Navigation", meta = (ClampMin = "0", Units = "cm")) float pathRequeryDistanceCm = 200.0f;
+    // FIX-8 (OPT-AI-003): how long the "is this post in a player base" answer is kept per post.
+    UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "0", Units = "s")) float baseTargetCacheSeconds = 1.0f;
     // PROPOSED (guide, grey-box): the AI whose path passes within this distance of a placed or removed piece plans again (Step 17).
     UPROPERTY(Config, EditAnywhere, Category = "Navigation", meta = (ClampMin = "0")) float replanRadiusCm = 1500.0f;
 

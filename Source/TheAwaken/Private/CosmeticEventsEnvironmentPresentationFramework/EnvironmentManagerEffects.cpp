@@ -134,7 +134,7 @@ void AEnvironmentManager::applyQuality(){
         }
         variable->Set(pair.Value, ECVF_SetByGameSetting);
     }
-    UE_LOG(LogAwakenEnvironment, Log, TEXT("Quality preset %d applied"), index);
+    UE_LOG(LogAwakenEnvironment, Verbose, TEXT("Quality preset %d applied"), index);
 }
 
 void AEnvironmentManager::notifySettingsChanged(){

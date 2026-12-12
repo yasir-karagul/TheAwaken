@@ -1,4 +1,5 @@
 #include "CheckpointRespawnFramework/DeathBagActor.h"
+#include "GameFrameworkClassTable/AwakenNetRestComponent.h"
 #include "CheckpointRespawnFramework/CheckpointLog.h"
 #include "CheckpointRespawnFramework/DA_CheckpointRules.h"
 #include "CheckpointRespawnFramework/02Tags/T_CheckpointRespawnFramework.h"
@@ -31,6 +32,24 @@ ADeathBagActor::ADeathBagActor(){
     mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
     mesh->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Overlap);   // "interactables must OVERLAP it" (DA_InteractionSettings)
+    netRest = CreateDefaultSubobject<UAwakenNetRestComponent>(TEXT("NetRest"));
+}
+
+void ADeathBagActor::BeginPlay(){
+    Super::BeginPlay();
+    if(HasAuthority()){
+        // FIX-4 / OPT-CHK-001: a bag only moves when resettled (rare), so it sleeps from the start (D2).
+        const UDA_CheckpointRules* rules = UDA_CheckpointRules::get();
+        netRest->configure(rules != nullptr ? rules->bagRestMode : E_NetRestMode::Sleep, 10.0f, rules != nullptr ? rules->bagLowRateHz : 2.0f,
+            rules != nullptr ? rules->bagCullDistanceCm : 0.0f, false);
+        netRest->notifyRested();
+    }
+}
+
+void ADeathBagActor::wakeAndMove(const FVector& newLocation){
+    netRest->notifyMoving();
+    SetActorLocation(newLocation);
+    netRest->notifyRested();   // the new place goes out, then it sleeps again
 }
 
 void ADeathBagActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{

@@ -23,6 +23,9 @@
 #include "ItemInventoryFramework/UBFL_InventoryBag.h"
 #include "ItemInventoryFramework/UPlayerInventoryComponent.h"
 #include "SaveFramework/01Structs/S_SaveFramework.h"
+#include "SessionLobbyFramework/SessionHeldLifeBook.h"
+#include "CheckpointRespawnFramework/03Interfaces/BPI_AwayDeathResolver.h"
+#include "ItemInventoryFramework/InventoryServices.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -316,6 +319,189 @@ void FCheckpointSpec::Define(){
         });
     });
 
+    // ---- K34: Doc B20's held life state and IBPI_AwayDeathResolver (B02 CP9.6) ----
+    // The fixture's game instance runs USessionSubsystem, which registers its held-life book as the resolver. The test PlayerState has no
+    // save identity, so the Downed pawn reports its outcome under the empty id; the book is keyed the same way here.
+    Describe("Away (K34)", [this](){
+        It("B20's held-life book is the registered IBPI_AwayDeathResolver (no stub)", [this](){
+            FCheckpointTestWorld test;
+            UObject* seam = test.fixture.services()->getSeam(UBPI_AwayDeathResolver::StaticClass());
+            TestTrue(TEXT("the resolver is USessionHeldLifeBook"), Cast<USessionHeldLifeBook>(seam) != nullptr);
+        });
+
+        It("a player who left Downed and bled out while away is resolved on the return: the bag drops at the death spot and the respawn runs", [this](){
+            FCheckpointTestWorld test;
+            const FS_CheckpointRecord friendly = test.makeRecord(E_CheckpointType::Friendly, FVector(1000.0f, 0.0f, 0.0f), 0);
+            test.checkpoints->setRecordsForTest({friendly});
+            USessionHeldLifeBook* book = Cast<USessionHeldLifeBook>(test.fixture.services()->getSeam(UBPI_AwayDeathResolver::StaticClass()));
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            const FGuid characterId = UPlayerInventoryComponent::findFor(player)->getCharacterId();
+            APawn* keptPawn = player->GetPawn();
+            UDownedComponent* downed = UDownedComponent::findOn(keptPawn);
+            if(book == nullptr || downed == nullptr){
+                AddError(TEXT("no held-life book or no Downed component"));
+                return;
+            }
+            downed->enterDownedState(nullptr, FGameplayTag(), 0.5f);
+            // The leave (B20 runLeave): capture, hold stored, the pawn is kept without its player.
+            book->noteLeave(FString(), test.checkpoints->captureHeldLifeState(player), 600.0);
+            keptPawn->SetPlayerState(nullptr);
+            test.runTimers(1.0f);   // the kept pawn bleeds out while the player is away
+            const FS_HeldLifeEntry* entry = book->find(FString());
+            TestTrue(TEXT("the bled-out outcome is stored with the held state"), entry != nullptr && entry->hasOutcome && !entry->outcome.wasRevived);
+            TestTrue(TEXT("the player still has the bag while away"), UBFL_InventoryBag::hasBag(player));
+            // The return: B20 removes the kept pawn, B06 spawns the restored one (a new PlayerState starts Healthy).
+            keptPawn->Destroy();
+            AInventoryTestCharacter* returned = test.fixture.makeCharacterFor(player);
+            returned->SetActorLocation(FVector(-3000.0f, 0.0f, 100.0f));
+            UPlayerLifeComponent::findFor(player)->setLifeState(E_PlayerLifeState::Healthy);
+            TestTrue(TEXT("applied on the return"), book->applyOnReturn(FString(), player));
+            test.runTimers(2.0f);
+            const FS_BagInfo bag = test.bags->findBagOwnedBy(characterId);
+            TestTrue(TEXT("the bag lies in the world"), bag.bagId.IsValid());
+            TestTrue(TEXT("at the death spot, not at the return spot"), FVector::Dist2D(bag.location, FVector::ZeroVector) < 150.0f);
+            TestFalse(TEXT("the player is Bagless: leaving did not escape the bag loss"), UBFL_InventoryBag::hasBag(player));
+            TestEqual(TEXT("respawned Healthy at the Friendly checkpoint"), UPlayerLifeComponent::getLifeStateOf(player), E_PlayerLifeState::Healthy);
+            TestTrue(TEXT("at the checkpoint"), player->GetPawn() != nullptr && FVector::Dist2D(player->GetPawn()->GetActorLocation(), friendly.transform.GetLocation()) < 300.0f);
+            TestNull(TEXT("the entry is used up"), book->find(FString()));
+        });
+
+        It("a player who returns before the bleed-out ends is Downed again with the same absolute end", [this](){
+            FCheckpointTestWorld test;
+            USessionHeldLifeBook* book = NewObject<USessionHeldLifeBook>();
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            APawn* keptPawn = player->GetPawn();
+            UDownedComponent* downed = UDownedComponent::findOn(keptPawn);
+            if(downed == nullptr){
+                AddError(TEXT("no Downed component"));
+                return;
+            }
+            downed->enterDownedState(nullptr, FGameplayTag(), 60.0f);
+            book->noteLeave(TEXT("Guest-A"), test.checkpoints->captureHeldLifeState(player), 600.0);
+            keptPawn->SetPlayerState(nullptr);
+            keptPawn->Destroy();
+            test.fixture.makeCharacterFor(player);
+            UPlayerLifeComponent::findFor(player)->setLifeState(E_PlayerLifeState::Healthy);
+            TestTrue(TEXT("applied (ids are matched case-blind, as B20's slots)"), book->applyOnReturn(TEXT("guest-a"), player));
+            const UDownedComponent* again = UDownedComponent::findOn(player->GetPawn());
+            TestEqual(TEXT("Downed again"), UPlayerLifeComponent::getLifeStateOf(player), E_PlayerLifeState::Downed);
+            TestTrue(TEXT("the bleed-out goes on, not a fresh one"), again != nullptr && again->isDowned() && again->getBleedOutTimeRemaining() > 50.0f && again->getBleedOutTimeRemaining() <= 61.0f);
+        });
+
+        It("a kept pawn revived while away comes back Healthy, not Downed", [this](){
+            FCheckpointTestWorld test;
+            USessionHeldLifeBook* book = Cast<USessionHeldLifeBook>(test.fixture.services()->getSeam(UBPI_AwayDeathResolver::StaticClass()));
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            AInventoryTestPlayerState* teammate = test.makePlayer(FVector(200.0f, 0.0f, 100.0f));
+            APawn* keptPawn = player->GetPawn();
+            UDownedComponent* downed = UDownedComponent::findOn(keptPawn);
+            if(book == nullptr || downed == nullptr){
+                AddError(TEXT("no held-life book or no Downed component"));
+                return;
+            }
+            downed->enterDownedState(nullptr, FGameplayTag(), 60.0f);
+            book->noteLeave(FString(), test.checkpoints->captureHeldLifeState(player), 600.0);
+            keptPawn->SetPlayerState(nullptr);
+            TestTrue(TEXT("the teammate revives the kept pawn"), downed->reviveFromDowned(teammate->GetPawn()));
+            const FS_HeldLifeEntry* entry = book->find(FString());
+            TestTrue(TEXT("the revive is stored"), entry != nullptr && entry->hasOutcome && entry->outcome.wasRevived);
+            keptPawn->Destroy();
+            test.fixture.makeCharacterFor(player);
+            UPlayerLifeComponent::findFor(player)->setLifeState(E_PlayerLifeState::Healthy);
+            book->applyOnReturn(FString(), player);
+            TestEqual(TEXT("Healthy"), UPlayerLifeComponent::getLifeStateOf(player), E_PlayerLifeState::Healthy);
+            const UDownedComponent* now = UDownedComponent::findOn(player->GetPawn());
+            TestTrue(TEXT("not Downed"), now == nullptr || !now->isDowned());
+        });
+
+        It("an expired hold and an outcome without a hold change nothing", [this](){
+            FCheckpointTestWorld test;
+            USessionHeldLifeBook* book = NewObject<USessionHeldLifeBook>();
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            FS_HeldLifeState downedState;
+            downedState.lifeState = E_PlayerLifeState::Downed;
+            book->noteLeave(TEXT("late"), downedState, 0.0);   // the hold already ran out
+            TestFalse(TEXT("an expired hold is not applied"), book->applyOnReturn(TEXT("late"), player));
+            FS_PendingAwayDeath stray;
+            stray.playerIdentity = TEXT("nobody");
+            book->storeAwayOutcome_Implementation(stray);
+            TestNull(TEXT("an outcome without a hold is dropped"), book->find(TEXT("nobody")));
+            TestEqual(TEXT("still Healthy"), UPlayerLifeComponent::getLifeStateOf(player), E_PlayerLifeState::Healthy);
+        });
+
+        // K34 gap (decision 2026-12-11): the hold runs out after a bleed-out. The player comes back later from the previous Character
+        // file, bag included. The death stays pending (saved with the world) and resolves on that return: the bag exists once.
+        It("a bleed-out whose hold ran out stays pending through a save and resolves on the next return", [this](){
+            FCheckpointTestWorld test;
+            const FS_CheckpointRecord friendly = test.makeRecord(E_CheckpointType::Friendly, FVector(1000.0f, 0.0f, 0.0f), 0);
+            test.checkpoints->setRecordsForTest({friendly});
+            USessionHeldLifeBook* book = Cast<USessionHeldLifeBook>(test.fixture.services()->getSeam(UBPI_AwayDeathResolver::StaticClass()));
+            AInventoryTestPlayerState* player = test.makePlayer(FVector(0.0f, 0.0f, 100.0f));
+            const FGuid characterId = UPlayerInventoryComponent::findFor(player)->getCharacterId();
+            APawn* keptPawn = player->GetPawn();
+            UDownedComponent* downed = UDownedComponent::findOn(keptPawn);
+            if(book == nullptr || downed == nullptr){
+                AddError(TEXT("no held-life book or no Downed component"));
+                return;
+            }
+            downed->enterDownedState(nullptr, FGameplayTag(), 0.5f);
+            book->noteLeave(FString(), test.checkpoints->captureHeldLifeState(player), 600.0);
+            keptPawn->SetPlayerState(nullptr);
+            test.runTimers(1.0f);   // bleeds out while away
+            book->endHold(FString());   // B20's hold timer: the hold ran out with no return
+            TestNull(TEXT("the held entry is gone"), book->find(FString()));
+            TestTrue(TEXT("the death is pending"), book->hasPendingDeath(FString()));
+            TestFalse(TEXT("no bag was made at the bleed-out (it would exist twice)"), test.bags->findBagOwnedBy(characterId).bagId.IsValid());
+
+            // The world save and a later load on another session: FS_SessionSaveRecord carries the pending deaths.
+            const TArray<FS_PendingAwayDeath> saved = book->getPendingDeaths();
+            TestEqual(TEXT("one pending death saved"), saved.Num(), 1);
+            book->reset();
+            TestFalse(TEXT("the session end clears memory"), book->hasPendingDeath(FString()));
+            book->setPendingDeaths(saved);
+            TestTrue(TEXT("restored from the record"), book->hasPendingDeath(FString()));
+
+            // The return, from the previous file: the player still has the bag.
+            keptPawn->Destroy();
+            AInventoryTestCharacter* returned = test.fixture.makeCharacterFor(player);
+            returned->SetActorLocation(FVector(-3000.0f, 0.0f, 100.0f));
+            UPlayerLifeComponent::findFor(player)->setLifeState(E_PlayerLifeState::Healthy);
+            TestTrue(TEXT("the pending death is applied on the return"), book->applyOnReturn(FString(), player));
+            test.runTimers(2.0f);
+            const FS_BagInfo bag = test.bags->findBagOwnedBy(characterId);
+            TestTrue(TEXT("the bag lies in the world"), bag.bagId.IsValid());
+            TestTrue(TEXT("at the death spot"), FVector::Dist2D(bag.location, FVector::ZeroVector) < 150.0f);
+            TestFalse(TEXT("the player is Bagless"), UBFL_InventoryBag::hasBag(player));
+            TestFalse(TEXT("used once only"), book->hasPendingDeath(FString()));
+            TestFalse(TEXT("a second return changes nothing"), book->applyOnReturn(FString(), player));
+        });
+
+        It("a revive while away, or Start Again, leaves no pending death", [this](){
+            FCheckpointTestWorld test;   // the spec's BeforeEach expects the fixture's startup logs
+            USessionHeldLifeBook* book = NewObject<USessionHeldLifeBook>();
+            FS_HeldLifeState downedState;
+            downedState.lifeState = E_PlayerLifeState::Downed;
+            book->noteLeave(TEXT("Revived"), downedState, 600.0);
+            FS_PendingAwayDeath revived;
+            revived.playerIdentity = TEXT("revived");
+            revived.wasRevived = true;
+            book->storeAwayOutcome_Implementation(revived);
+            book->endHold(TEXT("revived"));
+            TestFalse(TEXT("a revive is not a death"), book->hasPendingDeath(TEXT("revived")));
+
+            book->noteLeave(TEXT("Dead"), downedState, 600.0);
+            FS_PendingAwayDeath died;
+            died.playerIdentity = TEXT("dead");
+            book->storeAwayOutcome_Implementation(died);
+            TestEqual(TEXT("a save inside the hold already carries the bleed-out"), book->getPendingDeaths().Num(), 1);
+            book->endHold(TEXT("DEAD"));
+            TestTrue(TEXT("pending (ids case-blind)"), book->hasPendingDeath(TEXT("dead")));
+            TestEqual(TEXT("not saved twice"), book->getPendingDeaths().Num(), 1);
+            book->clearPendingDeaths();
+            TestFalse(TEXT("Start Again clears it"), book->hasPendingDeath(TEXT("dead")));
+        });
+    });
+
     // ---- Section 2 ----
     Describe("Data (Section 2)", [this](){
         It("a Friendly checkpoint inside a dungeon is an error", [this](){
@@ -329,6 +515,8 @@ void FCheckpointSpec::Define(){
                 test.makeRecord(E_CheckpointType::Enemy, FVector(0.0f, 0.0f, 0.0f), 1, TEXT("CaveA")),
                 test.makeRecord(E_CheckpointType::Friendly, FVector(0.0f, 0.0f, 0.0f), 2, TEXT("CaveA"))});
             TArray<FString> errors;
+            // SIM-CHK-001: the data check logs the error this test provokes on purpose; declare it, or the test fails on its own error.
+            AddExpectedError(TEXT("is Friendly inside dungeon"), EAutomationExpectedErrorFlags::Contains, 1);
             TestEqual(TEXT("one error"), UBFL_CheckpointValidation::validateWorld(test.fixture.world(), errors), 1);
         });
     });

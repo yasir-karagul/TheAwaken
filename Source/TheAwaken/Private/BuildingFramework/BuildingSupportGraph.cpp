@@ -298,9 +298,28 @@ void FBuildingSupportGraph::fullPass(){
 }
 
 TArray<FGuid> FBuildingSupportGraph::predictFallingIfRemoved(const TArray<FGuid>& removedIds) const{
-    FBuildingSupportGraph copy = *this;
-    if(copy.recomputing){
+    // FIX-13 (OPT-BLD-002): a cascade can only reach pieces connected to the removed ones, and their scores depend only on that connected
+    // group (its anchors are inside it). So only that group is copied, not every placed piece of every base in the world. While a
+    // recompute is still running the scores are not final, so the whole graph is copied and finished as before.
+    FBuildingSupportGraph copy;
+    if(recomputing){
+        copy = *this;
         copy.stepRecompute(MAX_int32);
+    }else{
+        TArray<FGuid> stack = removedIds;
+        while(stack.Num() > 0){
+            const FGuid id = stack.Pop(EAllowShrinking::No);
+            if(copy.nodes.Contains(id)){
+                continue;
+            }
+            const FS_BuildingSupportNode* node = nodes.Find(id);
+            if(node == nullptr){
+                continue;
+            }
+            copy.nodes.Add(id, *node);
+            stack.Append(node->supporters);
+            stack.Append(node->supported);
+        }
     }
     TArray<FGuid> result;
     TArray<FGuid> batch = removedIds;

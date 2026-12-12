@@ -46,6 +46,8 @@ public:
     void giveUpTarget();
     // Tier (Step 18): a tier that does not perceive drops awareness.
     void clearAwareness();
+    // SIM-AI-003: on death the memory stops for good: the timer is cleared and no target is picked again, so a corpse never turns Aware.
+    void shutDownForDeath();
     // The memory timer interval (the simulation tier sets a longer one for far NPCs).
     void setUpdateInterval(float seconds);
     // One timer step (public for tests): refresh sensed records, drop dead ones, report remembered players, check the target.

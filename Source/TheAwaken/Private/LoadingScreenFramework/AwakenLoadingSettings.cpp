@@ -36,12 +36,13 @@ const TArray<FS_LoadingReasonRule>& UAwakenLoadingSettings::defaultRules(){
     const FGameplayTag pawnReady = T_Loading_Gate_PawnReady;
     const FGameplayTag characterRestored = T_Loading_Gate_CharacterRestored;
     const FGameplayTag groundReady = T_Loading_Gate_GroundReady;
+    const FGameplayTag shadersReady = T_Loading_Gate_ShadersReady;   // FIX-6 (D10): every covered reason waits for it, up to a time limit
 
-    rules.Add(makeRule(T_Loading_Reason_MenuToWorld, true, 60.0f, false, {mapLoaded, saveRestored, pawnReady, characterRestored, groundReady}));
-    rules.Add(makeRule(T_Loading_Reason_ReloadSave, true, 60.0f, false, {mapLoaded, saveRestored, pawnReady, characterRestored, groundReady}));
-    rules.Add(makeRule(T_Loading_Reason_JoinSession, true, 90.0f, false, {mapLoaded, pawnReady, characterRestored, groundReady, T_Loading_Gate_WorldStateReceived, T_Loading_Gate_SleepSkipDone}));
+    rules.Add(makeRule(T_Loading_Reason_MenuToWorld, true, 60.0f, false, {mapLoaded, saveRestored, pawnReady, characterRestored, groundReady, shadersReady}));
+    rules.Add(makeRule(T_Loading_Reason_ReloadSave, true, 60.0f, false, {mapLoaded, saveRestored, pawnReady, characterRestored, groundReady, shadersReady}));
+    rules.Add(makeRule(T_Loading_Reason_JoinSession, true, 90.0f, false, {mapLoaded, pawnReady, characterRestored, groundReady, T_Loading_Gate_WorldStateReceived, T_Loading_Gate_SleepSkipDone, shadersReady}));
     rules.Add(makeRule(T_Loading_Reason_SubLevelEntry, false, 0.0f, false, {}));
-    rules.Add(makeRule(T_Loading_Reason_StartAgain, true, 60.0f, true, {mapLoaded, pawnReady, characterRestored, groundReady}));   // PROPOSED: no map load, no save read, no world state (open item 14)
+    rules.Add(makeRule(T_Loading_Reason_StartAgain, true, 60.0f, true, {mapLoaded, pawnReady, characterRestored, groundReady, shadersReady}));   // PROPOSED: no map load, no save read, no world state (open item 14)
     return rules;
 }
 

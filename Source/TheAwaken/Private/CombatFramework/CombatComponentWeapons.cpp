@@ -158,7 +158,7 @@ bool UCombatComponent::isProjectileDataValid(const UDA_ItemDefinition& weapon, b
     if(isBullet){
         return weapon.bulletSpeed > 0.0f && weapon.bulletLongestRange > 0.0f;
     }
-    return tuning->arrowSpeed > 0.0f && tuning->arrowLongestRange > 0.0f;
+    return tuning->arrowSpeed > 0.0f && tuning->arrowMaxFlightSeconds > 0.0f;
 }
 
 void UCombatComponent::spawnProjectileFor(const FS_HitReport& report, const UDA_ItemDefinition& weapon, const FGuid& instanceId, float damage, float spreadDegrees, bool isBullet){
@@ -185,7 +185,8 @@ void UCombatComponent::spawnProjectileFor(const FS_HitReport& report, const UDA_
     }else{
         setup.speed = tuning->arrowSpeed;
         setup.gravity = tuning->arrowGravity;
-        setup.longestRange = tuning->arrowLongestRange;
+        setup.longestRange = 0.0f;   // D9: no range limit
+        setup.maxFlightSeconds = tuning->arrowMaxFlightSeconds;
         setup.hitRadius = tuning->arrowHitRadius;
         setup.breakChance = tuning->arrowBreakChance;
     }

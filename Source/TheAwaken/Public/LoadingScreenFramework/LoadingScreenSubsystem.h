@@ -74,6 +74,8 @@ private:
     void createFailureWidget(const FText& message);
     void removeFailureWidget();
     UObject* findLayerHost() const;
+    // OPT-LDS-002: the host found by the last search (a full object walk), kept until it goes away.
+    mutable TWeakObjectPtr<UObject> cachedLayerHost;
     bool allRequiredOpen() const;
     void evaluate();
     void beginLift();
@@ -81,6 +83,7 @@ private:
     void sendMessage(FGameplayTag channel, FGameplayTag reasonTag, FGameplayTag failCode = FGameplayTag());
     void checkGroundReady();
     void checkSleepSkipDone();
+    void checkShadersReady();   // FIX-6
     void startTicker();
     void stopTicker();
     bool onLoadingTick(float deltaSeconds);

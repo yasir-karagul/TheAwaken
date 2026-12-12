@@ -135,8 +135,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatDamageTypeTableTest, "Awaken.Combat.Dama
 bool FCombatDamageTypeTableTest::RunTest(const FString& parameters){
     const UDataTable* table = UCombatLibrary::getDamageTypeTable();
     if(table == nullptr){
-        AddWarning(TEXT("Skipped: create DT_DamageTypes and assign it in Project Settings -> Game -> Awaken Combat (guide Step 2.3)."));
-        return true;
+        // SIM-COMBAT-002: a missing table turns every attack into environment damage, so the test fails instead of passing with a warning.
+        AddError(TEXT("DT_DamageTypes is not set: create it and assign it in Project Settings -> Game -> Awaken Combat (guide Step 2.3)."));
+        return false;
     }
     const TArray<FGameplayTag>& tags = CombatTags::getDamageTypeTags();
     for(const FGameplayTag& tag : tags){

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "CarryEncumbranceFramework/03Interfaces/BPI_ThrowImpactSink.h"
 #include "GameplayTagContainer.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "ItemInventoryFramework/03Interfaces/BPI_HealthService.h"
@@ -16,10 +17,15 @@ class UInventoryServices;
 //  - it REPLACES Doc R01's UStubHealthService, so a medicine heals through Stats and spoiled food hurts through the damage order (R01 3.2a, 3.9);
 //  - it registers the two outgoing seams of Combat (faction and noise) with a stub each, unless Doc B12 registered first.
 UCLASS()
-class THEAWAKEN_API UCombatServices : public UGameInstanceSubsystem, public IBPI_HealthService{
+class THEAWAKEN_API UCombatServices : public UGameInstanceSubsystem, public IBPI_HealthService, public IBPI_ThrowImpactSink{
     GENERATED_BODY()
 
 public:
+    // K18 (PROBLEMS_AND_ACTIONS row 32): Doc R03's real IBPI_ThrowImpactSink. A thrown item that hits goes through the normal damage
+    // order as ATTACK damage (R03 3.9; DamageType.Projectile, a body in flight) with the thrower as instigator; a thrown weapon uses its
+    // own damage (R03 3.2) and loses one use (R03 3.5). False = it broke and must not land.
+    virtual bool applyThrowImpact_Implementation(AActor* target, AActor* thrower, FS_InventoryEntry& entry, float damage, FVector location) override;
+
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
     static UCombatServices* get(const UObject* worldContext);

@@ -164,6 +164,11 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Footsteps", meta=(ClampMin="1.0", Units="cm"))
     float footstepTraceLength = 60.0f;
 
+    // FIX-21: a footstep farther than this from the local listener is not traced or played at all. Set it to the footstep sound's
+    // attenuation radius (editor check). 0 = no distance gate.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Footsteps", meta=(ClampMin="0.0", Units="cm"))
+    float footstepMaxDistanceCm = 3000.0f;
+
     // Snow covers the ground when the snow level of Doc B14 is above this.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Footsteps", meta=(ClampMin="0.0", ClampMax="1.0"))
     float snowLevelThreshold = 0.3f;

@@ -96,6 +96,7 @@ public:
     bool isAIInitialized() const{
         return isInitialized;
     }
+
     bool isDeadNow() const{
         return isDead;
     }

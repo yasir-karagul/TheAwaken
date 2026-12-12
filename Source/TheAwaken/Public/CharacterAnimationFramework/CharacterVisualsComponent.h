@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameFrameworkClassTable/MessageFanOutSubsystem.h"
 #include "Components/ActorComponent.h"
 #include "GameFramework/GameplayMessageSubsystem.h"
 #include "CharacterVisualsComponent.generated.h"
@@ -52,7 +53,7 @@ protected:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> heldItemMesh;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> armorMeshes;
     UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> headAttachedParts;
-    FGameplayMessageListenerHandle armorEquippedHandle;
-    FGameplayMessageListenerHandle armorUnequippedHandle;
-    FGameplayMessageListenerHandle clothesHandle;
+    FAwakenFanOutHandle armorEquippedHandle;   // FIX-9: keyed by this character (the message player's pawn)
+    FAwakenFanOutHandle armorUnequippedHandle;
+    FAwakenFanOutHandle clothesHandle;
 };

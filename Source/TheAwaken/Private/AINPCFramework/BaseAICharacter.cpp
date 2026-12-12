@@ -1,7 +1,10 @@
 // Private/AINPCFramework/BaseAICharacter.cpp
 #include "AINPCFramework/BaseAICharacter.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "AINPCFramework/BaseAIController.h"
 #include "AINPCFramework/AIMemoryComponent.h"
+#include "AINPCFramework/PerceptionComponent.h"
 #include "AINPCFramework/AINPCLibrary.h"
 #include "AINPCFramework/AINPCLog.h"
 #include "AINPCFramework/AIServices.h"
@@ -45,6 +48,9 @@ ABaseAICharacter::ABaseAICharacter(const FObjectInitializer& objectInitializer)
     : Super(objectInitializer.SetDefaultSubobjectClass<UAwakenMovementComponent>(ACharacter::CharacterMovementComponentName)){
     abilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystem"));
     abilitySystem->SetIsReplicated(true);
+    // OPT-ANI-001: an NPC off screen ticks only its montages, with update rate optimization on. The simulation tier (D6) throttles further.
+    GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickMontagesWhenNotRendered;
+    GetMesh()->bEnableUpdateRateOptimizations = true;
     abilitySystem->SetReplicationMode(EGameplayEffectReplicationMode::Minimal);   // Doc02 D5
     // An attribute set that is a default subobject of the owner is added to its Ability System Component automatically.
     coreVitals = CreateDefaultSubobject<UAS_CoreVitals>(TEXT("CoreVitals"));
@@ -102,6 +108,12 @@ void ABaseAICharacter::OnConstruction(const FTransform& transform){
 
 void ABaseAICharacter::BeginPlay(){
     Super::BeginPlay();
+    // SIM-AI-002: an NPC that is neither placed in the editor nor created by R14 (a Blueprint SpawnActor, a scene, summon) used to keep the
+    // all-zero id, so every such NPC shared one id and one death removed them all. The host gives it its own id before anything reads it.
+    if(HasAuthority() && !isSpawnPending && !npcId.IsValid()){
+        npcId = FGuid::NewGuid();
+        AI_LOG(Warning, this, "%s began play with no npcId (spawned outside R14): given %s", *GetName(), *npcId.ToString());
+    }
     abilitySystem->InitAbilityActorInfo(this, this);   // every machine: the ASC needs its actor info for tags and cues
     if(UAwakenMovementComponent* movement = Cast<UAwakenMovementComponent>(GetCharacterMovement())){
         movement->bindAbilitySystem(abilitySystem);    // R07: an NPC binds its own component here (problem 39)
@@ -109,6 +121,13 @@ void ABaseAICharacter::BeginPlay(){
     UAIServices::registerLoadedAI(this);               // the npcId lookup, every machine
     if(isPhaseHidden){
         applyPhaseHidden();
+    }
+    // FIX-10 (D6): a client applies the presentation part of the tier (pose, footsteps) from its own view. The host registers the AI through
+    // UAISimulationSubsystem::registerAI (initializeFromProfile), which applies the whole AI row.
+    if(!HasAuthority()){
+        if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+            relevance->registerActor(this, E_RelevanceKind::AI);
+        }
     }
     if(!HasAuthority() || isSpawnPending){
         return;   // a spawned actor is initialized by initializeFromSpawn
@@ -297,6 +316,9 @@ void ABaseAICharacter::EndPlay(const EEndPlayReason::Type endPlayReason){
         }
     }
     UAIServices::unregisterLoadedAI(this);
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->unregisterActor(this);
+    }
     Super::EndPlay(endPlayReason);
 }
 
@@ -325,6 +347,13 @@ void ABaseAICharacter::handleDeath(AActor* instigator){
     if(ABaseAIController* controller = getAIController()){
         controller->stopBehavior(TEXT("Dead"));
         controller->StopMovement();
+        // SIM-AI-003: perception and memory stop with the body, so the corpse never re-acquires a target and flips back to Aware.
+        if(UPerceptionComponent* perception = controller->getAwakenPerception()){
+            perception->setPerceptionEnabled(false);
+        }
+        if(UAIMemoryComponent* memory = controller->getMemory()){
+            memory->shutDownForDeath();
+        }
     }
     if(GetCharacterMovement() != nullptr){
         GetCharacterMovement()->DisableMovement();

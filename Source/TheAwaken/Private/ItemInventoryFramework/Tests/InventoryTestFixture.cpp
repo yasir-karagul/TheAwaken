@@ -1,4 +1,6 @@
 #include "ItemInventoryFramework/Tests/InventoryTestFixture.h"
+#include "CarryEncumbranceFramework/Stubs/CarryStubs.h"
+#include "EquipmentFramework/Stubs/EquipmentStubs.h"
 #include "ItemInventoryFramework/Stubs/AInventoryTestPlayerState.h"
 #include "ItemInventoryFramework/Stubs/AInventoryTestCharacter.h"
 #include "ItemInventoryFramework/Stubs/InventoryStubs.h"
@@ -34,6 +36,10 @@ FInventoryTestFixture::FInventoryTestFixture(){
     // Doc B02's UCheckpointServices replaces these two stubs when the game instance starts; Item's specs read the stubs.
     services()->registerSeam(UBPI_PlayerStateQuery::StaticClass(), NewObject<UStubPlayerStateQuery>(services()));
     services()->registerSeam(UBPI_BagActorService::StaticClass(), NewObject<UStubBagActorService>(services()));
+    // K16: Equipment registers Stats' real armor sink; Equipment's specs read what was sent, so each test gets the recording stub back.
+    services()->registerSeam(UBPI_ArmorStatsSink::StaticClass(), NewObject<UStubArmorStatsSink>(services()));
+    // K18: Combat registers the real throw-impact sink; Carry's specs read the recording stub.
+    services()->registerSeam(UBPI_ThrowImpactSink::StaticClass(), NewObject<UStubThrowImpactSink>(services()));
 }
 
 FInventoryTestFixture::~FInventoryTestFixture(){

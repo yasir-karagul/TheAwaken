@@ -702,6 +702,7 @@ FGameplayTag UAwakenMovementComponent::beginClimbNow(AActor* target){
     SetMovementMode(MOVE_Custom, static_cast<uint8>(E_CustomMoveMode::Climb));
     if(CharacterOwner->HasAuthority()){
         ensureListeners();   // lazily: a pawn that began play before the message router existed still hears what ends the climb
+        listenForClimbedPiece(Cast<AActor>(target));
         IBPI_Climbable::Execute_setOccupant(target, CharacterOwner);
         climbAlphaByte = static_cast<uint8>(FMath::RoundToInt(entryAlpha * 255.0f));
     }
@@ -781,6 +782,7 @@ void UAwakenMovementComponent::endClimb(E_ClimbEndReason reason){
     if(targetActor != nullptr && CharacterOwner->HasAuthority()){
         IBPI_Climbable::Execute_clearOccupant(targetActor);
     }
+    stopListeningForClimbedPiece();
     climbTarget = nullptr;
     climbKind = FGameplayTag();
     if(CharacterOwner->IsLocallyControlled()){
@@ -825,15 +827,36 @@ void UAwakenMovementComponent::handleOwnerLeft(){
 // ================================================================ host listeners (Step 9.5)
 
 void UAwakenMovementComponent::ensureListeners(){
-    UWorld* world = GetWorld();
-    if(CharacterOwner == nullptr || !CharacterOwner->HasAuthority() || world == nullptr || damageHandle.IsValid() || !UGameplayMessageSubsystem::HasInstance(world)){
+    UMessageFanOutSubsystem* fanOut = UMessageFanOutSubsystem::get(this);
+    if(CharacterOwner == nullptr || !CharacterOwner->HasAuthority() || fanOut == nullptr || damageHandle.IsValid()){
         return;
     }
-    UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(world);
-    damageHandle = router.RegisterListener(T_Combat_DamageApplied.GetTag(), this, &UAwakenMovementComponent::onDamageApplied);
-    depletedHandle = router.RegisterListener(T_Combat_HPDepleted.GetTag(), this, &UAwakenMovementComponent::onHealthDepleted);
-    collapsedHandle = router.RegisterListener(T_Building_Piece_Collapsed.GetTag(), this, &UAwakenMovementComponent::onPieceLost);
-    destroyedHandle = router.RegisterListener(T_Building_Piece_Destroyed.GetTag(), this, &UAwakenMovementComponent::onPieceLost);
+    // FIX-9: keyed by the victim, so a hit on another character calls nothing here. The key rule of each channel is the same
+    // wherever it is used (AAwakenCharacter keys Combat.DamageApplied by victim too).
+    const FS_FanOutKey self = FS_FanOutKey::ofObject(CharacterOwner);
+    damageHandle = fanOut->listen<FS_DamageEvent>(T_Combat_DamageApplied.GetTag(), self, this, &UAwakenMovementComponent::onDamageApplied,
+        [](const FS_DamageEvent& damage){ return FS_FanOutKey::ofObject(damage.victim); });
+    depletedHandle = fanOut->listen<FS_HPDepletedMessage>(T_Combat_HPDepleted.GetTag(), self, this, &UAwakenMovementComponent::onHealthDepleted,
+        [](const FS_HPDepletedMessage& message){ return FS_FanOutKey::ofObject(message.victim); });
+}
+
+void UAwakenMovementComponent::listenForClimbedPiece(const AActor* target){
+    stopListeningForClimbedPiece();
+    const ABuildingPieceActor* piece = Cast<ABuildingPieceActor>(target);
+    UMessageFanOutSubsystem* fanOut = UMessageFanOutSubsystem::get(this);
+    if(piece == nullptr || fanOut == nullptr || CharacterOwner == nullptr || !CharacterOwner->HasAuthority()){
+        return;   // a rope or a ladder that is not a building piece is never collapsed
+    }
+    // FIX-9: only the climber of THIS piece hears its collapse (a 300-piece collapse used to run every character per piece).
+    const FS_FanOutKey key = FS_FanOutKey::ofId(piece->getPieceId());
+    auto pieceKey = [](const FS_BuildPieceMessage& message){ return FS_FanOutKey::ofId(message.pieceId); };
+    collapsedHandle = fanOut->listen<FS_BuildPieceMessage>(T_Building_Piece_Collapsed.GetTag(), key, this, &UAwakenMovementComponent::onPieceLost, pieceKey);
+    destroyedHandle = fanOut->listen<FS_BuildPieceMessage>(T_Building_Piece_Destroyed.GetTag(), key, this, &UAwakenMovementComponent::onPieceLost, pieceKey);
+}
+
+void UAwakenMovementComponent::stopListeningForClimbedPiece(){
+    collapsedHandle.Unregister();
+    destroyedHandle.Unregister();
 }
 
 void UAwakenMovementComponent::onDamageApplied(FGameplayTag channel, const FS_DamageEvent& damage){
@@ -1186,7 +1209,19 @@ void UAwakenMovementComponent::onLanded(const FS_FallInfo& info){
     damage.amount = amount;
     damage.amountBefore = amount;
     damage.damageTypeTag = T_DamageType_Fall;
-    combat->applyDamage(damage);
+    // FIX-15 (OPT-ANI-007): the damage, and a possible death, respawn and ragdoll after it, no longer run inside this movement tick (one
+    // 66.6 ms frame measured). They run on the next tick, once per landing. A weak lambda: nothing runs if the component or its world is gone.
+    UWorld* world = GetWorld();
+    if(world == nullptr || world->bIsTearingDown){
+        return;
+    }
+    world->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, damage](){
+        const UWorld* current = GetWorld();
+        if(current == nullptr || current->bIsTearingDown || combat == nullptr || !IsValid(CharacterOwner)){
+            return;
+        }
+        combat->applyDamage(damage);
+    }));
     CHARACTER_LOG(Log, CharacterOwner, "%s fall damage %.1f after %.0f cm at %.0f cm/s", *GetNameSafe(CharacterOwner), amount, info.fallDistance, info.fallSpeed);
 }
 

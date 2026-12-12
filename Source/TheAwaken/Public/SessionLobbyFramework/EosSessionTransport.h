@@ -3,11 +3,53 @@
 #include "SessionLobbyFramework/SessionTransport.h"
 #include "EosSessionTransport.generated.h"
 
-/** Step 22. The skeleton fails closed like EosAuthProvider: it overrides nothing yet, so every function reports failure
- *  through the base class until its SDK call is written. Fill the functions in the order of the table in Step 22 and test each
- *  with this class's own log before the next. Needs OnlineSubsystem, OnlineSubsystemUtils and the EOS plugin modules in
- *  TheAwaken.Build.cs, and two real PCs to test. Nothing else in B20 changes. */
+struct FEosSessionTransportState;
+
+/** Step 22. USessionTransport over EOS: one EOS lobby per server (create, find, join, leave, kick, invite) and B20's own P2P
+ *  socket for the claim, the verdict, the start signal and the room-ended reason (conflict 4). It runs on the EOS platform and the
+ *  EOS Connect player that OnlineSubsystemEOS created for K11 (AwakenEosAuth): no second platform, no second login.
+ *
+ *  Visibility (B20 3.2, acceptance 5): Open and Locked lobbies are advertised, Hidden ones are invite only and joined by id (the
+ *  link). A Locked lobby is listed only to a friend of its host, and the host's door refuses a non-friend (NotFriend).
+ *
+ *  Without the EOS SDK (EOSShared off) or without a signed-in EOS player, every function fails closed like the base class.
+ *  Callbacks are raised on the game thread. The log category is LogAwakenEosTransport. Needs two real PCs to test (Step 22 check). */
 UCLASS()
 class THEAWAKEN_API UEosSessionTransport : public USessionTransport{
     GENERATED_BODY()
+
+public:
+    // ---- host ----
+    virtual void createRoom(const FS_RoomInfo& info, TFunction<void(bool ok, const FString& roomId)> onDone) override;
+    virtual void updateRoom(const FS_RoomInfo& info) override;
+    virtual void closeRoom(const FGameplayTag& reason) override;
+    virtual void kickFromRoom(const FString& peerId, const FGameplayTag& reason) override;
+    virtual bool isFriendOfHost(const FString& peerId) const override;
+    virtual void getRoomMembers(TArray<FS_PlayerSlot>& members) const override;
+    virtual void signalStart(const FString& connectAddress) override;
+    virtual void sendVerdict(const FString& sourceKey, const FS_JoinVerdictPacket& verdict) override;
+    virtual FString getVerifiedRemoteId(const FString& sourceKey) const override;
+    virtual void sendInvite(const FString& peerId) override;
+    virtual FString getHostConnectAddress() const override;
+
+    // ---- guest ----
+    virtual void findRooms(TFunction<void(const TArray<FS_RoomInfo>& rooms)> onDone) override;
+    virtual void joinRoom(const FString& roomId, TFunction<void(bool ok, const FGameplayTag& failReason)> onDone) override;
+    virtual void leaveRoom() override;
+    virtual void sendClaim(const FS_JoinClaim& claim) override;
+
+    virtual void PostInitProperties() override;
+    virtual void BeginDestroy() override;
+
+    /** True when this build has the EOS SDK, OnlineSubsystemEOS's platform is running and a player is signed in to EOS Connect. The subsystem chooses this transport only then. */
+    static bool isEosReady();
+
+private:
+    /** Starts the EOS side on first use (the player signs in after the game instance starts). Null when EOS is not usable. */
+    FEosSessionTransportState* getState();
+
+    /** Step 22: a game started by an invitation link (awaken://join/ROOMID/SECRET on the command line) raises onLinkOpened once. */
+    bool checkCommandLineLink(float deltaTime);
+
+    TSharedPtr<FEosSessionTransportState> state;
 };

@@ -4,6 +4,7 @@
 #include "GameplayTagContainer.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Async/Future.h"
+#include "Containers/Ticker.h"
 #include "SaveFramework/00Enums/E_SaveFramework.h"
 #include "SaveFramework/01Structs/S_SaveFramework.h"
 #include "SaveFramework/SaveSlotStore.h"
@@ -70,11 +71,18 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Save") bool storeHeldCharacter(APlayerState* player);
     UFUNCTION(BlueprintCallable, Category = "Save") void discardHeldCharacter(const FString& playerIdentity);   // Step 9
 
-    // ---- Host handover (Doc B20 Step 18.1). C++ only: the structs are B20's. ----
-    /** Host only. Writes a COPY of the active slot to a new temp folder: the world files and the character files and held states of playersToInclude. Fills the manifest
-     *  (files, bytes, md5, suggestedSlotName, newWorldId). The live slot is not touched. NOT BUILT YET: this stub fails, so a handover is refused with HandoverFailed and the session goes on. */
+    // ---- Host handover (Doc B20 3.10 and Step 18.1). C++ only: the structs are B20's. ----
+    /** Host only. Runs a normal save capture (same rules as any save; no Save Point, no aware-hostile gate) into a NEW temp folder under
+     *  <Saved>/SessionHandover, as one whole set with a NEW worldID stamped on every file: the World file, every connected player's Character
+     *  file, every away player's held state, and the files of everyone else in the Character set (re-stamped, Doc R13 3.10). playersToInclude
+     *  are the session's players: one with no Character file in the copy is logged (they start as a new character on the new host).
+     *  Fills the manifest (files, bytes, md5, totalBytes, suggestedSlotName, newWorldId). The active slot, activeWorldID and the counter are not
+     *  changed, and the old host's slot is only read. Fails with NotAuthority, NoActiveSlot, SaveInProgress or the write reason; the caller then
+     *  cancels the handover and the session goes on. */
     FS_SaveResult exportHandoverCopy(const FS_HandoverIdentitySet& playersToInclude, FString& outTempFolder, FS_HandoverManifest& outManifest);
-    /** Receiving machine. Verifies the received folder against the manifest, then makes it a NEW slot with a new world id. NOT BUILT YET: this stub fails. */
+    /** The new host's machine. Checks the received folder against the manifest (exactly its files, every md5) and that the set is whole with
+     *  the manifest's newWorldId, then installs it as the Current set of a NEW slot with a unique name (suggestedSlotName, or with _2, _3 ...).
+     *  It never overwrites a slot; both or neither. The slot is not loaded: Game Flow loads it when the new host starts the session (Step 18.3). */
     FS_SaveResult importHandoverCopy(const FS_HandoverManifest& manifest, const FString& receivedFolder, FString& outSlotName);
 
     /** B06 restore primitives: it owns the ORDER, Save owns migrating and applying one snapshot (Step 14). */
@@ -95,6 +103,22 @@ public:
     /** Invalid tag = allowed. Otherwise the refusal reason (Doc02 sec. 6). Not BlueprintPure: it runs Blueprint gate code, and a pure node would run it once per pin. */
     UFUNCTION(BlueprintCallable, Category = "Save") FGameplayTag evaluateSaveGate(APlayerState* requester) const;
     UFUNCTION(BlueprintPure, Category = "Save") bool hasPendingSaves() const;
+    /** FIX-14: a save is captured and some of its files (ones whose snapshots hold object references) are still being serialized on the game
+     *  thread, a few each frame. Nothing is on disk yet. hasPendingSaves() is true meanwhile. */
+    bool isSerializingOnGameThread() const{
+        return serializingOnGameThread;
+    }
+    /** FIX-14: serialize the rest of those files now and start the write. Called on every level change (PreLoadMap), while every object the
+     *  files name is still loaded. Does nothing when no save is serializing. */
+    void flushGameThreadSerialize();
+
+    // ---- Automation hooks (FIX-14). A simple automation test runs inside one frame: it drives the frames itself. ----
+    /** One frame of the game-thread serialization, as the ticker runs it. */
+    void stepSerializeForTests();
+    /** Waits for the worker, then finishes the save on this thread now (the worker's own game-thread callback then does nothing). */
+    void finishWriteForTests();
+    /** QUERY (dev check, SIM-SAVE-004): the keys of every registered participant of this scope. For Character scope, only the participants owned by owner. */
+    TArray<FName> getRegisteredKeys(E_SaveScope scope, const APlayerState* owner = nullptr) const;
     UFUNCTION(BlueprintPure, Category = "Save")
     bool canChangeSlot() const{
         return !hasPendingSaves();
@@ -155,7 +179,16 @@ private:
     // Step 9
     void pumpQueue();
     void startSave();
-    FGameplayTag captureSet(FS_SaveWriteJob& job, int32 counter);   // invalid tag = captured
+    /** FIX-14. After the capture step: the files that hold object references are serialized here, on the game thread; the rest on the worker. */
+    void stepSerialize();
+    bool tickSerialize(float deltaSeconds);
+    /** Serializes the job's game-thread files until budgetSeconds is spent (at least one; a negative budget = all). allDone = none is left. */
+    static FGameplayTag serializeGameThreadFiles(FS_SaveWriteJob& job, double budgetSeconds, bool& allDone);
+    /** Every file is serialized or will be on the worker: from here the write may change the folders (writeStarted). */
+    void launchWrite();
+    void onPreLoadMap(const FString& mapName);
+    /** invalid tag = captured. stampWorldId goes on every file written: activeWorldID for a save, the copy's new worldID for a handover export. */
+    FGameplayTag captureSet(FS_SaveWriteJob& job, int32 counter, const FGuid& stampWorldId);
     bool captureCharacterFile(APlayerState* player, int32 counter, FS_SaveFileHeader& header, UAwakenCharacterSave*& save) const;
     bool addFileToJob(FS_SaveWriteJob& job, FS_SaveFileHeader& header, USaveGame* save, const FString& fileName) const;
     void finishSave(FGameplayTag failReason);
@@ -197,4 +230,12 @@ private:
     UPROPERTY() TMap<FString, TObjectPtr<UAwakenCharacterSave>> inFlightCharacterSaves;
     TFuture<void> inFlightFuture;
     bool writeInFlight = false;
-};
+    bool serializingOnGameThread = false;   // FIX-14: between the capture step and the worker (frames 1..n)
+    FTSTicker::FDelegateHandle serializeTicker;
+    FDelegateHandle preLoadMapHandle;
+    // SIM-SAVE-003: a write that failed after it touched the disk may have left Current renamed away and Staging_N behind. The next save
+    // would reuse Staging_N (the counter did not advance) and read away players' files from a Current that is gone. Until recoverSlot has
+    // settled the folders again, no new set is captured.
+    bool slotNeedsRecovery = false;
+    bool writeStarted = false;
+};

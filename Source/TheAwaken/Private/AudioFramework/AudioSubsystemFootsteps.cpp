@@ -1,4 +1,9 @@
 #include "AudioFramework/AudioSubsystem.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Character.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
 
 #include "AudioFramework/DA_AudioTuning.h"
 #include "AudioFramework/DA_SurfaceMap.h"
@@ -35,6 +40,14 @@ FGameplayTag UAudioSubsystem::resolveSurface(AActor* walker, const FVector& foot
     const FS_SurfaceEntry* entry = nullptr;
     if(surfaceMapAsset != nullptr && tuning != nullptr){
         // 2. The physical material. A building piece carries its own material, so a wood floor sounds like wood.
+        // FIX-21: a walking character already knows its floor (the movement component's floor hit). The trace is only the fallback.
+        const ACharacter* character = Cast<ACharacter>(walker);
+        const UCharacterMovementComponent* movement = character != nullptr ? character->GetCharacterMovement() : nullptr;
+        if(movement != nullptr && movement->CurrentFloor.IsWalkableFloor() && movement->CurrentFloor.HitResult.PhysMaterial.IsValid()){
+            entry = surfaceMapAsset->findEntry(movement->CurrentFloor.HitResult.PhysMaterial.Get());
+        }
+    }
+    if(entry == nullptr && surfaceMapAsset != nullptr && tuning != nullptr){
         FHitResult hit;
         FCollisionQueryParams params(SCENE_QUERY_STAT(AudioFootstep), false, walker);
         params.bReturnPhysicalMaterial = true;
@@ -60,6 +73,19 @@ FGameplayTag UAudioSubsystem::resolveSurface(AActor* walker, const FVector& foot
 }
 
 FS_AudioResult UAudioSubsystem::playFootstep(FGameplayTag stateTag, AActor* walker, FVector footLocation){
+    // FIX-21 (OPT-AUD-001): gate first. A far character (D6 tier, FIX-10: any registered player, AI or corpse) or a step nobody can hear
+    // does no water scan, no trace and no spawn attempt.
+    if(!URelevanceSubsystem::areFootstepsAllowed(walker)){
+        return FS_AudioResult();
+    }
+    if(tuning != nullptr && tuning->footstepMaxDistanceCm > 0.0f){
+        const UWorld* world = getAudioWorld();
+        const APlayerController* localController = world != nullptr ? world->GetFirstPlayerController() : nullptr;
+        if(localController != nullptr && localController->PlayerCameraManager != nullptr
+            && FVector::DistSquared(localController->PlayerCameraManager->GetCameraLocation(), footLocation) > FMath::Square(tuning->footstepMaxDistanceCm)){
+            return FS_AudioResult();
+        }
+    }
     const FGameplayTag surface = resolveSurface(walker, footLocation);
     const FS_FootstepRow* row = findFootstepRow(stateTag, surface);
     if(row == nullptr){

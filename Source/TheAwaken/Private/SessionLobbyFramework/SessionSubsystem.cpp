@@ -2,8 +2,13 @@
 #include "SessionLobbyFramework/SessionTransport.h"
 #include "SessionLobbyFramework/NullSessionTransport.h"
 #include "SessionLobbyFramework/EosSessionTransport.h"
+#include "SessionLobbyFramework/SessionWire.h"
 #include "SessionLobbyFramework/SessionRules.h"
 #include "SessionLobbyFramework/SessionRelayComponent.h"
+#include "SessionLobbyFramework/SessionHeldLifeBook.h"
+#include "CheckpointRespawnFramework/CheckpointSubsystem.h"
+#include "CheckpointRespawnFramework/03Interfaces/BPI_AwayDeathResolver.h"
+#include "ItemInventoryFramework/InventoryServices.h"
 #include "SessionLobbyFramework/AwakenSessionSettings.h"
 #include "SessionLobbyFramework/02Tags/T_SessionLobbyFramework.h"
 #include "SessionLobbyFramework/03Interfaces/BPI_WorldStateCarrier.h"
@@ -114,6 +119,13 @@ void USessionSubsystem::Initialize(FSubsystemCollectionBase& collection){
     collection.InitializeDependency<USessionHandshakeSubsystem>();
     collection.InitializeDependency<USaveSubsystem>();
     collection.InitializeDependency<UGameFlowSubsystem>();
+    collection.InitializeDependency<UInventoryServices>();
+
+    // K34: B20 answers B02's IBPI_AwayDeathResolver (replaces UStubAwayDeathResolver, whichever of the two registers first).
+    heldLifeBook = NewObject<USessionHeldLifeBook>(this);
+    if(UInventoryServices* registry = GetGameInstance()->GetSubsystem<UInventoryServices>()){
+        registry->registerSeam(UBPI_AwayDeathResolver::StaticClass(), heldLifeBook);
+    }
 
     createTransport();
     bindTransport();
@@ -145,6 +157,9 @@ void USessionSubsystem::Deinitialize(){
     FTSTicker::GetCoreTicker().RemoveTicker(pendingLinkTimer);
     pendingLinkTimer.Reset();
     resetAll();
+    if(UInventoryServices* registry = GetGameInstance() != nullptr ? GetGameInstance()->GetSubsystem<UInventoryServices>() : nullptr){
+        registry->unregisterSeam(UBPI_AwayDeathResolver::StaticClass(), heldLifeBook);
+    }
     if(transport != nullptr){
         transport->onClaimReceived.RemoveAll(this);
         transport->onRoomMemberJoined.RemoveAll(this);
@@ -199,19 +214,57 @@ USessionRelayComponent* USessionSubsystem::getLocalRelay() const{
 }
 
 void USessionSubsystem::createTransport(){
-    UClass* transportClass = nullptr;
+    // Step 22: EOS when it is compiled in and its platform runs, otherwise the Null transport with a clear warning.
+    UClass* configuredClass = nullptr;
     const TSoftClassPtr<USessionTransport>& configured = UAwakenSessionSettings::get()->transportClass;
     if(!configured.IsNull()){
-        transportClass = configured.LoadSynchronous();
+        configuredClass = configured.LoadSynchronous();
+        if(configuredClass == nullptr){
+            UE_LOG(LogAwakenSession, Warning, TEXT("The configured session transport %s cannot be loaded: choosing one at run time."), *configured.ToString());
+        }
     }
-    if(transportClass == nullptr){
-#if UE_BUILD_SHIPPING
-        transportClass = UEosSessionTransport::StaticClass();    // fails closed until Step 22 is written
-#else
-        transportClass = UNullSessionTransport::StaticClass();   // B20 Step 6: the Null transport when empty and the build is not Shipping
-#endif
+    const bool configuredIsEos = configuredClass != nullptr && configuredClass->IsChildOf(UEosSessionTransport::StaticClass());
+    FString why;
+    const E_SessionTransportPick pick = FSessionWire::chooseTransport(configuredClass != nullptr, configuredIsEos, AWAKEN_WITH_EOS != 0, UEosSessionTransport::isEosReady(), why);
+    UClass* transportClass = UNullSessionTransport::StaticClass();
+    if(pick == E_SessionTransportPick::Configured){
+        transportClass = configuredClass;
+    }else if(pick == E_SessionTransportPick::Eos){
+        transportClass = configuredIsEos ? configuredClass : UEosSessionTransport::StaticClass();
+    }
+    if(transport != nullptr && transport->GetClass() == transportClass){
+        return;   // same choice: keep the transport and its room
     }
     transport = NewObject<USessionTransport>(this, transportClass);
+    if(pick == E_SessionTransportPick::Null){
+#if UE_BUILD_SHIPPING
+        UE_LOG(LogAwakenSession, Error, TEXT("Session transport: Null, because %s. Co-op is in-process only: no other PC can find or join this game."), *why);
+#else
+        UE_LOG(LogAwakenSession, Warning, TEXT("Session transport: Null, because %s. Co-op is in-process only: no other PC can find or join this game."), *why);
+#endif
+    }else{
+        UE_LOG(LogAwakenSession, Log, TEXT("Session transport: %s (%s)."), *transportClass->GetName(), *why);
+    }
+}
+
+void USessionSubsystem::refreshTransportChoice(){
+    if(phase != E_SessionPhase::Idle || role != E_SessionRole::None){
+        return;   // never swap under a room or a join
+    }
+    USessionTransport* before = transport;
+    createTransport();
+    if(transport != before){
+        if(before != nullptr){
+            before->onClaimReceived.RemoveAll(this);
+            before->onRoomMemberJoined.RemoveAll(this);
+            before->onRoomMemberLeft.RemoveAll(this);
+            before->onVerdictReceived.RemoveAll(this);
+            before->onStartSignal.RemoveAll(this);
+            before->onRoomEnded.RemoveAll(this);
+            before->onLinkOpened.RemoveAll(this);
+        }
+        bindTransport();
+    }
 }
 
 void USessionSubsystem::bindTransport(){
@@ -265,6 +318,9 @@ void USessionSubsystem::resetAll(){
     pawnTimers.Reset();
     holdTimers.Reset();
     keptPawns.Reset();
+    if(heldLifeBook != nullptr){
+        heldLifeBook->reset();
+    }
     slots.Reset();
     bannedIds.Reset();
     lobbyBans.Reset();
@@ -294,6 +350,14 @@ void USessionSubsystem::resetAll(){
 
 /** A guest whose join failed or was refused: leave the room, go offline, forget everything. */
 void USessionSubsystem::abandonGuestJoin(){
+    // SIM-LOAD-002: a join that fails after the cover went up used to leave the cover waiting forever. End it with B16's failure dialogue;
+    // its Return to Main Menu (or Try Again) is handled by Game Flow.
+    if(ULoadingScreenSubsystem* loading = getLoading()){
+        if(loading->isLoading() && loading->getState().reason == T_Loading_Reason_JoinSession.GetTag()
+            && loading->getState().phase != E_LoadingPhase::Failed){
+            loading->failLoading(T_Loading_Reason_JoinSession.GetTag(), T_Session_EndReason_ConnectionLost.GetTag());
+        }
+    }
     if(transport != nullptr){
         transport->leaveRoom();
     }
@@ -507,6 +571,7 @@ FS_SessionResult USessionSubsystem::createServer(const FS_SessionSettings& reque
     if(phase != E_SessionPhase::Idle){
         return FS_SessionResult::fail(T_Session_FailReason_WrongPhase.GetTag());
     }
+    refreshTransportChoice();   // Step 22
 
     // The first platform call of the co-op path (B05 3.1). Offline never reaches this function.
     const FS_PlayerIdentity identity = handshake->refreshLocalIdentity();
@@ -672,6 +737,9 @@ FS_SessionSaveRecord USessionSubsystem::getSaveRecord() const{
     record.passwordSalt = secrets.passwordSalt;
     record.passwordHash = secrets.passwordHash;
     record.bannedIds = bannedIds.Array();
+    if(heldLifeBook != nullptr){
+        record.pendingDeaths = heldLifeBook->getPendingDeaths();   // K34 gap
+    }
     return record;
 }
 
@@ -687,6 +755,9 @@ void USessionSubsystem::applyRestoredRecord(const FS_SessionSaveRecord& record){
     }
     bannedIds = TSet<FString>(record.bannedIds).Union(lobbyBans);   // saved bans plus the ones made in the lobby
     lobbyBans.Reset();   // merged: bannedIds is the one truth from here, so no second merge can bring back an unbanned id
+    if(heldLifeBook != nullptr){
+        heldLifeBook->setPendingDeaths(record.pendingDeaths);   // K34 gap
+    }
     refreshRoom();
 }
 
@@ -954,6 +1025,7 @@ void USessionSubsystem::raisePlayerMessage(const FGameplayTag& channel, const FS
 // ============================================================================
 
 void USessionSubsystem::findOpenSessions(TFunction<void(const TArray<FS_RoomInfo>& rooms)> onDone){
+    refreshTransportChoice();   // Step 22: only while Idle
     if(transport == nullptr){
         onDone(TArray<FS_RoomInfo>());
         return;
@@ -1001,11 +1073,23 @@ FS_SessionResult USessionSubsystem::joinByLink(const FString& link){
     return beginGuestJoin(linkRoom);   // no list entry, so no courtesy check: the host's door still checks the build
 }
 
+FS_SessionResult USessionSubsystem::joinByPlatformInvite(const FString& targetRoomId){
+    if(targetRoomId.IsEmpty() || phase != E_SessionPhase::Idle){
+        return FS_SessionResult::fail(T_Session_FailReason_WrongPhase.GetTag());
+    }
+    lastKeptUntilText.Reset();
+    joinPassword.Reset();
+    joinRoute = E_JoinRoute::List;   // no secret: the door treats it like a list entry (password, Locked friend check)
+    joinInviteSecret.Reset();
+    return beginGuestJoin(targetRoomId);
+}
+
 FS_SessionResult USessionSubsystem::beginGuestJoin(const FString& targetRoomId){
     USessionHandshakeSubsystem* handshake = getHandshake();
     if(handshake == nullptr || transport == nullptr){
         return FS_SessionResult::fail(T_Session_FailReason_PlatformError.GetTag());
     }
+    refreshTransportChoice();   // Step 22: before the role is set, while still Idle
     handshake->refreshLocalIdentity();   // the first platform call of the co-op path
     // The role and the phase are set BEFORE joinRoom: a transport that answers at once (Null) must find a guest when the claim is sent.
     role = E_SessionRole::Guest;
@@ -1207,7 +1291,11 @@ bool USessionSubsystem::onPendingLinkTick(float deltaTime){
         return true;   // not ready yet: try again
     }
     pendingLinkTimer.Reset();
-    joinByLink(FSessionRules::buildInviteLink(pendingLinkRoom, pendingLinkSecret));
+    if(pendingLinkSecret.IsEmpty()){
+        joinByPlatformInvite(pendingLinkRoom);   // Step 22: an EOS invitation has a room id and no secret
+    }else{
+        joinByLink(FSessionRules::buildInviteLink(pendingLinkRoom, pendingLinkSecret));
+    }
     pendingLinkRoom.Reset();
     pendingLinkSecret.Reset();
     return false;
@@ -1273,6 +1361,10 @@ bool USessionSubsystem::runLeave(APlayerController* controller, const E_LeaveCau
     slot.identityId = id;
     slot.displayName = playerState->GetPlayerName();
 
+    // K34 (B02 CP9.6): the life state as the player left it, before the cleanups run. Kept only if Save stores the hold (step 3).
+    const UCheckpointSubsystem* checkpoints = UCheckpointSubsystem::get(controller);
+    const FS_HeldLifeState heldLife = checkpoints != nullptr ? checkpoints->captureHeldLifeState(playerState) : FS_HeldLifeState();
+
     // 2. The cleanups. Synchronous, and the pawn is still the player's.
     raisePlayerMessage(T_Session_PlayerLeft.GetTag(), slot, cause, playerState, detail);
 
@@ -1290,10 +1382,14 @@ bool USessionSubsystem::runLeave(APlayerController* controller, const E_LeaveCau
         slot.stateUntilRealTime = FPlatformTime::Seconds() + UAwakenSaveSettings::get()->awayHoldSeconds;   // G10: one value
         slot.playerState = nullptr;
         armHoldTimer(id);
+        heldLifeBook->noteLeave(id, heldLife, UAwakenSaveSettings::get()->awayHoldSeconds);   // the same hold as Save's held character
     }else{
         slots.Remove(id);   // slot is dangling from here: do not use it again
         disarmHoldTimer(id);
         removeKeptPawn(id);
+        if(cause != E_LeaveCause::RestoreFailed){
+            heldLifeBook->forget(id);   // RestoreFailed: Save keeps its held character, so the life state that goes with it stays too (it expires with it)
+        }
     }
 
     // 5. The pawn, while the controller still has it.
@@ -1332,6 +1428,18 @@ void USessionSubsystem::kickPlayer(APlayerController* controller, E_LeaveCause c
 
 void USessionSubsystem::noteLeaveAnnounced(const APlayerController* controller){
     announcedLeaves.Add(controller);
+}
+
+/** K34. After B06's P6 the restored pawn exists and the held character (vitals, inventory, position) is applied; the life state goes last. */
+void USessionSubsystem::applyHeldLifeState(APlayerController* controller){
+    if(role != E_SessionRole::Host || controller == nullptr || controller->PlayerState == nullptr || heldLifeBook == nullptr){
+        return;
+    }
+    const FS_PlayerIdentity identity = getIdentityOf(controller->PlayerState);
+    if(!identity.isValid()){
+        return;
+    }
+    heldLifeBook->applyOnReturn(USessionHandshakeSubsystem::normalizePeerId(identity.primaryId), controller->PlayerState);
 }
 
 void USessionSubsystem::noteKeptPawn(const FString& id, APawn* pawn, bool isDowned){
@@ -1379,6 +1487,7 @@ bool USessionSubsystem::onHoldExpired(float deltaTime, FString id){
     if(slot != nullptr && slot->state == E_SlotState::Away){
         slots.Remove(id);
         removeKeptPawn(id);
+        heldLifeBook->endHold(id);   // K34 gap: a bleed-out stays pending until the next return
         refreshRoom();
     }
     return false;
@@ -1417,6 +1526,7 @@ FS_SessionResult USessionSubsystem::removeInternal(const FString& id, E_LeaveCau
         getSave()->discardHeldCharacter(id);
         slots.Remove(id);
         removeKeptPawn(id);
+        heldLifeBook->endHold(id);   // K34 gap: the player may come back later (removed) and returns with the bag of the previous file
         refreshRoom();
         return FS_SessionResult::ok();
     }
@@ -1738,8 +1848,10 @@ void USessionSubsystem::handleStartAgain(){
     for(const FString& id : awayIds){
         disarmHoldTimer(id);
         removeKeptPawn(id);
+        heldLifeBook->forget(id);
         slots.Remove(id);
     }
+    heldLifeBook->clearPendingDeaths();   // K34 gap: a new world has no old deaths to resolve
     refreshRoom();   // connected players stay seated. Visibility, password and bans stay (B20 3.12)
 }
 

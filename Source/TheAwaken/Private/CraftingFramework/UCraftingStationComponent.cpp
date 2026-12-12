@@ -1,4 +1,6 @@
 #include "CraftingFramework/UCraftingStationComponent.h"
+#include "InteractionCoreFramework/InteractionComponent.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"   // FIX-5
 #include "CraftingFramework/CraftingLog.h"
 #include "CraftingFramework/UCraftingComponent.h"
 #include "CraftingFramework/02Tags/T_CraftingFramework.h"
@@ -15,6 +17,19 @@ void UCraftingStationComponent::BeginPlay(){
     Super::BeginPlay();
     if(GetOwner()->HasAuthority() && !stationId.IsValid()){
         stationId = FGuid::NewGuid();   // nobody gave it one (a test station, a designer-placed prop): a player-created kind id
+    }
+    if(GetOwner()->HasAuthority()){
+        if(UInteractionLockComponent* interactionLock = findInteractionLock()){
+            // K25 / K49: the user's lock watch frees the lock when they walk away; the session closes first, with OutOfRange.
+            interactionLock->onLostOutOfRange.AddUObject(this, &UCraftingStationComponent::onLockLostOutOfRange);
+        }
+    }
+}
+
+void UCraftingStationComponent::onLockLostOutOfRange(AActor* holder){
+    const UCraftingComponent* user = currentUser.Get();
+    if(user != nullptr && user->GetOwner() == holder){
+        forceRelease(E_CraftingCloseReason::OutOfRange);
     }
 }
 
@@ -63,10 +78,14 @@ FGameplayTag UCraftingStationComponent::tryLock(UCraftingComponent* user){
     if(interactionLock != nullptr && !interactionLock->canAcquire(userActor, E_InteractionLockPolicy::Exclusive)){
         return T_Interaction_FailReason_InUse;
     }
+    AwakenNet::wakeForWrite(this);   // OPT-CRF-001: the station's piece may be asleep
     currentUser = user;
     inUse = true;
     if(interactionLock != nullptr && !interactionLock->isHeldBy(userActor)){
         interactionLock->acquire(userActor, E_InteractionLockPolicy::Exclusive);
+    }
+    if(UInteractionComponent* interaction = UInteractionComponent::findOn(userActor)){
+        interaction->trackLock(GetOwner());   // K25 / K49: under the user's lock watch (range, every lockWatchInterval)
     }
     return FGameplayTag();
 }
@@ -75,11 +94,15 @@ void UCraftingStationComponent::release(UCraftingComponent* user){
     if(user == nullptr || currentUser.Get() != user){
         return;
     }
+    AwakenNet::wakeForWrite(this);   // OPT-CRF-001
     currentUser = nullptr;
     inUse = false;
     UInteractionLockComponent* interactionLock = findInteractionLock();
     if(interactionLock != nullptr && interactionLock->isHeldBy(user->GetOwner())){
         interactionLock->release(user->GetOwner());
+    }
+    if(UInteractionComponent* interaction = UInteractionComponent::findOn(user->GetOwner())){
+        interaction->untrackLock(GetOwner());
     }
 }
 

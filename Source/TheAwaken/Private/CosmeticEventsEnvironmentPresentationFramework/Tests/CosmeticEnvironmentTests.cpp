@@ -254,12 +254,18 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnvironmentNightMinimumTest, "Awaken.Environme
 bool FEnvironmentNightMinimumTest::RunTest(const FString& parameters){
     auto makeFloatCurve = [](float value){
         UCurveFloat* curve = NewObject<UCurveFloat>(GetTransientPackage());
+        curve->FloatCurve.Reset();
         curve->FloatCurve.AddKey(0.0f, value);
         curve->FloatCurve.AddKey(1.0f, value);
         return curve;
     };
     auto makeColorCurve = [](float value){
         UCurveLinearColor* curve = NewObject<UCurveLinearColor>(GetTransientPackage());
+        // SIM-ENV-001: a new UCurveLinearColor already holds a default gradient (0 at time 0). The keys below were added NEXT to it,
+        // so the sky read 0 at midnight and the dark case failed. Start every channel empty.
+        for(int32 channel = 0; channel < 4; channel++){
+            curve->FloatCurves[channel].Reset();
+        }
         for(int32 channel = 0; channel < 3; channel++){
             curve->FloatCurves[channel].AddKey(0.0f, value);
             curve->FloatCurves[channel].AddKey(1.0f, value);

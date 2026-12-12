@@ -1,6 +1,7 @@
 // Public/GameFrameworkClassTable/AwakenCharacter.h
 #pragma once
 #include "AbilitySystemInterface.h"
+#include "GameFrameworkClassTable/MessageFanOutSubsystem.h"
 #include "CharacterAnimationFramework/01Structs/S_CharacterAnimationFramework.h"
 #include "GameFramework/GameplayMessageSubsystem.h"
 #include "GameFramework/Character.h"
@@ -101,8 +102,8 @@ private:
     uint8 lastHitStrength = 0;
     FName lastHitBone;
     bool isRagdolling = false;
-    FGameplayMessageListenerHandle damageAppliedHandle;
-    FGameplayMessageListenerHandle deathHandle;
+    FAwakenFanOutHandle damageAppliedHandle;   // FIX-9: keyed by this character as the victim
+    FAwakenFanOutHandle deathHandle;
 
     // Doc R07 guide Step 3: the outfit follows the body by leader pose.
     UPROPERTY(VisibleAnywhere)

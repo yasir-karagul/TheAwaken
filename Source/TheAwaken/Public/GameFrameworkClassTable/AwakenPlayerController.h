@@ -53,12 +53,10 @@ public:
     UFUNCTION(Server, Unreliable)
     void serverInputHeartbeat();
 
-    // TEMPORARY (test 6), remove afterwards: destroys this player's pawn and respawns it.
-    UFUNCTION(Exec)
-    void debugRespawn();
-
+    /** K62, Doc B22 3.3: a Host dev command typed on a client, sent once to the host. The host runs it only for its own player and
+     *  logs a refusal otherwise (Dev.FailReason.NotAuthority). A Shipping build ignores it. */
     UFUNCTION(Server, Reliable)
-    void serverDebugRespawn();
+    void serverRunDevCommand(const FString& commandName, const TArray<FString>& arguments);
 
 private:
     void addInputMappings();

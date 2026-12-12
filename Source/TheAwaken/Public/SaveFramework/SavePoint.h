@@ -23,6 +23,7 @@ class THEAWAKEN_API ASavePoint : public AActor, public IBPI_Interactable, public
     GENERATED_BODY()
 public:
     ASavePoint();
+    virtual void BeginPlay() override;
 
     /** Read from the Building record. placementOrder breaks distance ties for the nearest-Save-Point rule of B06
      *  (the earliest-placed wins, Doc R13 3.11 S1-F25). Neither is written by Save. */

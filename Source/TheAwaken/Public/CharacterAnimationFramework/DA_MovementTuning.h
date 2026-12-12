@@ -84,6 +84,8 @@ public:
 
     // ---- death (3.11) and visuals (Step 14) ----
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death", meta = (ClampMin = "0")) float deathImpulseScale = 0.0f;
+    // FIX-15 (OPT-ANI-008): a player ragdoll's bodies are put to sleep this long after death (0 = never forced). The pose stops at once.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Death", meta = (ClampMin = "0", Units = "s")) float ragdollSleepAfterSeconds = 5.0f;
     // PROPOSED (guide): the body socket the held item is drawn at.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Visuals") FName handSocketName;
 };

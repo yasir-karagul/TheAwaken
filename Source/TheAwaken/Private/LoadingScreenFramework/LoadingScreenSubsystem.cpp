@@ -1,4 +1,7 @@
 #include "LoadingScreenFramework/LoadingScreenSubsystem.h"
+#include "ShaderPipelineCache.h"
+#include "PipelineStateCache.h"
+#include "LoadingScreenFramework/AwakenPreloadSubsystem.h"
 #include "LoadingScreenFramework/AwakenLoadingSettings.h"
 #include "LoadingScreenFramework/LoadingCoverWidget.h"
 #include "LoadingScreenFramework/LoadingFailureWidget.h"
@@ -87,6 +90,10 @@ void ULoadingScreenSubsystem::showLoading(FGameplayTag reasonTag){
     if(!rule->showsCover){
         UE_LOG(LogAwakenLoading, Log, TEXT("showLoading: %s has no cover"), *reasonTag.ToString());
         return;
+    }
+    // FIX-7: everything the data names loads behind this cover (once per session); the ShadersReady gate waits for it.
+    if(UAwakenPreloadSubsystem* preload = GetGameInstance() != nullptr ? GetGameInstance()->GetSubsystem<UAwakenPreloadSubsystem>() : nullptr){
+        preload->beginPreload();
     }
 
     if(isLoading()){
@@ -192,6 +199,9 @@ UObject* ULoadingScreenSubsystem::findLayerHost() const{
     if(gameInstance == nullptr){
         return nullptr;
     }
+    if(UObject* cached = cachedLayerHost.Get()){
+        return cached;
+    }
     // UE 5.8: ULocalPlayer has no GetSubsystemArray. Walk the local player subsystems and keep the one of this game instance that implements the interface.
     for(TObjectIterator<ULocalPlayerSubsystem> it; it; ++it){
         ULocalPlayerSubsystem* subsystem = *it;
@@ -200,6 +210,7 @@ UObject* ULoadingScreenSubsystem::findLayerHost() const{
             continue;
         }
         if(subsystem->GetClass()->ImplementsInterface(UBPI_LoadingLayerHost::StaticClass())){
+            cachedLayerHost = subsystem;
             return subsystem;
         }
     }
@@ -325,6 +336,7 @@ bool ULoadingScreenSubsystem::onLoadingTick(float deltaSeconds){
     }
     checkGroundReady();
     checkSleepSkipDone();
+    checkShadersReady();
 
     const double elapsed = now - loadingState.startTime;
     if(loadingState.timeoutSeconds > 0.0f && elapsed > loadingState.timeoutSeconds){
@@ -397,6 +409,35 @@ void ULoadingScreenSubsystem::checkGroundReady(){
     groundStableCount++;
     if(groundStableCount >= settings->groundStableChecks){
         openGate(T_Loading_Gate_GroundReady);
+    }
+}
+
+/** FIX-6 (D10, OPT-LDS-001): the cover waits while the GPU pipeline states are built and the FIX-7 preload runs, so the first frames after the
+ *  lift do not compile them. A soft gate: it opens after shadersReadyTimeoutSeconds whatever the counters say, and never fails the load.
+ *  The counters are engine internals (PipelineStateCache::NumActivePrecacheRequests, FShaderPipelineCache::NumPrecompilesRemaining: VERIFY
+ *  their meaning after an engine update). Each machine builds its own PSOs, so the host and every guest wait for their own. */
+void ULoadingScreenSubsystem::checkShadersReady(){
+    if(!loadingState.requiredGates.HasTagExact(T_Loading_Gate_ShadersReady) || loadingState.openGates.HasTagExact(T_Loading_Gate_ShadersReady)){
+        return;
+    }
+    const UAwakenLoadingSettings* settings = UAwakenLoadingSettings::get();
+    const double elapsed = FPlatformTime::Seconds() - loadingState.startTime;
+    if(elapsed >= settings->shadersReadyTimeoutSeconds){
+        UE_LOG(LogAwakenLoading, Log, TEXT("ShadersReady: time limit (%.1f s) reached, the cover may lift anyway"), settings->shadersReadyTimeoutSeconds);
+        openGate(T_Loading_Gate_ShadersReady);
+        return;
+    }
+    // Precaching starts with the map's components: before the map and the pawn exist there is nothing meaningful to wait for yet.
+    if(!loadingState.openGates.HasTagExact(T_Loading_Gate_MapLoaded) || !loadingState.openGates.HasTagExact(T_Loading_Gate_PawnReady)){
+        return;
+    }
+    const UAwakenPreloadSubsystem* preload = GetGameInstance() != nullptr ? GetGameInstance()->GetSubsystem<UAwakenPreloadSubsystem>() : nullptr;
+    const bool preloadDone = preload == nullptr || preload->isPreloadComplete();
+    const uint32 precaching = PipelineStateCache::NumActivePrecacheRequests();
+    const uint32 bundled = FShaderPipelineCache::NumPrecompilesRemaining();
+    if(preloadDone && precaching == 0 && bundled == 0){
+        UE_LOG(LogAwakenLoading, Log, TEXT("ShadersReady after %.1f s"), elapsed);
+        openGate(T_Loading_Gate_ShadersReady);
     }
 }
 

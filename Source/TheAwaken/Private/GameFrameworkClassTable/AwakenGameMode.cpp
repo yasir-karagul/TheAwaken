@@ -38,10 +38,11 @@
 
 // TEMPORARY dev stand-in for Doc B20 (Session Lobby), which would normally run the handshake before the engine connection opens.
 // It applies only while the handshake uses the Null provider (editor and development builds), so a Shipping build never compiles it.
-// Set it to 0 to test the strict door of the guide (test cases 17 and 18).
+// Off by default (SIM-HAND-001, decided 2026-12-10): with it on, guests skip B20's ban, seat and "not accepting" checks. Set it to 1 for quick
+// everyday co-op testing. The dev identity is stable per machine (built from the net id), so rejoin and per-player Character files work.
 static TAutoConsoleVariable<int32> cvarHandshakeDevAdmitAll(
-    TEXT("Awaken.Handshake.DevAdmitAll"), 1,
-    TEXT("Non-shipping, Null provider only: admit every remote peer with a dev identity until Doc B20 runs the real handshake."));
+    TEXT("Awaken.Handshake.DevAdmitAll"), 0,
+    TEXT("Non-shipping, Null provider only: 1 admits every remote peer with a stable dev identity, skipping Doc B20's checks. Default 0."));
 
 static bool devAdmitsEveryone(const USessionHandshakeSubsystem* handshake){
     return cvarHandshakeDevAdmitAll.GetValueOnGameThread() != 0
@@ -84,7 +85,7 @@ void AAwakenGameMode::PreLogin(const FString& options, const FString& address, c
     USessionHandshakeSubsystem* handshake = getHandshake();
 #if !UE_BUILD_SHIPPING
     if(devAdmitsEveryone(handshake)){
-        UE_LOG(LogTemp, Warning, TEXT("Handshake dev door: a remote peer is admitted without a check (Awaken.Handshake.DevAdmitAll)."));
+        UE_LOG(LogAwakenHandshake, Warning, TEXT("Handshake dev door: a remote peer is admitted without a check (Awaken.Handshake.DevAdmitAll)."));
         return;
     }
 #endif
@@ -124,10 +125,12 @@ void AAwakenGameMode::PostLogin(APlayerController* newPlayer){
             && handshake->applyJoinResultToPlayerState(newPlayer->PlayerState, admitted);
 #if !UE_BUILD_SHIPPING
         if(!admittedOk && devAdmitsEveryone(handshake)){
-            // A PIE client has no platform id, so the dev identity is made from the engine's player id.
+            // The dev identity is made from the net id (the Null subsystem's id is stable per machine), so a returning player is matched to
+            // their held state and Character file. A PIE client with no net id falls back to the engine's player id (new on every join).
             FS_JoinValidationResult devResult;
             devResult.allowed = true;
-            devResult.identity.primaryId = FString::Printf(TEXT("dev-%d"), newPlayer->PlayerState->GetPlayerId());
+            devResult.identity.primaryId = !peerId.IsEmpty() ? FString::Printf(TEXT("dev-%s"), *peerId)
+                : FString::Printf(TEXT("dev-%d"), newPlayer->PlayerState->GetPlayerId());
             devResult.identity.kind = E_PlayerIdKind::LocalFallback;
             devResult.platformDisplayName = newPlayer->PlayerState->GetPlayerName();
             admittedOk = handshake->applyJoinResultToPlayerState(newPlayer->PlayerState, devResult);
@@ -278,7 +281,7 @@ void AAwakenGameMode::StartPlay(){
     Super::StartPlay();
     UGameFlowSubsystem* gameFlow = getGameFlow();
     if(gameFlow == nullptr){
-        UE_LOG(LogTemp, Error, TEXT("StartPlay: no UGameFlowSubsystem. Players are released with no restore."));
+        UE_LOG(LogAwakenGameFlow, Error, TEXT("StartPlay: no UGameFlowSubsystem. Players are released with no restore."));
         onWorldRestoreFinished();
         return;
     }
@@ -287,7 +290,6 @@ void AAwakenGameMode::StartPlay(){
 
 void AAwakenGameMode::HandleStartingNewPlayer_Implementation(APlayerController* newPlayer){
     if(!worldRestored){
-        UE_LOG(LogTemp, Warning, TEXT("Restore gate: player held")); // test 8, remove afterwards
         pendingPlayers.AddUnique(newPlayer);
         return;
     }
@@ -295,7 +297,6 @@ void AAwakenGameMode::HandleStartingNewPlayer_Implementation(APlayerController* 
 }
 
 void AAwakenGameMode::onWorldRestoreFinished(){
-    UE_LOG(LogTemp, Warning, TEXT("Restore gate: onWorldRestoreFinished")); // test 8, remove afterwards
     // Review B06-B21-2: raised on the host from INSIDE this function, before the held players are released. The environment manager (Doc B21)
     // snaps to the restored time, weather and water state with no blend.
     if(UGameFlowSubsystem* gameFlow = getGameFlow()){
@@ -317,7 +318,6 @@ void AAwakenGameMode::onWorldRestoreFinished(){
 }
 
 void AAwakenGameMode::beginPlayerRestore(APlayerController* player){
-    UE_LOG(LogTemp, Warning, TEXT("Restore gate: beginPlayerRestore")); // test 8, remove afterwards
     UGameFlowSubsystem* gameFlow = getGameFlow();
     if(gameFlow == nullptr){
         RestartPlayer(player);   // no Game Flow: a plain engine start, as before B06
@@ -328,6 +328,10 @@ void AAwakenGameMode::beginPlayerRestore(APlayerController* player){
     // Doc B06 3.6 P1 to P6. P3 spawns with RestartPlayerAtTransform, never with the default start.
     const FS_GameFlowResult result = gameFlow->restorePlayer(this, player);
     if(result.success){
+        // K34 (Doc B02 CP9.6, B20): a player back inside the hold gets the life state they left in, or their kept pawn's outcome.
+        if(USessionSubsystem* session = getSession()){
+            session->applyHeldLifeState(player);
+        }
         // Doc B15 3.4: a player placed inside a volume gets no reliable overlap event. Step P6 has run (GroundReady, the cover lifts) and the unlock set
         // is restored, so prerequisites are judged on the restored set. This is the place Doc B15 3.4 names for the call.
         AAreaTriggerVolume::recheckPlayer(this, player->GetPawn());

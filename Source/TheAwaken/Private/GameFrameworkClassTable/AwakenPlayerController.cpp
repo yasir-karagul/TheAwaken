@@ -1,5 +1,6 @@
 // Private/GameFrameworkClassTable/AwakenPlayerController.cpp
 #include "GameFrameworkClassTable/AwakenPlayerController.h"
+#include "DevToolsTestingFramework/AwakenDevCommands.h"
 #include "GameFrameworkClassTable/AwakenGameMode.h"
 #include "DialogueFramework/DialogueComponent.h"
 #include "AbilityActionFramework/ActionInputComponent.h"
@@ -19,6 +20,8 @@
 #include "Engine/World.h"
 #include "InteractionCoreFramework/InteractionComponent.h"
 #include "UIHUDSettingsFramework/LocalUIManager.h"
+#include "GameFlowSaveSlotFramework/AwakenMainMenuGameMode.h"
+#include "UIHUDSettingsFramework/02Tags/T_UIHUDSettingsFramework.h"
 #include "UIHUDSettingsFramework/AwakenGameUserSettings.h"
 #include "UIHUDSettingsFramework/AwakenUISettings.h"
 #include "UIHUDSettingsFramework/DA_UIConfig.h"
@@ -71,6 +74,11 @@ void AAwakenPlayerController::BeginPlay(){
     ULocalUIManager* manager = localPlayer != nullptr ? localPlayer->GetSubsystem<ULocalUIManager>() : nullptr;
     if(manager != nullptr){
         manager->attachToController(this);
+        // The Main Menu level opens its screen on boot. attachToController builds the layout at once, so the screen can open now.
+        if(Cast<AAwakenMainMenuGameMode>(GetWorld()->GetAuthGameMode()) != nullptr){
+            FGameplayTag refusal;
+            manager->openScreen(T_UI_Screen_MainMenu, FGuid(), refusal);
+        }
     }
 }
 
@@ -219,21 +227,8 @@ void AAwakenPlayerController::addInputMappings(){
     }
 }
 
-// TEMPORARY (test 6), remove afterwards.
-void AAwakenPlayerController::debugRespawn(){
-    serverDebugRespawn();
-}
-
-// TEMPORARY (test 6), remove afterwards.
-void AAwakenPlayerController::serverDebugRespawn_Implementation(){
-    AAwakenGameMode* gameMode = GetWorld()->GetAuthGameMode<AAwakenGameMode>();
-    if(gameMode == nullptr){
-        return;
-    }
-    APawn* oldPawn = GetPawn();
-    if(oldPawn != nullptr){
-        UnPossess();
-        oldPawn->Destroy();
-    }
-    gameMode->RestartPlayer(this);
+void AAwakenPlayerController::serverRunDevCommand_Implementation(const FString& commandName, const TArray<FString>& arguments){
+#if !UE_BUILD_SHIPPING
+    FAwakenDevCommands::receiveFromClient(this, commandName, arguments);
+#endif
 }

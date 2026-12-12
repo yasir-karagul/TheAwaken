@@ -12,4 +12,11 @@ class THEAWAKEN_API ULooseItemSpawner : public UObject, public IBPI_LooseItemSpa
 
 public:
     virtual AActor* spawnLooseItem_Implementation(APlayerState* instigatorPlayer, const FS_InventoryEntry& entry, FVector location) override;
+
+private:
+    // OPT-INV-002 / FIX-12: units dropped at the same point in the same frame are spread on a small disc, so their bodies do not overlap,
+    // keep pushing each other and never sleep (measured: 200 at one spot stayed awake for 40 s).
+    uint64 spreadFrame = 0;
+    FVector spreadOrigin = FVector::ZeroVector;
+    int32 spreadIndex = 0;
 };

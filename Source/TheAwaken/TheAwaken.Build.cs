@@ -28,6 +28,7 @@ public class TheAwaken : ModuleRules
 		});
 		PrivateDependencyModuleNames.AddRange(new string[] { "AssetRegistry" });   // Camera guide step 1: DA_ScreenEffectMapping data check
 		PrivateDependencyModuleNames.Add("MoviePlayer");   // Doc B16: the engine-level loading screen of the MoviePlayer bridge
+		PrivateDependencyModuleNames.AddRange(new string[] { "RHI", "RenderCore" });   // FIX-6: the ShadersReady gate reads the PSO precache counters
 
 		// Doc B17 (settings framework, guide Step 1.2 and 13.x): the monitor list (FDisplayMetrics), the DLSS and
 		// frame generation capability checks, and the audio output device subsystem. DLSSBlueprint and
@@ -44,6 +45,21 @@ public class TheAwaken : ModuleRules
 		if(IsProjectPluginEnabled(Target, "StreamlineDLSSG")){
 			PrivateDependencyModuleNames.Add("StreamlineDLSSGBlueprint");
 		}
+
+		// K11 (Doc B05 step 11, player authentication): the EOS SDK for both store providers (EOS Connect ID tokens), and Steamworks for the
+		// Steam ticket and licence check. Each is compiled in only when its plugin is enabled in TheAwaken.uproject; without it the provider
+		// fails closed (AWAKEN_WITH_EOS / AWAKEN_WITH_STEAMWORKS = 0).
+		bool withEos = IsProjectPluginEnabled(Target, "EOSShared");
+		if(withEos){
+			PrivateDependencyModuleNames.AddRange(new string[] { "EOSSDK", "EOSShared" });
+		}
+		PublicDefinitions.Add("AWAKEN_WITH_EOS=" + (withEos ? "1" : "0"));
+		bool withSteam = Target.Platform == UnrealTargetPlatform.Win64 && IsProjectPluginEnabled(Target, "SteamShared");
+		if(withSteam){
+			PrivateDependencyModuleNames.Add("SteamShared");
+			AddEngineThirdPartyPrivateStaticDependencies(Target, "Steamworks");
+		}
+		PublicDefinitions.Add("AWAKEN_WITH_STEAMWORKS=" + (withSteam ? "1" : "0"));
 
 		// Doc R17 (Cinematic guide step 1): the editor test helpers of the tier 2 test. Editor builds only, so shipping and server builds never see it.
 		if(Target.bBuildEditor){

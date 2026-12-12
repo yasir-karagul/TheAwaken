@@ -1,4 +1,5 @@
 #include "BuildingFramework/BlueprintSiteActor.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"
 #include "BuildingFramework/BuildingCatalogSubsystem.h"
 #include "BuildingFramework/BuildingSubsystem.h"
 #include "BuildingFramework/DA_BlueprintDefinition.h"
@@ -38,6 +39,7 @@ void ABlueprintSiteActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 }
 
 void ABlueprintSiteActor::applyRecord(const FS_BlueprintSiteRecord& record){
+    AwakenNet::wakeForWrite(this);   // FIX-5: a deposit changes stepIndex and the filled slots of a dormant site
     siteId = record.siteId;
     definitionId = record.definitionId;
     hasSecondTransform = record.hasSecondTransform;
@@ -54,6 +56,7 @@ void ABlueprintSiteActor::applyRecord(const FS_BlueprintSiteRecord& record){
 
 void ABlueprintSiteActor::BeginPlay(){
     Super::BeginPlay();
+    AwakenNet::goDormantSoon(this, UBuildingSettings::get()->pieceCullDistanceCm);   // FIX-4
     if(UBuildingSubsystem* building = UBuildingSubsystem::get(this)){
         building->registerSiteView(this);   // a client's preview checks against loaded sites
     }

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
 #include "Engine/EngineTypes.h"
+#include "GameFrameworkClassTable/AwakenNetRestComponent.h"   // E_NetRestMode (FIX-4)
 #include "UHarvestSettings.generated.h"
 
 class AHarvestableCorpseActor;
@@ -34,6 +35,11 @@ public:
     UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "0.1")) float spawnedMessageWindowSeconds = 2.0f;
     // HD5: how often a corpse sends its position while its ragdoll moves. Low on purpose (Doc02 19.7).
     UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "1")) float corpseNetUpdateFrequency = 10.0f;
+    // D2 (FIX-4, OPT-HRV-001): Sleep = dormant once the ragdoll has settled; LowRate = never dormant, corpseLowRateHz once settled.
+    UPROPERTY(Config, EditAnywhere, Category = "Corpse") E_NetRestMode corpseRestMode = E_NetRestMode::Sleep;
+    UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "1", Units = "Hz")) float corpseLowRateHz = 2.0f;
+    // D3: net cull distance of a corpse (starting value, to be tested).
+    UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "0", Units = "cm")) float corpseCullDistanceCm = 6500.0f;
     // HD5: seconds between the host's "has the ragdoll come to rest" checks.
     UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "0.1")) float settleCheckSeconds = 0.5f;
     // HD14: a lifetime that ends while the corpse is still held re-arms for this long.

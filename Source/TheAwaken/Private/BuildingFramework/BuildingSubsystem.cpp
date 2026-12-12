@@ -1,4 +1,11 @@
 #include "BuildingFramework/BuildingSubsystem.h"
+#include "CosmeticEventsEnvironmentPresentationFramework/01Structs/S_CosmeticEventsEnvironmentPresentationFramework.h"
+#include "CosmeticEventsEnvironmentPresentationFramework/02Tags/T_CosmeticEventsEnvironmentPresentationFramework.h"
+#include "Engine/GameInstance.h"
+#include "GameFramework/GameplayMessageSubsystem.h"
+#include "TimerManager.h"
+#include "GameFramework/PlayerController.h"
+#include "BuildingFramework/BPC_BuildComponent.h"
 #include "BuildingFramework/BuildingCatalogSubsystem.h"
 #include "BuildingFramework/BuildingLog.h"
 #include "BuildingFramework/BuildingPieceActor.h"
@@ -31,7 +38,19 @@ void UBuildingSubsystem::Initialize(FSubsystemCollectionBase& Collection){
     BUILD_LOG(Log, this, "Building framework started");
 }
 
+void UBuildingSubsystem::OnWorldBeginPlay(UWorld& inWorld){
+    Super::OnWorldBeginPlay(inWorld);
+    // D7: debris is drawn locally on every machine from the collapse cosmetic event (the object form of RegisterListener: no raw this).
+    if(UGameInstance* gameInstance = inWorld.GetGameInstance()){
+        if(UGameplayMessageSubsystem* router = gameInstance->GetSubsystem<UGameplayMessageSubsystem>()){
+            cosmeticListener = router->RegisterListener(T_Cosmetic_Received.GetTag(), this, &UBuildingSubsystem::onCosmeticReceived);
+        }
+    }
+}
+
 void UBuildingSubsystem::Deinitialize(){
+    cosmeticListener.Unregister();
+    takedownQueue.Reset();
     graph.reset();
     pieceBoxes.Reset();
     index.Reset();
@@ -95,8 +114,67 @@ float UBuildingSubsystem::getIntegrityScore(const FGuid& pieceId) const{
         const FS_BuildingSupportNode* node = graph.find(pieceId);
         return node != nullptr ? node->score : 0.0f;
     }
+    // D8: a client has no replicated score. It uses the host's last answer (fresh for a few seconds) and asks for a new one; until the answer
+    // comes (about one ping, accepted by the designer) the preview estimates from the replicated state. Placement is still checked by the host.
     const ABuildingPieceActor* actor = findPieceActor(pieceId);
-    return actor != nullptr ? IBPI_StructuralNode::Execute_getIntegrityScore(actor) : 0.0f;
+    if(actor == nullptr){
+        return 0.0f;
+    }
+    const UWorld* world = GetWorld();
+    const double now = world != nullptr ? world->GetTimeSeconds() : 0.0;
+    if(const FClientScore* cached = clientScores.Find(pieceId)){
+        if(now - cached->time <= 2.0){
+            return cached->score;
+        }
+    }
+    pendingScoreRequests.Add(pieceId);
+    if(!scoreRequestQueued && world != nullptr){
+        scoreRequestQueued = true;
+        const TWeakObjectPtr<const UBuildingSubsystem> weakThis(this);
+        GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateLambda([weakThis](){
+            if(const UBuildingSubsystem* self = weakThis.Get()){
+                self->sendPendingScoreRequests();
+            }
+        }));
+    }
+    const UDA_BuildingPieceDefinition* definition = actor->findDefinition();
+    if(const FClientScore* stale = clientScores.Find(pieceId)){
+        return stale->score;   // an older answer is a better guess than the state alone
+    }
+    return actor->getIntegrityState() == E_PieceIntegrityState::Stable ? 100.0f
+        : (definition != nullptr ? definition->collapseThreshold + definition->integrityFalloffPerHop : 0.0f);
+}
+
+void UBuildingSubsystem::sendPendingScoreRequests() const{
+    scoreRequestQueued = false;
+    if(pendingScoreRequests.IsEmpty()){
+        return;
+    }
+    const UWorld* world = GetWorld();
+    const APlayerController* controller = world != nullptr ? world->GetFirstPlayerController() : nullptr;
+    const APawn* pawn = controller != nullptr ? controller->GetPawn() : nullptr;
+    UBPC_BuildComponent* build = pawn != nullptr ? pawn->FindComponentByClass<UBPC_BuildComponent>() : nullptr;
+    if(build != nullptr){
+        TArray<FGuid> ids = pendingScoreRequests.Array();
+        if(ids.Num() > 64){
+            ids.SetNum(64);   // the host refuses more; the rest is asked for on a later frame
+        }
+        build->serverRequestIntegrityScores(ids);
+    }
+    pendingScoreRequests.Reset();
+}
+
+void UBuildingSubsystem::receiveClientScores(const TArray<FGuid>& pieceIds, const TArray<float>& scores){
+    const double now = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : 0.0;
+    for(int32 scoreIndex = 0; scoreIndex < pieceIds.Num() && scoreIndex < scores.Num(); scoreIndex++){
+        FClientScore& entry = clientScores.FindOrAdd(pieceIds[scoreIndex]);
+        entry.score = scores[scoreIndex];
+        entry.time = now;
+    }
+}
+
+void UBuildingSubsystem::forgetClientScore(const FGuid& pieceId){
+    clientScores.Remove(pieceId);
 }
 
 const FBuildingSupportGraph& UBuildingSubsystem::getGraph() const{
@@ -151,6 +229,21 @@ void UBuildingSubsystem::removeFromIndex(const FGuid& id){
         indexCellsOf.Remove(id);
     }
     pieceBoxes.Remove(id);
+}
+
+bool UBuildingSubsystem::hasPlayerBasePieceWithin(const FVector& location, float radiusCm) const{
+    TArray<FGuid> candidates;
+    queryIndex(FBox::BuildAABB(location, FVector(radiusCm)), candidates);
+    const float radiusSquared = FMath::Square(radiusCm);
+    for(const FGuid& id : candidates){
+        const FS_PieceSaveRecord* record = findPieceRecord(id);
+        const UDA_BuildingPieceDefinition* definition = record != nullptr ? getPieceDefinition(record->definitionId) : nullptr;
+        if(definition != nullptr && definition->countsAsPlayerBase
+            && FVector::DistSquared(record->transform.GetLocation(), location) <= radiusSquared){
+            return true;
+        }
+    }
+    return false;
 }
 
 void UBuildingSubsystem::queryIndex(const FBox& bounds, TArray<FGuid>& outIds) const{

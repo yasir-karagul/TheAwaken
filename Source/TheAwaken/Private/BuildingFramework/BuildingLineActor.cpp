@@ -1,4 +1,6 @@
 #include "BuildingFramework/BuildingLineActor.h"
+#include "BuildingFramework/UBuildingSettings.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"
 #include "BuildingFramework/BuildingCatalogSubsystem.h"
 #include "BuildingFramework/DA_BuildingPieceDefinition.h"
 #include "Components/StaticMeshComponent.h"
@@ -36,6 +38,7 @@ void ABuildingLineActor::applyRecord(const FS_LineRecord& record){
 void ABuildingLineActor::BeginPlay(){
     Super::BeginPlay();
     layoutCable();
+    AwakenNet::goDormantSoon(this, UBuildingSettings::get()->pieceCullDistanceCm);   // FIX-4 / OPT-TRN-001: lines never slept before
 }
 
 void ABuildingLineActor::layoutCable(){

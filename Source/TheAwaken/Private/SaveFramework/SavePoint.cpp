@@ -1,4 +1,5 @@
 #include "SaveFramework/SavePoint.h"
+#include "GameFrameworkClassTable/AwakenNetWake.h"
 #include "SaveFramework/SaveSubsystem.h"
 #include "SaveFramework/AwakenSaveSettings.h"
 #include "SaveFramework/02Tags/T_SaveFramework.h"
@@ -11,6 +12,11 @@ ASavePoint::ASavePoint(){
     bReplicates = true;
     // Doc B18 3.7: an Exclusive lock needs the component, and the actor must replicate so isInUse reaches every prompt.
     lock = CreateDefaultSubobject<UInteractionLockComponent>(TEXT("InteractionLock"));
+}
+
+void ASavePoint::BeginPlay(){
+    Super::BeginPlay();
+    AwakenNet::goDormantSoon(this);   // FIX-4 / OPT-SAV-002: its lock writes wake it (FIX-5 in UInteractionLockComponent)
 }
 
 USaveSubsystem* ASavePoint::getSave() const{

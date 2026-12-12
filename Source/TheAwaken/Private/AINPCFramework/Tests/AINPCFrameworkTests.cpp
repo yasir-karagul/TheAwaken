@@ -13,6 +13,7 @@
 #include "AINPCFramework/AIMemoryComponent.h"
 #include "AINPCFramework/AINPCLibrary.h"
 #include "AINPCFramework/AIServices.h"
+#include "AINPCFramework/AISimulationSubsystem.h"
 #include "AINPCFramework/AIStateTreeTasks.h"
 #include "AINPCFramework/AwarenessRegistry.h"
 #include "AINPCFramework/BaseAICharacter.h"
@@ -34,6 +35,9 @@
 #include "InteractionCoreFramework/02Tags/T_InteractionCoreFramework.h"
 #include "StatsFramework/AS_CoreVitals.h"
 #include "StatsFramework/StatsLibrary.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameplayMessageSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "GameplayTagsManager.h"
@@ -524,6 +528,47 @@ void FAINPCSpec::Define(){
             TestTrue(TEXT("two faction assets with the same tag"), factionErrors.ContainsByPredicate([](const FString& line){
                 return line.Contains(TEXT("both use"));
             }));
+        });
+    });
+
+    Describe("Relevance tiers (FIX-10, D6)", [this](){
+        It("take the tier from URelevanceSubsystem and apply the AI row: Dormant stops movement and pose, Near resumes them, death leaves the table", [this](){
+            AddExpectedError(TEXT("has no behaviorStateTree"), EAutomationExpectedErrorFlags::Contains, 0);
+            UAISimulationSubsystem* simulation = UAISimulationSubsystem::get(world);
+            URelevanceSubsystem* relevance = URelevanceSubsystem::get(world);
+            TestNotNull(TEXT("the AI simulation exists"), simulation);
+            TestNotNull(TEXT("the relevance owner exists"), relevance);
+            if(simulation == nullptr || relevance == nullptr){
+                return;
+            }
+            const UAINPCSettings* settings = UAINPCSettings::get();
+            const float farLimit = settings->getTierSettings(E_SimulationTier::Far, true).maxDistanceCm;
+            simulation->setPlayerLocationsOverrideForTest({FVector(0, 0, 100)});
+            ABaseAICharacter* bandit = spawnNpc(world, makeProfile(TEXT("Faction.Bandit")), FVector(farLimit + 10000.0f, 0, 100));
+            TestTrue(TEXT("registerAI registers the AI with the relevance owner"), relevance->isRegistered(bandit));
+            TestEqual(TEXT("beyond Far: Dormant, picked by the relevance owner"), relevance->getTier(bandit), E_SimulationTier::Dormant);
+            TestEqual(TEXT("the AI simulation reports the same tier"), simulation->getTier(bandit), E_SimulationTier::Dormant);
+            TestFalse(TEXT("Dormant: the movement component does not tick"), bandit->GetCharacterMovement()->IsComponentTickEnabled());
+            TestFalse(TEXT("Dormant: the pose does not tick"), bandit->GetMesh()->IsComponentTickEnabled());
+            TestFalse(TEXT("Dormant: footsteps are off (FIX-21 gate)"), URelevanceSubsystem::areFootstepsAllowed(bandit));
+
+            int32 changes = 0;
+            const FDelegateHandle handle = relevance->onTierChanged.AddLambda([&changes](AActor*, E_SimulationTier, E_SimulationTier){
+                changes++;
+            });
+            simulation->setPlayerLocationsOverrideForTest({FVector(farLimit + 10000.0f - 500.0f, 0, 100)});
+            simulation->updateTiers();
+            relevance->onTierChanged.Remove(handle);
+            TestEqual(TEXT("one tier change raised"), changes, 1);
+            TestEqual(TEXT("a player 5 m away: Near"), simulation->getTier(bandit), E_SimulationTier::Near);
+            TestTrue(TEXT("Near: movement ticks again (the Dormant to Near wake)"), bandit->GetCharacterMovement()->IsComponentTickEnabled());
+            TestTrue(TEXT("Near: the pose ticks again"), bandit->GetMesh()->IsComponentTickEnabled());
+            TestEqual(TEXT("Near: the pose ticks every frame"), bandit->GetMesh()->GetComponentTickInterval(), 0.0f);
+            TestEqual(TEXT("Near: the net rate is the Near row (FIX-3)"), bandit->GetNetUpdateFrequency(), FMath::Max(1.0f, settings->getTierSettings(E_SimulationTier::Near, true).netUpdateFrequency));
+            TestTrue(TEXT("Near: footsteps are on"), URelevanceSubsystem::areFootstepsAllowed(bandit));
+
+            bandit->handleDeath(nullptr);
+            TestFalse(TEXT("a dead AI leaves the relevance table (SIM-AI-003: no tier wakes it again)"), relevance->isRegistered(bandit));
         });
     });
 }

@@ -67,12 +67,17 @@ public:
     UFUNCTION(Server, Reliable) void serverCancelBlueprint(FGuid siteId);
     UFUNCTION(Server, Reliable) void serverDepositToBlueprint(FGuid siteId, FName itemId);
     UFUNCTION(Server, Reliable) void serverRefuelLight(FGuid pieceId);
+    // D8 (FIX-13): the build preview asks the host for the integrity scores of pieces near the preview. Owner only, range-checked, at most 64
+    // ids and 20 requests a second; the host answers with clientIntegrityScores. Unreliable: a lost answer is asked for again.
+    UFUNCTION(Server, Unreliable) void serverRequestIntegrityScores(const TArray<FGuid>& pieceIds);
+    UFUNCTION(Client, Unreliable) void clientIntegrityScores(const TArray<FGuid>& pieceIds, const TArray<float>& scores);
 
     // ---- answers: only to the requester, never broadcast (§12) ----
     UFUNCTION(Client, Reliable) void clientBuildRefused(FGameplayTag reason);
     UFUNCTION(Client, Reliable) void clientLineStartAccepted(FVector_NetQuantize10 point);
 
 protected:
+    double lastScoreRequestTime = -1.0;   // D8: the host's rate limit for serverRequestIntegrityScores
     APlayerState* getPlayerState() const;
     bool isLocalOwner() const;
     // Doc R01's gate: rate limit and Downed / Restrained. False = refused and the requester was told.

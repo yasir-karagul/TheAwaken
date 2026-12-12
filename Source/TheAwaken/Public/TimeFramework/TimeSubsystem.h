@@ -103,6 +103,9 @@ public:
 #endif
 
 private:
+    // SIM-INV-001: the IBPI_GameClock seam this world registered with R01's services (one clock).
+    UPROPERTY()
+    TObjectPtr<class UTimeGameClockSeam> gameClockSeam;
     template<typename messageType>
     void raise(const FGameplayTag& channel, const messageType& message) const{
         UGameplayMessageSubsystem::Get(this).BroadcastMessage(channel, message);
@@ -162,6 +165,9 @@ private:
     int32 watchedHour = -1;
     E_DayNightPhase watchedPhase = E_DayNightPhase::Day;
     bool firstWatch = true;
+    // OPT-TIM-003: the calendar's own first-sync flag. localWatch clears firstWatch, and a late joiner's clock can sync before its
+    // calendar arrives: day 0 then never raised Time.DayPassed. Cleared only by the first calendar handling.
+    bool firstCalendarWatch = true;
     bool calendarArrivedEarly = false;
     bool sleepArrivedEarly = false;
     bool skipArrivedEarly = false;
