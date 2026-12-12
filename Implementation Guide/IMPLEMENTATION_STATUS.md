@@ -584,7 +584,7 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 | Editor side | not started; list in `FIXPASS_EDITOR_CHANGES.md` |
 | K11 Steam and Epic auth | done in code; portal setup open (editor note section 13) |
 | K7 host handover copy | done; live two-PC check waits for the EOS transport (B20 Step 22) |
-| B20 Step 22 EOS session transport | code done (branch `claude/b20-eos-transport-e0ad24`); portal and editor setup open (editor note section 15); live two-PC check open (checklist in the Step 22 report, includes K7's handover check) |
+| B20 Step 22 EOS session transport | code done (merged `efe12b8`); portal and editor setup open (editor note section 15); live two-PC check open (checklist in the Step 22 report, includes K7's handover check) |
 | K34 held life state | done; the gap is closed: a bleed-out whose hold ends stays a pending death (saved in the Session record) and resolves on the next return |
 | SIM-TEST-002/003 co-op tests | done, 9 tests |
 | FIX-22 / D11 | measured, outcome (c) |
@@ -601,3 +601,4 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 - 2026-12-11 (K34 pending deaths): build passes. Checkpoint 4/19 with 0 failed checks (content logs only), Session Lobby 3/3, Save 12/12, Coop 9/9, Session Handshake 6/2 as before.
 - 2026-12-12 (FIX-10 relevance owner): build passes, 0 warnings. Coop 10/10 (new `Awaken.Coop.Relevance.Players`). Relevance 0/5, AI 0/14, Harvest 4/11, Audio 7/11 marked failed only by logged content errors (difficulty profiles, survival tuning, environment settings); no failed check in any of them.
 - 2026-12-12 (B20 Step 22): build passes, no warnings. Session Lobby 8/8 (5 new `Wire.*`), Session Handshake 6/2 as before (Modes, Pipeline: missing-content logs), Coop 9/9.
+- 2026-12-12 (merge of FIX-10, FIX-14, B20 Step 22 into `yasir`): build passes. Coop 10/10, Save 14/14, Session Lobby 8/8, Session Handshake 6/2, GameFlow 3/5, Relevance 0/5, AI 0/14, Checkpoint 4/19; no failed check anywhere (every failure is the missing-content logs).

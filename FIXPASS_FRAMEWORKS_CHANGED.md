@@ -54,9 +54,9 @@ Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), Dev
 | Item | Why |
 |---|---|
 | FIX-9 (message per piece in a collapse) | Deferred by you: measure the collapse again first. |
-| FIX-14 serialization spread over frames | Done in its own session (branch `claude/fix14-save-frames-e2be5d`). The participant reads stay in one frame (Doc R13 3.11: "the world cannot change in the middle of a save"); everything after them is on the worker, or spread over frames for a file holding object references. |
+| FIX-14: reading the game state over several frames | Not done on purpose: the reads stay in one frame (Doc R13 3.11), since spreading them could save an item twice. Only the serialization is spread (merged, see below). |
 | D9 arrow pooling | The host arrow no longer replicates, so a spawn is cheap. Add a pool only if a profile shows it. |
-| FIX-22 (how pieces are stored), K11 (Steam and Epic auth), K7 (host handover), K34 (held life state), SIM-TEST-002 (co-op tests) | Separate sessions, as you chose. |
+| FIX-22, K11, K7, K34, SIM-TEST-002, FIX-10, FIX-14, B20 Step 22 | Done in separate sessions and merged into `yasir`; see the tables below. |
 
 ## Build and test results (2026-12-11)
 
@@ -108,3 +108,10 @@ Test results after all merges: the build passes. `Awaken.Coop.*` 9/9, `Awaken.Sa
 
 `TheAwaken.Build.cs` unchanged (K11 already links `EOSSDK` and `EOSShared`). Editor and portal setup: `FIXPASS_EDITOR_CHANGES.md` section 15. Report: `Implementation Guide/Reports/DocB20_Step22_EosTransport_Implementation_Report.md`.
 
+## Merged on 2026-12-12
+
+| Branch | Framework | What | Merge |
+|---|---|---|---|
+| `claude/fix10-relevance-d4a8df` (`ac63cf9`) | New relevance subsystem; AI NPC (B12), Game Framework Class Table (B19), Harvest and Corpse (B08), Audio (R09), Character Animation (R07) | FIX-10: one `URelevanceSubsystem` gives players, AI and corpses a tier; AI, player pose, corpse ragdoll and footsteps read it. Report `Implementation Guide/Reports/FIX10_Relevance_Report.md`. Editor note section 14. | `2a932e6` |
+| `claude/fix14-save-frames-e2be5d` (`693759b`, plus a line-ending fix) | Save (R13) | FIX-14: `SaveGameToMemory`, CRC and bytes on the worker; files with object references serialized over frames (`serializeBudgetMsPerFrame`). Test data: capture frame 29.8 ms to 0.23 ms. Report `Implementation Guide/Reports/FIX14_SaveSerializationOffCaptureFrame_Report.md`. | `8b06cf5` |
+| `claude/b20-eos-transport-e0ad24` (`2659ebc`) | Session Lobby (B20), Session Handshake (B05, EOS Connect helper) | B20 Step 22: `UEosSessionTransport` (EOS lobbies plus B20's own P2P channel), `FSessionWire`, transport choice with Null fallback. Editor and portal setup in editor note section 15 (renumbered at the merge). Report `Implementation Guide/Reports/DocB20_Step22_EosTransport_Implementation_Report.md` with the two-PC checklist. | `efe12b8` |
