@@ -41,8 +41,10 @@ public:
 
     /** Worker thread. Write, carry over, manifest LAST, read back, commit. Fills Job.skippedIdentities. */
     static FGameplayTag executeWriteJob(FS_SaveWriteJob& job);
-    /** Worker thread (FIX-14). Builds each file's bytes (header, CRC, full copy) from its payload and fills its manifest entry. */
-    static void finalizeFiles(FS_SaveWriteJob& job);
+    /** Worker thread (FIX-14). Serializes each file's captured save (SaveGameToMemory) into its payload, then builds the file's bytes
+     *  (header, CRC, full copy) and fills its manifest entry. A file marked serializeOnGameThread must already be serialized when this runs
+     *  off the game thread. WriteFailed when a save cannot be serialized; nothing is on disk then. Invalid tag = success. */
+    static FGameplayTag finalizeFiles(FS_SaveWriteJob& job);
     // ---- Host handover (Doc B20 3.10 and Step 18.1, Doc R13 3.10). Paths and primitives only, like the write job. ----
     /** Old host. Writes the captured set of job into destDir as one flat, whole set (the files, then Manifest.json LAST), and reads it back.
      *  The files of job.filesToWrite are written as they are (the capture already stamped worldId and counter on them). Each carried Character

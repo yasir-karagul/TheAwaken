@@ -4,6 +4,7 @@
 #include "GameplayTagContainer.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Async/Future.h"
+#include "Containers/Ticker.h"
 #include "SaveFramework/00Enums/E_SaveFramework.h"
 #include "SaveFramework/01Structs/S_SaveFramework.h"
 #include "SaveFramework/SaveSlotStore.h"
@@ -102,6 +103,20 @@ public:
     /** Invalid tag = allowed. Otherwise the refusal reason (Doc02 sec. 6). Not BlueprintPure: it runs Blueprint gate code, and a pure node would run it once per pin. */
     UFUNCTION(BlueprintCallable, Category = "Save") FGameplayTag evaluateSaveGate(APlayerState* requester) const;
     UFUNCTION(BlueprintPure, Category = "Save") bool hasPendingSaves() const;
+    /** FIX-14: a save is captured and some of its files (ones whose snapshots hold object references) are still being serialized on the game
+     *  thread, a few each frame. Nothing is on disk yet. hasPendingSaves() is true meanwhile. */
+    bool isSerializingOnGameThread() const{
+        return serializingOnGameThread;
+    }
+    /** FIX-14: serialize the rest of those files now and start the write. Called on every level change (PreLoadMap), while every object the
+     *  files name is still loaded. Does nothing when no save is serializing. */
+    void flushGameThreadSerialize();
+
+    // ---- Automation hooks (FIX-14). A simple automation test runs inside one frame: it drives the frames itself. ----
+    /** One frame of the game-thread serialization, as the ticker runs it. */
+    void stepSerializeForTests();
+    /** Waits for the worker, then finishes the save on this thread now (the worker's own game-thread callback then does nothing). */
+    void finishWriteForTests();
     /** QUERY (dev check, SIM-SAVE-004): the keys of every registered participant of this scope. For Character scope, only the participants owned by owner. */
     TArray<FName> getRegisteredKeys(E_SaveScope scope, const APlayerState* owner = nullptr) const;
     UFUNCTION(BlueprintPure, Category = "Save")
@@ -164,6 +179,14 @@ private:
     // Step 9
     void pumpQueue();
     void startSave();
+    /** FIX-14. After the capture step: the files that hold object references are serialized here, on the game thread; the rest on the worker. */
+    void stepSerialize();
+    bool tickSerialize(float deltaSeconds);
+    /** Serializes the job's game-thread files until budgetSeconds is spent (at least one; a negative budget = all). allDone = none is left. */
+    static FGameplayTag serializeGameThreadFiles(FS_SaveWriteJob& job, double budgetSeconds, bool& allDone);
+    /** Every file is serialized or will be on the worker: from here the write may change the folders (writeStarted). */
+    void launchWrite();
+    void onPreLoadMap(const FString& mapName);
     /** invalid tag = captured. stampWorldId goes on every file written: activeWorldID for a save, the copy's new worldID for a handover export. */
     FGameplayTag captureSet(FS_SaveWriteJob& job, int32 counter, const FGuid& stampWorldId);
     bool captureCharacterFile(APlayerState* player, int32 counter, FS_SaveFileHeader& header, UAwakenCharacterSave*& save) const;
@@ -207,9 +230,12 @@ private:
     UPROPERTY() TMap<FString, TObjectPtr<UAwakenCharacterSave>> inFlightCharacterSaves;
     TFuture<void> inFlightFuture;
     bool writeInFlight = false;
+    bool serializingOnGameThread = false;   // FIX-14: between the capture step and the worker (frames 1..n)
+    FTSTicker::FDelegateHandle serializeTicker;
+    FDelegateHandle preLoadMapHandle;
     // SIM-SAVE-003: a write that failed after it touched the disk may have left Current renamed away and Staging_N behind. The next save
     // would reuse Staging_N (the counter did not advance) and read away players' files from a Current that is gone. Until recoverSlot has
     // settled the folders again, no new set is captured.
     bool slotNeedsRecovery = false;
     bool writeStarted = false;
-};
+};

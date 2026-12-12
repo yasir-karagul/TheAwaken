@@ -37,6 +37,7 @@ void USaveSubsystem::Initialize(FSubsystemCollectionBase& collection){
     if(USessionHandshakeSubsystem* handshake = collection.InitializeDependency<USessionHandshakeSubsystem>()){
         handshake->registerCharacterLookup(this);
     }
+    preLoadMapHandle = FCoreUObjectDelegates::PreLoadMap.AddUObject(this, &USaveSubsystem::onPreLoadMap);
 }
 
 E_ReturningLookup USaveSubsystem::lookupCharacter_Implementation(const TArray<FString>& lookupIds) const{
@@ -74,6 +75,17 @@ E_ReturningLookup USaveSubsystem::lookupCharacter_Implementation(const TArray<FS
 void USaveSubsystem::Deinitialize(){
     // Never cut a write that is mid-commit (Doc R13 3.11: leaving drops waiting requests, never the running write).
     pending.Reset();
+    FCoreUObjectDelegates::PreLoadMap.Remove(preLoadMapHandle);
+    preLoadMapHandle.Reset();
+    if(serializeTicker.IsValid()){
+        FTSTicker::GetCoreTicker().RemoveTicker(serializeTicker);
+        serializeTicker.Reset();
+    }
+    // FIX-14: a save still serializing on the game thread is a running write too: the rest is serialized and written now, inside the call.
+    if(serializingOnGameThread && inFlightJob.IsValid()){
+        serializingOnGameThread = false;
+        FSaveSlotStore::executeWriteJob(*inFlightJob);
+    }
     if(inFlightFuture.IsValid()){
         inFlightFuture.Wait();
     }
@@ -334,7 +346,9 @@ void USaveSubsystem::startSave(){
         UE_LOG(LogAwakenSave, Log, TEXT("Slot %s recovered after the last failed write; saving again."), *activeSlotName);
     }
 
-    const FGameplayTag captureFailure = captureSet(*job, committedCounter + 1, activeWorldID);   // game thread: reads every UObject and the settings
+    // Doc R13 3.11, one capture step: every participant is read and copied into its file's save object HERE, in this frame, so the world
+    // cannot change in the middle of a save. Only the serialization, the CRC and the write come later (FIX-14).
+    const FGameplayTag captureFailure = captureSet(*job, committedCounter + 1, activeWorldID);
     if(captureFailure.IsValid()){
         finishSave(captureFailure);   // the real reason, not always WriteFailed
         return;
@@ -343,21 +357,142 @@ void USaveSubsystem::startSave(){
         deliverToRequester(requester.Get(), T_Save_Started, FGameplayTag());
     }
 
-    writeStarted = true;   // from here a failure may have changed the folders
-    if(!UAwakenSaveSettings::get()->writeAsync){
-        finishSave(FSaveSlotStore::executeWriteJob(*job));   // fast tests only: the write finishes inside the call. Ship and test with writeAsync = true.
+    const UAwakenSaveSettings* settings = UAwakenSaveSettings::get();
+    if(!settings->writeAsync){
+        writeStarted = true;   // from here a failure may have changed the folders
+        finishSave(FSaveSlotStore::executeWriteJob(*job));   // fast tests only: serialization and write inside the call. Ship and test with writeAsync = true.
         return;
     }
 
+    // FIX-14: files whose snapshots hold object references are serialized on the game thread, from the next frame on, under a budget.
+    const bool anyOnGameThread = job->filesToWrite.ContainsByPredicate([](const FS_SaveWriteJob::FS_OutFile& file){
+        return file.save != nullptr && file.serializeOnGameThread;
+    });
+    if(anyOnGameThread && settings->serializeBudgetMsPerFrame > 0.0f){
+        serializingOnGameThread = true;
+        if(!serializeTicker.IsValid()){
+            serializeTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &USaveSubsystem::tickSerialize));
+        }
+        return;
+    }
+    if(anyOnGameThread){
+        bool allDone = false;
+        const FGameplayTag failure = serializeGameThreadFiles(*job, -1.0, allDone);   // budget 0: the old one-frame save
+        if(failure.IsValid()){
+            finishSave(failure);
+            return;
+        }
+    }
+    launchWrite();
+}
+
+FGameplayTag USaveSubsystem::serializeGameThreadFiles(FS_SaveWriteJob& job, double budgetSeconds, bool& allDone){
+    const double start = FPlatformTime::Seconds();
+    bool didOne = false;
+    allDone = true;
+    for(FS_SaveWriteJob::FS_OutFile& file : job.filesToWrite){
+        if(file.save == nullptr || !file.serializeOnGameThread){
+            continue;
+        }
+        if(didOne && budgetSeconds >= 0.0 && FPlatformTime::Seconds() - start >= budgetSeconds){
+            allDone = false;   // the next frame goes on
+            return FGameplayTag();
+        }
+        if(!FSaveFileIO::serializeSave(file.save, file.payload)){
+            UE_LOG(LogAwakenSave, Error, TEXT("Save: %s could not be serialized."), *file.fileName);
+            return T_Save_FailReason_WriteFailed;
+        }
+        file.save = nullptr;
+        didOne = true;
+    }
+    return FGameplayTag();
+}
+
+void USaveSubsystem::stepSerialize(){
+    if(!serializingOnGameThread){
+        return;
+    }
+    if(!inFlightJob.IsValid()){
+        serializingOnGameThread = false;
+        return;
+    }
+    const float budgetMs = UAwakenSaveSettings::get()->serializeBudgetMsPerFrame;
+    bool allDone = false;
+    const FGameplayTag failure = serializeGameThreadFiles(*inFlightJob, budgetMs > 0.0f ? budgetMs / 1000.0 : -1.0, allDone);
+    if(failure.IsValid()){
+        serializingOnGameThread = false;
+        finishSave(failure);   // nothing touched the disk: writeStarted is false, no recovery is needed
+        return;
+    }
+    if(allDone){
+        serializingOnGameThread = false;
+        launchWrite();
+    }
+}
+
+bool USaveSubsystem::tickSerialize(float deltaSeconds){
+    stepSerialize();
+    // A save that finished in this step may have started the next one, which can need this ticker again.
+    if(!serializingOnGameThread){
+        serializeTicker.Reset();   // returning false removes this ticker
+        return false;
+    }
+    return true;
+}
+
+void USaveSubsystem::onPreLoadMap(const FString& mapName){
+    flushGameThreadSerialize();   // a level change: finish the files now, while every object they name is still loaded
+}
+
+void USaveSubsystem::flushGameThreadSerialize(){
+    if(!serializingOnGameThread || !inFlightJob.IsValid()){
+        return;
+    }
+    serializingOnGameThread = false;   // the ticker removes itself on its next tick
+    bool allDone = false;
+    const FGameplayTag failure = serializeGameThreadFiles(*inFlightJob, -1.0, allDone);
+    if(failure.IsValid()){
+        finishSave(failure);
+        return;
+    }
+    launchWrite();
+}
+
+void USaveSubsystem::stepSerializeForTests(){
+    stepSerialize();
+    if(!serializingOnGameThread && serializeTicker.IsValid()){
+        FTSTicker::GetCoreTicker().RemoveTicker(serializeTicker);
+        serializeTicker.Reset();
+    }
+}
+
+void USaveSubsystem::finishWriteForTests(){
+    if(!inFlightFuture.IsValid() || !inFlightJob.IsValid()){
+        return;
+    }
+    inFlightFuture.Wait();
+    finishSave(inFlightJob->writeResult);
+}
+
+void USaveSubsystem::launchWrite(){
+    const TSharedPtr<FS_SaveWriteJob, ESPMode::ThreadSafe> job = inFlightJob;
+    if(!job.IsValid()){
+        return;
+    }
+    writeStarted = true;   // from here a failure may have changed the folders
+
     TWeakObjectPtr<USaveSubsystem> weakThis(this);
-    auto finishOnGameThread = [weakThis](FGameplayTag result){
-        if(USaveSubsystem* self = weakThis.Get()){
+    auto finishOnGameThread = [weakThis, job](FGameplayTag result){
+        USaveSubsystem* self = weakThis.Get();
+        // Only for the job it belongs to: a test (finishWriteForTests) may have finished it already, and a newer save may be running.
+        if(self != nullptr && self->inFlightJob == job){
             self->finishSave(result);
         }
     };
     auto writeOnWorker = [job, finishOnGameThread](){
-        // Worker thread: the job holds paths and bytes only. No UObject, no settings.
+        // Worker thread: serialize the plain-data saves (FIX-14), build the bytes, write. Paths and bytes only otherwise. No settings.
         const FGameplayTag result = FSaveSlotStore::executeWriteJob(*job);
+        job->writeResult = result;
         AsyncTask(ENamedThreads::GameThread, [finishOnGameThread, result](){
             finishOnGameThread(result);
         });
@@ -447,12 +582,12 @@ void USaveSubsystem::finishSave(FGameplayTag failReason){
 
 
 bool USaveSubsystem::addFileToJob(FS_SaveWriteJob& job, FS_SaveFileHeader& header, USaveGame* save, const FString& fileName) const{
-    TArray<uint8> payload;
-    if(!FSaveFileIO::serializeSave(save, payload)){   // SaveGameToMemory: game thread only
+    if(save == nullptr){
         return false;
     }
-    // FIX-14 (OPT-SAV-001): the CRC, the header fields and the full file copy are built by the worker (FSaveSlotStore::finalizeFiles) before
-    // it writes anything, so the capture frame only serializes. Same file format, same version, same restore order.
+    // FIX-14 (OPT-SAV-001): the capture frame only copies the snapshots into Save (done by the caller). SaveGameToMemory, the CRC, the header
+    // fields and the full file copy come later: on the worker (FSaveSlotStore::finalizeFiles), or for a save that holds object references,
+    // on the game thread in the next frames. Same file format, same version, same restore order, the same bytes.
     const int32 manifestIndex = job.manifest.files.Num();
     FS_SaveManifestEntry& entry = job.manifest.files.AddDefaulted_GetRef();
     entry.fileName = fileName;
@@ -462,8 +597,19 @@ bool USaveSubsystem::addFileToJob(FS_SaveWriteJob& job, FS_SaveFileHeader& heade
     FS_SaveWriteJob::FS_OutFile& writeFile = job.filesToWrite.AddDefaulted_GetRef();
     writeFile.fileName = fileName;
     writeFile.header = header;
-    writeFile.payload = MoveTemp(payload);
+    writeFile.save = save;   // kept alive by inFlightWorldSave / inFlightCharacterSaves (or the caller) until the job is finished
     writeFile.manifestIndex = manifestIndex;
+    writeFile.serializeOnGameThread = true;
+    if(UAwakenSaveSettings::get()->serializeOnWorker){
+        writeFile.serializeOnGameThread = !FSaveFileIO::holdsOnlyPlainData(save);
+        if(writeFile.serializeOnGameThread){
+            static TSet<FString> warned;   // once per file name and run: it repeats on every save
+            if(!warned.Contains(fileName)){
+                warned.Add(fileName);
+                UE_LOG(LogAwakenSave, Warning, TEXT("%s holds object references (Doc R13 3.11 asks for ids only): it is serialized on the game thread, not on the worker."), *fileName);
+            }
+        }
+    }
     return true;
 }
 
@@ -755,9 +901,14 @@ FS_SaveResult USaveSubsystem::exportHandoverCopy(const FS_HandoverIdentitySet& p
     constexpr int32 copyCounter = 1;
     FS_SaveWriteJob job;
     const FGameplayTag captureFailure = captureSet(job, copyCounter, newWorldId);
-    inFlightWorldSave = nullptr;   // the capture fills these for finishSave; the copy never commits into the live state
-    inFlightCharacterSaves.Reset();
+    // The capture fills inFlightWorldSave and inFlightCharacterSaves for finishSave; the copy never commits into the live state. They also keep
+    // the job's save objects alive until writeHandoverExport has serialized them (FIX-14), so they are released after it.
+    auto releaseCapture = [this](){
+        inFlightWorldSave = nullptr;
+        inFlightCharacterSaves.Reset();
+    };
     if(captureFailure.IsValid()){
+        releaseCapture();
         UE_LOG(LogAwakenSave, Warning, TEXT("Handover copy refused: the capture failed (%s)."), *captureFailure.ToString());
         return FS_SaveResult::fail(captureFailure);
     }
@@ -766,6 +917,7 @@ FS_SaveResult USaveSubsystem::exportHandoverCopy(const FS_HandoverIdentitySet& p
     outTempFolder = folder;   // the caller deletes it after the transfer, successful or not
     TArray<FString> dropped;
     const FGameplayTag written = FSaveSlotStore::writeHandoverExport(job, job.paths.current, folder, newWorldId, copyCounter, dropped);
+    releaseCapture();
     if(written.IsValid()){
         UE_LOG(LogAwakenSave, Warning, TEXT("Handover copy refused: the copy could not be written (%s). The slot %s is untouched."), *written.ToString(), *activeSlotName);
         return FS_SaveResult::fail(written);
@@ -1509,4 +1661,4 @@ void USaveSubsystem::listSlotHeaders(TArray<FS_SaveSlotHeader>& headers) const{
         }
         headers.Add(slot);   // hasFiles false => the UI shows "New, not saved" (R10 key UI.SlotList.NeverSaved)
     }
-}
+}

@@ -49,7 +49,9 @@ APlayerState* USaveSmokeTestParticipant::getSaveOwner_Implementation() const{
 
 bool USaveSmokeTestParticipant::getSnapshotForSave_Implementation(FInstancedStruct& snapshot) const{
     // A query: it only reads. True + a valid struct = "write this".
-    if(scope == E_SaveScope::World){
+    if(snapshotOverride.IsValid()){
+        snapshot = snapshotOverride;
+    }else if(scope == E_SaveScope::World){
         snapshot = FInstancedStruct::Make(worldData);
     }else{
         snapshot = FInstancedStruct::Make(characterData);

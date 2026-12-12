@@ -296,8 +296,20 @@ FGameplayTag FSaveSlotStore::recoverSlot(const FS_SaveSlotPaths& p, int32 minSch
     return T_Save_FailReason_SlotUnreadable;   // B06 offers: try again, delete this slot, start a new game
 }
 
-void FSaveSlotStore::finalizeFiles(FS_SaveWriteJob& job){
+FGameplayTag FSaveSlotStore::finalizeFiles(FS_SaveWriteJob& job){
+    const bool onGameThread = IsInGameThread();
     for(FS_SaveWriteJob::FS_OutFile& file : job.filesToWrite){
+        if(file.save != nullptr){
+            // FIX-14: SaveGameToMemory, off the capture frame. A file that holds object references was serialized on the game thread already.
+            if(file.serializeOnGameThread && !onGameThread){
+                UE_LOG(LogAwakenSave, Error, TEXT("Save: %s holds object references and reached the worker unserialized; the save is refused."), *file.fileName);
+                return T_Save_FailReason_WriteFailed;
+            }
+            if(!FSaveFileIO::serializeSave(file.save, file.payload)){
+                return T_Save_FailReason_WriteFailed;
+            }
+            file.save = nullptr;   // the job never reads the object again
+        }
         if(file.payload.Num() == 0 && file.bytes.Num() > 0){
             continue;   // already built (a job made before FIX-14, or a test)
         }
@@ -309,10 +321,15 @@ void FSaveSlotStore::finalizeFiles(FS_SaveWriteJob& job){
         }
         file.payload.Empty();
     }
+    return FGameplayTag();
 }
 
 FGameplayTag FSaveSlotStore::executeWriteJob(FS_SaveWriteJob& job){
-    finalizeFiles(job);   // FIX-14: off the capture frame (the worker, or the caller's thread when writeAsync is off)
+    // FIX-14: off the capture frame (the worker, or the caller's thread when writeAsync is off). Nothing is on disk yet if it fails.
+    const FGameplayTag finalized = finalizeFiles(job);
+    if(finalized.IsValid()){
+        return finalized;
+    }
     IFileManager& fileManager = IFileManager::Get();
     const FS_SaveSlotPaths& p = job.paths;
     auto fail = [&](const FGameplayTag& reason){
@@ -383,10 +400,14 @@ FGameplayTag FSaveSlotStore::executeWriteJob(FS_SaveWriteJob& job){
 FGameplayTag FSaveSlotStore::writeHandoverExport(const FS_SaveWriteJob& capturedJob, const FString& sourceDir, const FString& destDir, const FGuid& worldId,
                                                  int32 counter, TArray<FString>& droppedIdentities){
     // FIX-14: a captured job holds payloads; the file bytes, CRCs and manifest sizes are built here, as executeWriteJob does.
+    // Game thread (exportHandoverCopy): the captured save objects are serialized here too, the ones with object references included.
     FS_SaveWriteJob job = capturedJob;
-    finalizeFiles(job);
-    IFileManager& fileManager = IFileManager::Get();
     droppedIdentities.Reset();
+    const FGameplayTag finalized = finalizeFiles(job);
+    if(finalized.IsValid()){
+        return finalized;
+    }
+    IFileManager& fileManager = IFileManager::Get();
     auto fail = [&](const FGameplayTag& reason){
         fileManager.DeleteDirectory(*destDir, false, true);
         return reason;

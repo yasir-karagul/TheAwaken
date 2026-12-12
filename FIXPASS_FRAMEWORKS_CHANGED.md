@@ -38,7 +38,7 @@ Each row says only that a framework changed and why. File-level details are in e
 | Loading Screen | B16 | `ShadersReady` soft gate with time limit (D10, FIX-6); `UAwakenPreloadSubsystem` (FIX-7); layer host cached (OPT-LDS-002) |
 | NPC | R16 | Busy refusal log at Verbose (OPT-NPC-001) |
 | Processing | B10 | Job view wakes before write (FIX-5) |
-| Save | R13 | Recovery after a failed write (SIM-SAVE-003); slot name check shared (SIM-SAVE-002); smoke test command non-shipping only (SIM-SAVE-001); file bytes, CRC and manifest built on the worker (FIX-14, part); Save Point sleeps (FIX-5) |
+| Save | R13 | Recovery after a failed write (SIM-SAVE-003); slot name check shared (SIM-SAVE-002); smoke test command non-shipping only (SIM-SAVE-001); save serialization off the capture frame: `SaveGameToMemory`, bytes, CRC and manifest on the worker, files with object references spread over frames on the game thread (FIX-14); Save Point sleeps (FIX-5) |
 | Session Lobby | B20 | Abandoned join fails the loading cover (SIM-LOAD-002) |
 | Spawn | R14 | Listener lifetime made safe (SIM-SPAWN-001) |
 | Stats | R08 | HP and stamina owner-only (D4); low-health tag set before the HP message (SIM-CAM-001); regen and survival components cached (FIX-19); new `VitalsSaveParticipant` saves HP, stamina and timed effects (K9) |
@@ -54,7 +54,7 @@ Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), Dev
 | Item | Why |
 |---|---|
 | FIX-9 (message per piece in a collapse) | Deferred by you: measure the collapse again first. |
-| FIX-14 serialization spread over frames | Bytes, CRC and manifest moved to the worker. `SaveGameToMemory` still runs on the game thread. |
+| FIX-14 serialization spread over frames | Done in its own session (branch `claude/fix14-save-frames-e2be5d`). The participant reads stay in one frame (Doc R13 3.11: "the world cannot change in the middle of a save"); everything after them is on the worker, or spread over frames for a file holding object references. |
 | D9 arrow pooling | The host arrow no longer replicates, so a spawn is cheap. Add a pool only if a profile shows it. |
 | FIX-22 (how pieces are stored), K11 (Steam and Epic auth), K7 (host handover), K34 (held life state), SIM-TEST-002 (co-op tests) | Separate sessions, as you chose. |
 
