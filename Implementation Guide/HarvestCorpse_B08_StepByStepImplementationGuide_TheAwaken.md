@@ -8,6 +8,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `HarvestableCorpseActor` | Has a `UAwakenNetRestComponent`. `setCorpseState` wakes; Carried and `startSettleChecks` call `notifyMoving`; `checkSettled` calls `notifyRested`. | D2, FIX-4 |
 | `UHarvestSettings` | New: `corpseRestMode`, `corpseLowRateHz`, `corpseCullDistanceCm` (6500). | D2, D3 |
 | Cut trees | The carrier is now a fast array (see B19); `pushCutTrees` is unchanged. | FIX-17 |
+| `HarvestableCorpseActor` (relevance) | Registers with `URelevanceSubsystem` as a Corpse in `BeginPlay` (every machine) and leaves in `EndPlay`. The ragdoll body's tick interval follows `URelevanceSettings::corpseTierSettings` (every frame near, 0.25 s Dormant) and skips the bones when not drawn; it is never turned off. | FIX-10 |
 
 ---
 

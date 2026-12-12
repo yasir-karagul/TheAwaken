@@ -10,6 +10,8 @@
 //   Awaken.Coop.Building.IntegrityScore    state only on the wire, the score from a guest's request (D8), a sleeping piece wakes on a state change
 //   Awaken.Coop.Building.CollapseDebris    a collapse makes debris locally on every machine, nothing replicates (D7)
 //   Awaken.Coop.Combat.ArrowLaunch         launch event and local copies; broken arrow local; a surviving arrow drops a loose arrow (D9)
+//   Awaken.Coop.Relevance.Players          every machine registers every player body; the local body runs at full rate; a guest picks tiers from
+//                                          its own view, the host from every player (FIX-10, D6)
 #include "CoopTests/CoopTestHarness.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
@@ -28,6 +30,10 @@
 #include "GameFrameworkClassTable/AwakenNetSettings.h"
 #include "GameFrameworkClassTable/AwakenNetWake.h"
 #include "GameFrameworkClassTable/AwakenPlayerState.h"
+#include "GameFrameworkClassTable/AwakenCharacter.h"
+#include "GameFrameworkClassTable/RelevanceSettings.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFrameworkClassTable/CutTreesCarrierComponent.h"
 #include "ItemInventoryFramework/ALooseItemActor.h"
 #include "ItemInventoryFramework/UDA_ItemDefinition.h"
@@ -799,6 +805,104 @@ bool FAwakenCoopArrowLaunchTest::RunTest(const FString& parameters){
         for(const TWeakObjectPtr<AActor>& actor : *watch->looseItems[0]){
             current.spawned.Add(actor);
         }
+    });
+    finish(this, session);
+    return true;
+}
+
+
+// ================================================================ FIX-10 (D6): one relevance owner on every machine
+
+AWAKEN_COOP_TEST(FAwakenCoopRelevancePlayersTest, "Awaken.Coop.Relevance.Players")
+
+bool FAwakenCoopRelevancePlayersTest::RunTest(const FString& parameters){
+    const FSessionRef session = MakeShared<FSession>();
+    start(this, session);
+    step(this, session, TEXT("every machine registers every player body; the local body runs at full rate"), [this](FSession& current){
+        const int32 players = current.guestCount + 1;
+        TArray<UWorld*> worlds{current.hostWorld()};
+        for(int32 index = 0; index < current.guestCount; index++){
+            worlds.Add(current.guestWorld(index));
+        }
+        for(UWorld* world : worlds){
+            if(actorsOf<AAwakenCharacter>(world).Num() < players){
+                return false;   // a guest may not have every body yet
+            }
+        }
+        for(UWorld* world : worlds){
+            const FString who = world == current.hostWorld() ? TEXT("host") : TEXT("guest");
+            URelevanceSubsystem* relevance = URelevanceSubsystem::get(world);
+            if(!TestNotNull(*FString::Printf(TEXT("%s: URelevanceSubsystem (host and clients)"), *who), relevance)){
+                continue;
+            }
+            relevance->updateTiers();
+            for(AAwakenCharacter* body : actorsOf<AAwakenCharacter>(world)){
+                TestTrue(*FString::Printf(TEXT("%s: %s registered"), *who, *body->GetName()), relevance->isRegistered(body));
+                if(body->IsLocallyControlled()){
+                    TestEqual(*FString::Printf(TEXT("%s: own body Near"), *who), relevance->getTier(body), E_SimulationTier::Near);
+                    TestTrue(*FString::Printf(TEXT("%s: own body AlwaysTickPose (OPT-ANI-001)"), *who),
+                        body->GetMesh()->VisibilityBasedAnimTickOption == EVisibilityBasedAnimTickOption::AlwaysTickPose);
+                    TestEqual(*FString::Printf(TEXT("%s: own body every frame"), *who), body->GetMesh()->GetComponentTickInterval(), 0.0f);
+                }else{
+                    const FS_TierSettings& row = URelevanceSettings::getRow(URelevanceSettings::get()->playerTierSettings, relevance->getTier(body));
+                    TestEqual(*FString::Printf(TEXT("%s: other body follows its row"), *who), body->GetMesh()->GetComponentTickInterval(), row.poseTickInterval);
+                    TestTrue(*FString::Printf(TEXT("%s: other body's pose ticks"), *who), body->GetMesh()->IsComponentTickEnabled());
+                }
+            }
+        }
+        return true;
+    }, 30.0);
+    once(this, session, TEXT("the host moves its own body into the Medium band"), [](FSession& current){
+        APawn* hostPawn = hostPawnOf(current, -1);
+        const TMap<E_SimulationTier, FS_TierSettings>& rows = URelevanceSettings::get()->playerTierSettings;
+        const float nearLimit = URelevanceSettings::getRow(rows, E_SimulationTier::Near).maxDistanceCm;
+        const float mediumLimit = URelevanceSettings::getRow(rows, E_SimulationTier::Medium).maxDistanceCm;
+        // Medium, and well inside the engine's 150 m net cull distance, so the guests keep the host's body.
+        const float offset = (nearLimit + mediumLimit) * 0.5f + 1000.0f;
+        if(hostPawn != nullptr){
+            const FVector target = hostPawn->GetActorLocation() + FVector(offset, 0.0, 0.0);
+            hostPawn->SetActorLocation(target, false, nullptr, ETeleportType::TeleportPhysics);
+            current.points.Add(TEXT("hostBody"), hostPawn->GetActorLocation());
+            current.numbers.Add(TEXT("hostId"), hostPawn->GetPlayerState() != nullptr ? hostPawn->GetPlayerState()->GetPlayerId() : -1);
+        }
+    });
+    step(this, session, TEXT("guest 0 measures the host's body from its own view only"), [this](FSession& current){
+        UWorld* guest = current.guestWorld(0);
+        const AAwakenPlayerState* hostCopy = playerStateById(guest, static_cast<int32>(current.numbers.FindRef(TEXT("hostId"))));
+        APawn* hostBody = hostCopy != nullptr ? hostCopy->GetPawn() : nullptr;
+        const APlayerController* controller = localController(guest);
+        const APawn* own = controller != nullptr ? controller->GetPawn() : nullptr;
+        if(hostBody == nullptr || own == nullptr || !hostBody->GetActorLocation().Equals(current.points.FindRef(TEXT("hostBody")), 200.0f)){
+            return false;   // the move has not arrived yet
+        }
+        URelevanceSubsystem* relevance = URelevanceSubsystem::get(guest);
+        relevance->updateTiers();
+        const TMap<E_SimulationTier, FS_TierSettings>& rows = URelevanceSettings::get()->playerTierSettings;
+        const E_SimulationTier fromOwnView = URelevanceSettings::pickTierFromRows(rows, FVector::Dist(hostBody->GetActorLocation(), own->GetActorLocation()));
+        TestEqual(TEXT("guest: the host's body tier comes from the guest's own body"), relevance->getTier(hostBody), fromOwnView);
+        TestEqual(TEXT("guest: ... which is Medium (D6 rows)"), fromOwnView, E_SimulationTier::Medium);
+        TestEqual(TEXT("guest: its pose runs at the Medium interval"), Cast<ACharacter>(hostBody)->GetMesh()->GetComponentTickInterval(),
+            URelevanceSettings::getRow(rows, E_SimulationTier::Medium).poseTickInterval);
+        return true;
+    }, replicateTimeout);
+    once(this, session, TEXT("the host measures a guest's body from every other player, never itself"), [this](FSession& current){
+        UWorld* host = current.hostWorld();
+        URelevanceSubsystem* relevance = URelevanceSubsystem::get(host);
+        APawn* guestBody = hostPawnOf(current, 0);
+        if(relevance == nullptr || guestBody == nullptr){
+            TestTrue(TEXT("host: relevance and guest 0's body"), false);
+            return;
+        }
+        relevance->updateTiers();
+        float nearest = TNumericLimits<float>::Max();
+        for(int32 index = -1; index < current.guestCount; index++){
+            const APawn* other = hostPawnOf(current, index);
+            if(other != nullptr && other != guestBody){
+                nearest = FMath::Min(nearest, static_cast<float>(FVector::Dist(other->GetActorLocation(), guestBody->GetActorLocation())));
+            }
+        }
+        TestEqual(TEXT("host: a guest's tier comes from the nearest other player (every player counts on the host)"), relevance->getTier(guestBody),
+            URelevanceSettings::pickTierFromRows(URelevanceSettings::get()->playerTierSettings, nearest));
     });
     finish(this, session);
     return true;

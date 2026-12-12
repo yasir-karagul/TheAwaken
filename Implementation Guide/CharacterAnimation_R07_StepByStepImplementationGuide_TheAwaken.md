@@ -13,6 +13,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `AwakenMovementComponent::onLanded` | Fall damage is applied on the next tick (weak lambda), not inside the landing callback. | FIX-15 |
 | `DA_MovementTuning`, `AwakenCharacter::startRagdoll` | New `ragdollSleepAfterSeconds` (5). The ragdoll pauses animation and is put to sleep after that time. | FIX-15 |
 | `ClimbPointActor`, `ClimbablePieceActor` | Wake before writes; climb points go dormant after BeginPlay. | FIX-5 |
+| Mesh tick per character | A character's body mesh tick (on, interval, `VisibilityBasedAnimTickOption`) is now set by its relevance tier (`URelevanceSubsystem::applyPoseRow`), not only by the constructor default. The local body is set to full rate on possession (`applyFullRatePose`). | FIX-10 |
 
 ---
 

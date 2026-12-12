@@ -20,18 +20,18 @@ Each row says only that a framework changed and why. File-level details are in e
 
 | Framework | Doc | Changed because |
 |---|---|---|
-| AI NPC | B12 | Listener lifetime made safe (SIM-AI-001); dead AI stop memory and perception timers (SIM-AI-003); AI without an id get one (SIM-AI-002); relevance tiers now set tick intervals, movement, pose and footsteps (D6, FIX-3, FIX-10); path queries throttled, base-target cache, piece messages batched one replan per frame (FIX-8) |
-| Audio | R09 | Footsteps skipped past `footstepMaxDistanceCm` and for AI tiers with footsteps off; floor reused; refusal log at Verbose (FIX-20, FIX-21) |
+| AI NPC | B12 | Listener lifetime made safe (SIM-AI-001); dead AI stop memory and perception timers (SIM-AI-003); AI without an id get one (SIM-AI-002); relevance tiers now set tick intervals, movement, pose and footsteps (D6, FIX-3, FIX-10); path queries throttled, base-target cache, piece messages batched one replan per frame (FIX-8); the tier now comes from the project-wide `URelevanceSubsystem`, the AI timer runs only the unattended-base rule, a client applies the pose part from its own view (FIX-10) |
+| Audio | R09 | Footsteps skipped past `footstepMaxDistanceCm` and for AI tiers with footsteps off; floor reused; refusal log at Verbose (FIX-20, FIX-21); the footstep tier gate reads `URelevanceSubsystem` for every character (FIX-10) |
 | Building | B01 | Collapse taken down 16 pieces per frame, local debris, collapse recovery, build refused during collapse (D7, FIX-12); integrity score host-only, preview asks the host (D8, FIX-13); demolish copies only the connected part of the graph (OPT-BLD-002); move rebuilds the view (OPT-BLD-005); net wake and sleep (FIX-5); piece cull distance (D3); light shadows and nav effect per definition (FIX-23) |
 | Carry and Encumbrance | B07 | Safe router lookup (SIM-CARRY-001); thrown items at 10 to 20 Hz (D9, FIX-18) |
-| Character Animation and Movement | R07 | Animation lookups cached (FIX-11); mesh tick defaults (OPT-ANI-001); fall damage deferred a frame, ragdoll sleeps after 5 s (FIX-15); climb actors sleep (FIX-5) |
+| Character Animation and Movement | R07 | Animation lookups cached (FIX-11); mesh tick defaults (OPT-ANI-001); fall damage deferred a frame, ragdoll sleeps after 5 s (FIX-15); climb actors sleep (FIX-5); body mesh tick set by the relevance tier, local body full rate (FIX-10) |
 | Checkpoint and Respawn | B02 | Death bag sleeps at rest and wakes when moved (D2, FIX-4); test expects the dungeon friendly error (SIM-CHK-001) |
 | Combat | R03 | Damage-type row cache and loud missing-row handling (SIM-COMBAT-001, OPT-CMB-003); table test fails without the table (SIM-COMBAT-002); arrows are launch data with local copies, no range limit, 10 % break chance, broken arrow shown 10 s (D9, FIX-18); new `UCombatVisualSubsystem`; per-hit logs at Verbose (FIX-20) |
 | Cosmetic Events and Environment | B21 | Event struct gained `detailId`, `detailVector`, `detailYaw` (D7, D9); new tags `Combat.ArrowLaunched`, `Combat.ArrowBroken`; quality preset log at Verbose (OPT-UI-003) |
 | Crafting | R02 | Safe router lookup (K30); station lock wakes and sleeps (FIX-5) |
 | Game Flow and Save Slot | B06 | New character resets inventory, equipment, checkpoint (K5); main menu refusal when no level (SIM-FLOW-001); loading cover wired to the flow, retry and return-to-menu work (SIM-LOAD-001/002); restore order rows for vitals, dialogue, cinematic (SIM-SAVE-004); CheckParticipants compares real registered keys |
-| Game Framework Class Table | B19 | Net wake helper `AwakenNetWake.h` (FIX-5); `UAwakenNetRestComponent` (D2, FIX-4); `UAwakenNetSettings`, PlayerState 30 Hz (D5, FIX-16); player cull distance setting (D3); cut trees as a fast array (FIX-17); dev handshake off by default, stable dev id (SIM-HAND-001); debug respawn removed (SIM-GFC-001); `AwakenServerProbeSubsystem` deleted (K69); character mesh defaults (OPT-ANI-001); vitals save participant on the PlayerState (K9) |
-| Harvest and Corpse | B08 | Corpse sleeps at rest, wakes on harvest and carry (D2, FIX-4); cull distance (D3) |
+| Game Framework Class Table | B19 | Net wake helper `AwakenNetWake.h` (FIX-5); `UAwakenNetRestComponent` (D2, FIX-4); `UAwakenNetSettings`, PlayerState 30 Hz (D5, FIX-16); player cull distance setting (D3); cut trees as a fast array (FIX-17); dev handshake off by default, stable dev id (SIM-HAND-001); debug respawn removed (SIM-GFC-001); `AwakenServerProbeSubsystem` deleted (K69); character mesh defaults (OPT-ANI-001); vitals save participant on the PlayerState (K9); new `URelevanceSubsystem` and `URelevanceSettings`, the one relevance owner for players, AI and corpses (FIX-10, D6) |
+| Harvest and Corpse | B08 | Corpse sleeps at rest, wakes on harvest and carry (D2, FIX-4); cull distance (D3); corpse body tick follows its relevance tier (FIX-10) |
 | Interaction Core | B18 | Interaction lock wakes and sleeps (FIX-5) |
 | Item Inventory | R01 | Loose items sleep at rest, no lifetime by default, cull distance (D2, D3, FIX-4); same-frame spawns spread out (OPT-INV-002) |
 | Item Transport | B09 | Transit state wakes; fallback mesh found at construction, not in Tick (FIX-5, FIX-7) |
@@ -54,7 +54,6 @@ Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), Dev
 | Item | Why |
 |---|---|
 | FIX-9 (message per piece in a collapse) | Deferred by you: measure the collapse again first. |
-| FIX-10 `URelevanceSubsystem` for players and corpses | AI tiers are done. A project-wide owner is a bigger design step. |
 | FIX-14 serialization spread over frames | Bytes, CRC and manifest moved to the worker. `SaveGameToMemory` still runs on the game thread. |
 | D9 arrow pooling | The host arrow no longer replicates, so a spawn is cheap. Add a pool only if a profile shows it. |
 | FIX-22 (how pieces are stored), K11 (Steam and Epic auth), K7 (host handover), K34 (held life state), SIM-TEST-002 (co-op tests) | Separate sessions, as you chose. |

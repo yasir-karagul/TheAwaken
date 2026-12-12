@@ -19,6 +19,7 @@
 #include "DifficultyFramework/DifficultySubsystem.h"
 #include "DifficultyFramework/01Structs/S_DifficultyFramework.h"
 #include "DifficultyFramework/02Tags/T_DifficultyFramework.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
 #include "StatsFramework/StatsLibrary.h"
 #include "TimeFramework/01Structs/S_TimeFramework.h"
 #include "TimeFramework/02Tags/T_TimeFramework.h"
@@ -40,10 +41,20 @@ UAISimulationSubsystem* UAISimulationSubsystem::get(const UObject* worldContext)
     return world != nullptr ? world->GetSubsystem<UAISimulationSubsystem>() : nullptr;
 }
 
+void UAISimulationSubsystem::Initialize(FSubsystemCollectionBase& collection){
+    Super::Initialize(collection);
+    // FIX-10: the tier comes from the one relevance owner. This subsystem applies the AI row when it changes.
+    relevance = Cast<URelevanceSubsystem>(collection.InitializeDependency(URelevanceSubsystem::StaticClass()));
+    if(URelevanceSubsystem* owner = relevance.Get()){
+        relevanceHandle = owner->onTierChanged.AddUObject(this, &UAISimulationSubsystem::onRelevanceTierChanged);
+    }
+}
+
 void UAISimulationSubsystem::OnWorldBeginPlay(UWorld& inWorld){
     Super::OnWorldBeginPlay(inWorld);
     registerListeners(inWorld);
-    inWorld.GetTimerManager().SetTimer(tierTimer, this, &UAISimulationSubsystem::updateTiers, UAINPCSettings::get()->tierUpdateIntervalSeconds, true);
+    // FIX-10: the tier pass is URelevanceSubsystem's timer; this one runs only the unattended-base rule.
+    inWorld.GetTimerManager().SetTimer(tierTimer, this, &UAISimulationSubsystem::updateUnattendedRules, UAINPCSettings::get()->tierUpdateIntervalSeconds, true);
 }
 
 void UAISimulationSubsystem::Deinitialize(){
@@ -51,6 +62,14 @@ void UAISimulationSubsystem::Deinitialize(){
     if(UWorld* world = GetWorld()){
         world->GetTimerManager().ClearTimer(tierTimer);
     }
+    if(URelevanceSubsystem* owner = relevance.Get()){
+        owner->onTierChanged.Remove(relevanceHandle);
+        for(const TPair<TWeakObjectPtr<ABaseAICharacter>, E_SimulationTier>& pair : tiers){
+            owner->unregisterActor(pair.Key.Get());
+        }
+    }
+    relevanceHandle.Reset();
+    relevance.Reset();
     tiers.Reset();
     Super::Deinitialize();
 }
@@ -145,7 +164,9 @@ void UAISimulationSubsystem::registerAI(ABaseAICharacter* character){
     }
     // FIX-3 (OPT-AI-001): the tier is chosen and APPLIED at registration. Before, an AI created near a player stayed at the engine's 100 Hz
     // (and every-frame ticks) until it changed tier once, because the settings were only applied on a change.
-    const E_SimulationTier tier = UAINPCSettings::get()->pickTier(distanceToNearestPlayer(character->GetActorLocation(), getPlayerLocations()), character->isHostileToPlayersNow());
+    // FIX-10: URelevanceSubsystem picks it (the same UAINPCSettings rows); the AI row is applied here.
+    URelevanceSubsystem* owner = relevance.Get();
+    const E_SimulationTier tier = owner != nullptr ? owner->registerActor(character, E_RelevanceKind::AI) : E_SimulationTier::Near;
     tiers.Add(character, tier);
     applyTier(*character, tier);
     if(sleepFreezeActive && character->isHostileToPlayersNow()){
@@ -157,6 +178,9 @@ void UAISimulationSubsystem::registerAI(ABaseAICharacter* character){
 
 void UAISimulationSubsystem::unregisterAI(ABaseAICharacter* character){
     tiers.Remove(character);
+    if(URelevanceSubsystem* owner = relevance.Get()){
+        owner->unregisterActor(character);   // a dead or streamed-out AI leaves the relevance table too (SIM-AI-003: no tier wakes it again)
+    }
 }
 
 TArray<ABaseAICharacter*> UAISimulationSubsystem::getRegistered() const{
@@ -175,6 +199,14 @@ E_SimulationTier UAISimulationSubsystem::getTier(const ABaseAICharacter* charact
 }
 
 // ---------- tiers (3.13) ----------
+
+void UAISimulationSubsystem::setPlayerLocationsOverrideForTest(const TArray<FVector>& locations){
+    playerLocationsOverride = locations;
+    hasPlayerLocationsOverride = true;
+    if(URelevanceSubsystem* owner = relevance.Get()){
+        owner->setPlayerLocationsOverrideForTest(locations);
+    }
+}
 
 TArray<FVector> UAISimulationSubsystem::getPlayerLocations() const{
     if(hasPlayerLocationsOverride){
@@ -195,39 +227,39 @@ TArray<FVector> UAISimulationSubsystem::getPlayerLocations() const{
     return result;
 }
 
-float UAISimulationSubsystem::distanceToNearestPlayer(const FVector& location, const TArray<FVector>& players) const{
-    float best = TNumericLimits<float>::Max();
-    for(const FVector& player : players){
-        best = FMath::Min(best, static_cast<float>(FVector::Dist(location, player)));
+void UAISimulationSubsystem::updateTiers(){
+    if(URelevanceSubsystem* owner = relevance.Get()){
+        owner->updateTiers();   // raises onTierChanged for every AI whose tier changed (onRelevanceTierChanged applies it)
     }
-    return best;
+    updateUnattendedRules();
 }
 
-void UAISimulationSubsystem::updateTiers(){
-    const TArray<FVector> players = getPlayerLocations();
-    const UAINPCSettings* settings = UAINPCSettings::get();
+void UAISimulationSubsystem::updateUnattendedRules(){
     for(auto iterator = tiers.CreateIterator(); iterator; ++iterator){
         ABaseAICharacter* character = iterator->Key.Get();
         if(character == nullptr){
             iterator.RemoveCurrent();
             continue;
         }
-        const bool isHostile = character->isHostileToPlayersNow();
-        const E_SimulationTier tier = settings->pickTier(distanceToNearestPlayer(character->GetActorLocation(), players), isHostile);
-        if(tier != iterator->Value){
-            const E_SimulationTier previous = iterator->Value;
-            iterator->Value = tier;
-            applyTier(*character, tier);
-            onSimulationTierChanged.Broadcast(tier);
-            if(tier == E_SimulationTier::Dormant || previous == E_SimulationTier::Dormant){
-                AI_LOG(Log, this, "AI %s tier %s -> %s", *character->getNpcId().ToString(), *UEnum::GetValueAsString(previous), *UEnum::GetValueAsString(tier));
-            }else{
-                AI_LOG(Verbose, this, "AI %s tier %s", *character->getNpcId().ToString(), *UEnum::GetValueAsString(tier));
-            }
-        }
-        if(isHostile){
+        if(character->isHostileToPlayersNow()){
             applyUnattendedRule(*character);
         }
+    }
+}
+
+void UAISimulationSubsystem::onRelevanceTierChanged(AActor* actor, E_SimulationTier previous, E_SimulationTier tier){
+    ABaseAICharacter* character = Cast<ABaseAICharacter>(actor);
+    E_SimulationTier* applied = character != nullptr ? tiers.Find(character) : nullptr;
+    if(applied == nullptr || *applied == tier){
+        return;
+    }
+    *applied = tier;
+    applyTier(*character, tier);
+    onSimulationTierChanged.Broadcast(tier);
+    if(tier == E_SimulationTier::Dormant || previous == E_SimulationTier::Dormant){
+        AI_LOG(Log, this, "AI %s tier %s -> %s", *character->getNpcId().ToString(), *UEnum::GetValueAsString(previous), *UEnum::GetValueAsString(tier));
+    }else{
+        AI_LOG(Verbose, this, "AI %s tier %s", *character->getNpcId().ToString(), *UEnum::GetValueAsString(tier));
     }
 }
 
@@ -258,13 +290,8 @@ void UAISimulationSubsystem::applyTier(ABaseAICharacter& character, E_Simulation
         movement->SetComponentTickEnabled(settings.movementTickEnabled);
         movement->SetComponentTickInterval(settings.movementTickInterval);
     }
-    if(USkeletalMeshComponent* mesh = character.GetMesh()){
-        mesh->SetComponentTickEnabled(settings.poseTickEnabled);
-        mesh->SetComponentTickInterval(settings.poseTickInterval);
-        mesh->VisibilityBasedAnimTickOption = settings.skipPoseWhenNotRendered ? EVisibilityBasedAnimTickOption::OnlyTickMontagesWhenNotRendered
-            : EVisibilityBasedAnimTickOption::AlwaysTickPose;
-    }
-    character.setFootstepsAllowed(settings.footstepsEnabled);
+    URelevanceSubsystem::applyPoseRow(character.GetMesh(), settings);   // the same pose columns every character uses
+    // Footsteps (FIX-21): the footstep gate reads the row through URelevanceSubsystem::areFootstepsAllowed, nothing to set here.
 }
 
 // ---------- the unattended-base rule (3.13) ----------

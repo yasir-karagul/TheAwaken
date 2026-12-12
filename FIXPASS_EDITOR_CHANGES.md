@@ -128,3 +128,14 @@ The code verifies players (K11), but it needs your store portal ids, which are n
 | Set **Provider Class** to `SteamAuthProvider` or `EosAuthProvider`, and fill `allowedEosClientIds` (and `eosDeploymentId`). | Project Settings → Awaken → Session Handshake |
 
 Until this is done, every real join check fails closed; the dev door (`Awaken.Handshake.DevAdmitAll`, Null provider) still works for testing.
+
+## 14. Relevance tiers (FIX-10, D6)
+
+The code is done: `URelevanceSubsystem` gives every player, AI and corpse a tier on every machine. What is left is in the editor.
+
+| Do | Why |
+|---|---|
+| Open **Project Settings → Game → Awaken Relevance** and check `updateIntervalSeconds` (0.25 s), `playerTierSettings` (Near 40 m, Medium 100 m, Far 200 m) and `corpseTierSettings` (50, 120, 250 m). The AI rows stay in **Awaken AI**. | D6: every number is a starting value. |
+| Measure the P3 scene with 200 far enemies (`pkg_o4_p3b_200far`) and with 20 near: `CharacterMovement`, `Ticks/Total`, game thread. Then tune the rows. | FIX-10 Verify. Expected: far AI ticks largely gone; 20 near unchanged. |
+| Once there are real meshes and an animation Blueprint, watch a remote player at 50 to 150 m: is the Medium and Far pose rate acceptable? | D6: far characters can look choppy. |
+| Check that no character Blueprint relies on its mesh `VisibilityBasedAnimTickOption` or tick interval: the tier now overwrites both at runtime. | FIX-10 item 3, FIX-23. |
