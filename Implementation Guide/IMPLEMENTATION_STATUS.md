@@ -605,3 +605,4 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 | D9 arrow pooling | done: `UProjectilePoolSubsystem` |
 | D3 cull distances | done in code: players 300 m, bags 80 m, item override minimum 50 m (data check); numbers still to confirm in play |
 - 2026-12-12 (FIX-9, D9 pooling, D3): build passes. Coop 10/10; Combat 3/2, Character 4/4, Interaction 7/0, Cosmetic 2/0, Equipment 1/11, Inventory 3/33, Checkpoint 4/19, Audio 7/4, all as before; no failed check.
+| FIX-14 reads over several frames | not built, decided 2026-12-12: the reads stay in one frame (about 0.23 ms; spreading them could save an item twice) |

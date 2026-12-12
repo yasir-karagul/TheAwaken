@@ -53,7 +53,7 @@ Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), Dev
 
 | Item | Why |
 |---|---|
-| FIX-14: reading the game state over several frames | Not done on purpose: the reads stay in one frame (Doc R13 3.11), since spreading them could save an item twice. Only the serialization is spread (merged, see below). |
+| FIX-14: reading the game state over several frames | Not done, your decision (2026-12-12): the reads stay in one frame (Doc R13 3.11). They cost about 0.23 ms of the old 29.8 ms save frame, and spreading them could save an item twice. Only the serialization is spread. |
 | FIX-22, K11, K7, K34, SIM-TEST-002, FIX-10, FIX-14, B20 Step 22 | Done in separate sessions and merged into `yasir`; see the tables below. |
 
 ## Build and test results (2026-12-11)
@@ -128,4 +128,4 @@ Test results after all merges: the build passes. `Awaken.Coop.*` 9/9, `Awaken.Sa
 
 Results: the build passes. Coop 10/10 (arrow pooling checked). Combat, Character, Interaction, Cosmetic, Equipment, Inventory, Checkpoint and Audio give the same pass and fail counts as before, with no failed check (every failure is the missing-content logs; `Awaken.Framework.FanOut.VictimOnly` too).
 
-Still open: FIX-14 reading the game state over several frames (waits on your decision); FIX-9 card item 4 (the engine plugin copies its listener array per broadcast: the card marks it DEFERRED); D3 numbers to confirm by playing (players with 8 players, pieces on a weak PC), the host-side distance scale (not decided).
+Decided: FIX-14 reads stay in one frame (your decision, 2026-12-12). Still open: FIX-9 card item 4 (the engine plugin copies its listener array per broadcast: the card marks it DEFERRED); D3 numbers to confirm by playing (players with 8 players, pieces on a weak PC), the host-side distance scale (not decided).
