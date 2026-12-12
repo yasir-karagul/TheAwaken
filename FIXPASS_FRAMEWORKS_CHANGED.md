@@ -100,3 +100,12 @@ Results: the build passes. Environment 8/8 (NightMinimum passes now). Coop 9/9 (
 
 Test results after all merges: the build passes. `Awaken.Coop.*` 9/9, `Awaken.Save.*` 12/12, Session Lobby and Handshake pass with their new tests. No test that passed before fails now. K34's 5 new Checkpoint tests fail only on the missing-content error logs (difficulty profiles, survival tuning asset), with no failed check, like every Checkpoint world test.
 
+## B20 Step 22: EOS session transport (2026-12-12, branch `claude/b20-eos-transport-e0ad24`)
+
+| Framework | Doc | What changed | From |
+|---|---|---|---|
+| Session Lobby | B20 | Step 22 built: `UEosSessionTransport` (EOS lobby per server, B20's own P2P socket for claim, verdict, start and room-ended reason, Epic and Steam friend set for Locked servers), new pure `FSessionWire` (packets, room attributes, visibility, transport choice). `USessionSubsystem` chooses the transport at run time (EOS when its platform runs and a player is signed in, otherwise Null with a warning), chooses again while Idle, and joins an accepted EOS invitation by room id (`joinByPlatformInvite`). New settings `eosBucketId`, `friendListRefreshSeconds`. 5 new tests `Awaken.SessionLobby.Wire.*`. Live two-PC check open. | Step 22 |
+| Session Handshake | B05 | `AwakenEosAuth::getPlatformHandle` / `getLocalUserHandle` (K11's platform and signed-in player, shared with the transport). No behaviour change. | Step 22 |
+
+`TheAwaken.Build.cs` unchanged (K11 already links `EOSSDK` and `EOSShared`). Editor and portal setup: `FIXPASS_EDITOR_CHANGES.md` section 14. Report: `Implementation Guide/Reports/DocB20_Step22_EosTransport_Implementation_Report.md`.
+

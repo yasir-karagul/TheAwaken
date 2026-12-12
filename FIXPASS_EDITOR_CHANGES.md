@@ -128,3 +128,62 @@ The code verifies players (K11), but it needs your store portal ids, which are n
 | Set **Provider Class** to `SteamAuthProvider` or `EosAuthProvider`, and fill `allowedEosClientIds` (and `eosDeploymentId`). | Project Settings → Awaken → Session Handshake |
 
 Until this is done, every real join check fails closed; the dev door (`Awaken.Handshake.DevAdmitAll`, Null provider) still works for testing.
+
+## 14. EOS session transport (B20 Step 22)
+
+The code of the EOS transport is done (`UEosSessionTransport`, Step 22). It runs on the EOS platform and the EOS Connect player that section 13 sets up: there is no second login. Until the steps below are done the game logs `Session transport: Null, because ...` and co-op works only inside one process (PIE). Do section 13 first; this section adds what the lobbies, the P2P channel and the game connection need.
+
+**A. Epic Developer Portal** (dev.epicgames.com/portal, your organization, the product of the game)
+
+1. **Product Settings → SDK Download & Credentials.** Write down the **Product ID**, the **Sandbox ID** (use the Dev sandbox while testing) and the **Deployment ID** of that sandbox. Both store builds (Steam and Epic) must use the **same deployment**, or they cannot see each other's lobbies.
+2. **Product Settings → Clients → Add new client.** Client policy: create a custom policy (for example `AwakenGameClient`) and allow at least **Lobbies** (create, join, find, update, kick, invite, leave), **P2P** (connect), **Connect** (login, query external account mappings) and, for the Epic build, **Friends**. Write down the **Client ID** and **Client Secret**. Put the Client ID into `allowedEosClientIds` (section 13).
+3. **Product Settings → Identity Providers.** Add **Steam** (your Steam App ID and a Steam Web API publisher key) so Steam players can sign in to EOS Connect. The Epic build signs in with **Epic Games** (Epic Account Services).
+4. **Epic Account Services → your application.** Link the client from step 2 and turn on the permissions **Basic Profile**, **Online Presence** and **Friends**. Without Friends, Locked servers see no Epic friends (they fail closed: only Steam friends count).
+
+**B. Plugins** (Edit → Plugins), then restart the editor
+
+5. Turn on **Online Subsystem EOS** and **Socket Subsystem EOS** (section 13 lists them too). The Steam build also needs **Online Subsystem Steam**. Leave **EOS Shared** and **Steam Shared** on (they already are).
+
+**C. Project Settings → Plugins → Epic Online Services**
+
+6. Add one **Artifact** with the ids from steps 1 and 2: Artifact Name, Client Id, Client Secret, Product Id, Sandbox Id, Deployment Id. Generate an **Encryption Key** (64 hex characters) if the field is empty. Set **Default Artifact Name** to it.
+7. Turn **Use EOS Connect** on. Epic build: **Use EAS** on. Steam build: **Use EAS** off (Steam signs in through EOS Connect).
+
+**D. `Config/DefaultEngine.ini`** (text you add; per store build where it says so)
+
+8. The game connection must go over EOS P2P, not IP. Add, or replace the existing `NetDriverDefinitions` with:
+
+```ini
+[/Script/Engine.GameEngine]
+!NetDriverDefinitions=ClearArray
++NetDriverDefinitions=(DefName="GameNetDriver",DriverClassName="/Script/SocketSubsystemEOS.NetDriverEOS",DriverClassNameFallback="/Script/OnlineSubsystemUtils.IpNetDriver")
++NetDriverDefinitions=(DefName="DemoNetDriver",DriverClassName="/Script/Engine.DemoNetDriver",DriverClassNameFallback="/Script/Engine.DemoNetDriver")
+```
+
+   After this change run `Awaken.Coop.*` once in the editor: PIE connects to an IP address, which `NetDriverEOS` passes through to the IP driver. If the Coop tests stop connecting, put these lines only in the store builds' config instead of `DefaultEngine.ini`.
+9. How fast a guest notices a host that is gone (laptop lid closed) is the net driver's timeout. Set it next to B20's reconnect values (`reconnectTries` 3 × `reconnectWaitSeconds` 4 s):
+
+```ini
+[/Script/SocketSubsystemEOS.NetDriverEOS]
+ConnectionTimeout=15.0
+InitialConnectTimeout=30.0
+```
+
+10. Steam build only: in `[OnlineSubsystemSteam]` set `bEnabled=true`, `SteamDevAppId=<your App ID>` and `bUseSteamNetworking=false` (EOS carries the game connection, not Steam sockets).
+
+**E. Project Settings → Awaken → Session** (Awaken Session and Lobby)
+
+11. **Transport Class:** leave it empty (or pick `EosSessionTransport`). The game uses EOS when its platform runs and falls back to the Null transport with a warning when it does not. Any other class is used as it is.
+12. **Eos Bucket Id:** only lobbies with the same bucket are listed. Use a different value for test builds (for example `TheAwaken-Dev`) and release builds (`TheAwaken`), so testers never see real players' rooms.
+13. **Friend List Refresh Seconds:** 60 is fine. It is how old the host's friend set may be when a Locked server checks a guest.
+
+**F. The invitation link** (`awaken://join/ROOMID/SECRET`, B20 3.3)
+
+14. Windows needs a protocol handler so a click on the link starts the game. The installer (or, for a test PC, a `.reg` file) writes, under `HKEY_CURRENT_USER\Software\Classes\awaken`: the default value `URL:Awaken Protocol`, an empty string value `URL Protocol`, and under `shell\open\command` the default value `"C:\path\to\TheAwaken.exe" "%1"`. The game reads the link from its command line and joins as soon as the main menu is up.
+15. Steam and the Epic launcher start the game through their own launcher: add `%command% "%1"`-style launch arguments in each store's launch options so the link reaches the game (check the exact syntax in each store's dashboard).
+
+**G. Check it worked** (one PC is enough for this part)
+
+16. Start the game (Standalone, not PIE) signed in to Steam or Epic, open the Output Log and filter for `Session transport`. You should see `Session transport: EosSessionTransport (EOS is compiled in, its platform is running and a player is signed in)`. The choice is made again each time you host, search or join from the menu, so signing in after the game starts is fine. Host a server: the log category `LogAwakenEosTransport` prints `Room <id> created`. If it says `Null, because ...`, the reason names the missing step.
+
+The full two-PC check is the numbered checklist in `Implementation Guide/Reports/DocB20_Step22_EosTransport_Implementation_Report.md`.

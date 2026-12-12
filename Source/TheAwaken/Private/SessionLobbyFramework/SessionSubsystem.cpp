@@ -2,6 +2,7 @@
 #include "SessionLobbyFramework/SessionTransport.h"
 #include "SessionLobbyFramework/NullSessionTransport.h"
 #include "SessionLobbyFramework/EosSessionTransport.h"
+#include "SessionLobbyFramework/SessionWire.h"
 #include "SessionLobbyFramework/SessionRules.h"
 #include "SessionLobbyFramework/SessionRelayComponent.h"
 #include "SessionLobbyFramework/SessionHeldLifeBook.h"
@@ -213,19 +214,57 @@ USessionRelayComponent* USessionSubsystem::getLocalRelay() const{
 }
 
 void USessionSubsystem::createTransport(){
-    UClass* transportClass = nullptr;
+    // Step 22: EOS when it is compiled in and its platform runs, otherwise the Null transport with a clear warning.
+    UClass* configuredClass = nullptr;
     const TSoftClassPtr<USessionTransport>& configured = UAwakenSessionSettings::get()->transportClass;
     if(!configured.IsNull()){
-        transportClass = configured.LoadSynchronous();
+        configuredClass = configured.LoadSynchronous();
+        if(configuredClass == nullptr){
+            UE_LOG(LogAwakenSession, Warning, TEXT("The configured session transport %s cannot be loaded: choosing one at run time."), *configured.ToString());
+        }
     }
-    if(transportClass == nullptr){
-#if UE_BUILD_SHIPPING
-        transportClass = UEosSessionTransport::StaticClass();    // fails closed until Step 22 is written
-#else
-        transportClass = UNullSessionTransport::StaticClass();   // B20 Step 6: the Null transport when empty and the build is not Shipping
-#endif
+    const bool configuredIsEos = configuredClass != nullptr && configuredClass->IsChildOf(UEosSessionTransport::StaticClass());
+    FString why;
+    const E_SessionTransportPick pick = FSessionWire::chooseTransport(configuredClass != nullptr, configuredIsEos, AWAKEN_WITH_EOS != 0, UEosSessionTransport::isEosReady(), why);
+    UClass* transportClass = UNullSessionTransport::StaticClass();
+    if(pick == E_SessionTransportPick::Configured){
+        transportClass = configuredClass;
+    }else if(pick == E_SessionTransportPick::Eos){
+        transportClass = configuredIsEos ? configuredClass : UEosSessionTransport::StaticClass();
+    }
+    if(transport != nullptr && transport->GetClass() == transportClass){
+        return;   // same choice: keep the transport and its room
     }
     transport = NewObject<USessionTransport>(this, transportClass);
+    if(pick == E_SessionTransportPick::Null){
+#if UE_BUILD_SHIPPING
+        UE_LOG(LogAwakenSession, Error, TEXT("Session transport: Null, because %s. Co-op is in-process only: no other PC can find or join this game."), *why);
+#else
+        UE_LOG(LogAwakenSession, Warning, TEXT("Session transport: Null, because %s. Co-op is in-process only: no other PC can find or join this game."), *why);
+#endif
+    }else{
+        UE_LOG(LogAwakenSession, Log, TEXT("Session transport: %s (%s)."), *transportClass->GetName(), *why);
+    }
+}
+
+void USessionSubsystem::refreshTransportChoice(){
+    if(phase != E_SessionPhase::Idle || role != E_SessionRole::None){
+        return;   // never swap under a room or a join
+    }
+    USessionTransport* before = transport;
+    createTransport();
+    if(transport != before){
+        if(before != nullptr){
+            before->onClaimReceived.RemoveAll(this);
+            before->onRoomMemberJoined.RemoveAll(this);
+            before->onRoomMemberLeft.RemoveAll(this);
+            before->onVerdictReceived.RemoveAll(this);
+            before->onStartSignal.RemoveAll(this);
+            before->onRoomEnded.RemoveAll(this);
+            before->onLinkOpened.RemoveAll(this);
+        }
+        bindTransport();
+    }
 }
 
 void USessionSubsystem::bindTransport(){
@@ -532,6 +571,7 @@ FS_SessionResult USessionSubsystem::createServer(const FS_SessionSettings& reque
     if(phase != E_SessionPhase::Idle){
         return FS_SessionResult::fail(T_Session_FailReason_WrongPhase.GetTag());
     }
+    refreshTransportChoice();   // Step 22
 
     // The first platform call of the co-op path (B05 3.1). Offline never reaches this function.
     const FS_PlayerIdentity identity = handshake->refreshLocalIdentity();
@@ -985,6 +1025,7 @@ void USessionSubsystem::raisePlayerMessage(const FGameplayTag& channel, const FS
 // ============================================================================
 
 void USessionSubsystem::findOpenSessions(TFunction<void(const TArray<FS_RoomInfo>& rooms)> onDone){
+    refreshTransportChoice();   // Step 22: only while Idle
     if(transport == nullptr){
         onDone(TArray<FS_RoomInfo>());
         return;
@@ -1032,11 +1073,23 @@ FS_SessionResult USessionSubsystem::joinByLink(const FString& link){
     return beginGuestJoin(linkRoom);   // no list entry, so no courtesy check: the host's door still checks the build
 }
 
+FS_SessionResult USessionSubsystem::joinByPlatformInvite(const FString& targetRoomId){
+    if(targetRoomId.IsEmpty() || phase != E_SessionPhase::Idle){
+        return FS_SessionResult::fail(T_Session_FailReason_WrongPhase.GetTag());
+    }
+    lastKeptUntilText.Reset();
+    joinPassword.Reset();
+    joinRoute = E_JoinRoute::List;   // no secret: the door treats it like a list entry (password, Locked friend check)
+    joinInviteSecret.Reset();
+    return beginGuestJoin(targetRoomId);
+}
+
 FS_SessionResult USessionSubsystem::beginGuestJoin(const FString& targetRoomId){
     USessionHandshakeSubsystem* handshake = getHandshake();
     if(handshake == nullptr || transport == nullptr){
         return FS_SessionResult::fail(T_Session_FailReason_PlatformError.GetTag());
     }
+    refreshTransportChoice();   // Step 22: before the role is set, while still Idle
     handshake->refreshLocalIdentity();   // the first platform call of the co-op path
     // The role and the phase are set BEFORE joinRoom: a transport that answers at once (Null) must find a guest when the claim is sent.
     role = E_SessionRole::Guest;
@@ -1238,7 +1291,11 @@ bool USessionSubsystem::onPendingLinkTick(float deltaTime){
         return true;   // not ready yet: try again
     }
     pendingLinkTimer.Reset();
-    joinByLink(FSessionRules::buildInviteLink(pendingLinkRoom, pendingLinkSecret));
+    if(pendingLinkSecret.IsEmpty()){
+        joinByPlatformInvite(pendingLinkRoom);   // Step 22: an EOS invitation has a room id and no secret
+    }else{
+        joinByLink(FSessionRules::buildInviteLink(pendingLinkRoom, pendingLinkSecret));
+    }
     pendingLinkRoom.Reset();
     pendingLinkSecret.Reset();
     return false;

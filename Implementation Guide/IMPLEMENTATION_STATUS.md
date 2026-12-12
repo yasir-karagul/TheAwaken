@@ -584,6 +584,7 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 | Editor side | not started; list in `FIXPASS_EDITOR_CHANGES.md` |
 | K11 Steam and Epic auth | done in code; portal setup open (editor note section 13) |
 | K7 host handover copy | done; live two-PC check waits for the EOS transport (B20 Step 22) |
+| B20 Step 22 EOS session transport | code done (branch `claude/b20-eos-transport-e0ad24`); portal and editor setup open (editor note section 14); live two-PC check open (checklist in the Step 22 report, includes K7's handover check) |
 | K34 held life state | done; the gap is closed: a bleed-out whose hold ends stays a pending death (saved in the Session record) and resolves on the next return |
 | SIM-TEST-002/003 co-op tests | done, 9 tests |
 | FIX-22 / D11 | measured, outcome (c) |
@@ -598,3 +599,4 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 - 2026-12-11: editor build passes after every merge. Co-op 9/9, Save 12/12; no test that passed before fails now. Most remaining failures are missing content (difficulty profiles, survival tuning, environment settings, `DT_DamageTypes`).
 - 2026-12-11 (follow-ups): build passes. Environment 8/8, Coop 9/9, Combat damage-order 24/24 checks (test marked failed only by missing difficulty profiles), Building 7/11 as before.
 - 2026-12-11 (K34 pending deaths): build passes. Checkpoint 4/19 with 0 failed checks (content logs only), Session Lobby 3/3, Save 12/12, Coop 9/9, Session Handshake 6/2 as before.
+- 2026-12-12 (B20 Step 22): build passes, no warnings. Session Lobby 8/8 (5 new `Wire.*`), Session Handshake 6/2 as before (Modes, Pipeline: missing-content logs), Coop 9/9.
