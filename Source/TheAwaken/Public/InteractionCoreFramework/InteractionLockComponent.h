@@ -9,6 +9,9 @@
 #include "InteractionCoreFramework/00Enums/E_InteractionCoreFramework.h"
 #include "InteractionLockComponent.generated.h"
 
+// K25 / K49: raised on the host when the lock watch frees a holder who walked out of range. A station closes its session on it.
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnInteractionLockLostOutOfRange, AActor* /*holder*/);
+
 UCLASS(ClassGroup=(Awaken), meta=(BlueprintSpawnableComponent))
 class THEAWAKEN_API UInteractionLockComponent : public UActorComponent{
     GENERATED_BODY()
@@ -24,6 +27,8 @@ public:
     void acquire(AActor* player, E_InteractionLockPolicy policy);
     void release(AActor* player);
     bool isHeldBy(const AActor* player) const;
+    // K25 / K49: server only. UInteractionComponent's lock watch raises it before it frees an out-of-range holder.
+    FOnInteractionLockLostOutOfRange onLostOutOfRange;
 
     // True for an Exclusive lock while someone holds it. Shared locks never set it.
     UPROPERTY(ReplicatedUsing = OnRep_isInUse, BlueprintReadOnly, Category = "Interaction")

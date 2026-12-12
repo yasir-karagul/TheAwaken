@@ -238,3 +238,11 @@ The difficulty profiles (section 2) and `DT_DamageTypes` (section 3) belong to t
 | In every widget, set text once on the event, not through a property binding that runs every frame. | OPT-LOC-001 |
 | Once effects exist and a fight shows component churn in `stat Niagara`, spawn effects with `AutoRelease` pooling. | OPT-VFX-002 |
 | Left as the findings advise, revisit only if measured: guest join restore hitch, sleep skip in one frame, scheduler re-sort. | OPT-GFL-001, OPT-TIM-001, OPT-TIM-002 |
+
+## 17. Dev tools (K62, Doc B22)
+
+| Do | Why |
+|---|---|
+| Create `DT_DevNetProfiles` (row struct `S_DevNetProfile`) in non-shipping content, with rows `Good`, `Typical`, `Bad` (lag ms, variance ms, loss %, order %, dup %). Assign it in Project Settings -> Game -> Awaken Dev Tools. | `Awaken.Net.Emulate Bad` reads the row. Without the table it takes numbers only (`lag=150 loss=5`). |
+| In the editor's Play settings, run the client in its own process when you test `Awaken.Net.Emulate`. | Console variables and commands are shared by all windows of one editor process (B22 7.1). |
+| Check once: type `Awaken.Dev.Ping` on the host (a line `pong on the host`) and on a client (the host logs `Dev.FailReason.NotAuthority`). | The B22 3.8 smoke test of the command router. |

@@ -70,6 +70,12 @@ public:
     // Server. A station keeps its lock until its own framework calls this (for example when the bag screen closes).
     void releaseLock(AActor* target);
 
+    // K25 / K49: server. A framework that takes a lock itself (a crafting station) puts it under this player's lock watch, so walking
+    // away (or through a wall) is noticed. untrackLock removes it from the watch without freeing the lock (the framework freed it).
+    void trackLock(AActor* target);
+    void untrackLock(AActor* target);
+    static UInteractionComponent* findOn(const AActor* actor);
+
     // Server. Frees every lock this component's player holds (B18 section 4: ReleaseLocksFor(Player)).
     void releaseLocksFor(AActor* player);
 

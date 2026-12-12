@@ -39,6 +39,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `GameFlowRestoreOrder.cpp` | Row 12 relabelled; world row 12b `DialogueSeen`; P5b key `Vitals.Character`; player row P5e `Cinematic`. | SIM-SAVE-004, K9 |
 | `GameFlowDevCommands` CheckParticipants | Compares `USaveSubsystem::getRegisteredKeys` with the restore order in both directions (MISSING / NOT RESTORED). | SIM-SAVE-004 |
 | Config | `mainMenuLevel` = MainMenu, `gameLevel` = GameLevel (`DefaultGame.ini`); the maps are created in the editor. | SIM-FLOW-002 |
+| `FGameFlowRestoreOrder::world` | New step 11b, key `Carry`: carried items back as loose items, after the world bags. | K23 |
 
 ---
 

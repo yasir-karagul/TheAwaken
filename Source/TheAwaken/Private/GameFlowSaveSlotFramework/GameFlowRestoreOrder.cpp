@@ -28,6 +28,7 @@ const TArray<FS_GameFlowRestoreStep>& FGameFlowRestoreOrder::world(){
         rows.Add(makeStep(TEXT("9"),  TEXT("Trees: cut state and regrowth (B08)"), TEXT("Harvest.Trees")));   // Doc B08 HV10: after Time, so regrowth reads the restored clock
         rows.Add(makeStep(TEXT("10"), TEXT("NPC records by NPCId (B12; R16, R14 read them)"), TEXT("AI.NPCs")));   // Doc B12 guide Step 23
         rows.Add(makeStep(TEXT("11"), TEXT("Bags lying in the world (B02, R01)"), nullptr, true));   // restoreWorldBags, needs Save's bag provider (TODO_B02)
+        rows.Add(makeStep(TEXT("11b"), TEXT("Carried items, back as loose items at the carriers' feet (B07, K23)"), TEXT("Carry")));   // after Time (spoil times) and Inventory
         rows.Add(makeStep(TEXT("12"), TEXT("Unlocked set and story progression (R06)"), TEXT("Progression")));
         rows.Add(makeStep(TEXT("12b"), TEXT("Seen dialogue (R11)"), TEXT("DialogueSeen")));   // SIM-SAVE-004: saved in every save, never restored before
         return rows;

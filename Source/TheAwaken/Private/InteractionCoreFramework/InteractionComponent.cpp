@@ -739,6 +739,25 @@ void UInteractionComponent::releaseLock(AActor* target){
     updateWatch();
 }
 
+void UInteractionComponent::trackLock(AActor* target){
+    if(target == nullptr || GetOwner() == nullptr || !GetOwner()->HasAuthority()){
+        return;
+    }
+    lockedTargets.AddUnique(target);
+    updateWatch();
+}
+
+void UInteractionComponent::untrackLock(AActor* target){
+    lockedTargets.RemoveAll([target](const TWeakObjectPtr<AActor>& entry){
+        return !entry.IsValid() || entry.Get() == target;
+    });
+    updateWatch();
+}
+
+UInteractionComponent* UInteractionComponent::findOn(const AActor* actor){
+    return actor != nullptr ? actor->FindComponentByClass<UInteractionComponent>() : nullptr;
+}
+
 void UInteractionComponent::releaseLocksFor(AActor* player){
     AActor* holder = player != nullptr ? player : GetOwner();
     const TArray<TWeakObjectPtr<AActor>> snapshot = lockedTargets;
@@ -850,6 +869,9 @@ void UInteractionComponent::watchTick(){
         const float distance = measureDistance(target, eye, closest);
         if(!FInteractionRules::isWithinRange(distance, settings->interactionRange, settings->rangeSlack)){
             UE_LOG(LogAwakenInteraction, Log, TEXT("lock freed: %s walked out of range of %s"), *GetNameSafe(GetOwner()), *GetNameSafe(target));
+            if(UInteractionLockComponent* lock = findLock(target)){
+                lock->onLostOutOfRange.Broadcast(GetOwner());   // K25 / K49: a station ends its session (OutOfRange) before the lock goes
+            }
             releaseLock(target);
         }
     }

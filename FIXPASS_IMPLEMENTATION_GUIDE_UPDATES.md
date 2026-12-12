@@ -260,3 +260,18 @@ Added the fix-pass section with 1 row:
 - `Combat_R03_...`: 1 row (`UProjectilePoolSubsystem`, pooled projectiles).
 - `ItemInventory_R01_...`: 1 row (override minimum data check).
 - `CheckpointRespawn_B02_...`: 1 row (bag cull distance 80 m).
+
+## Added on 2026-12-12 (OPT-TIM-003, K16, K23, K18, K25/K49, K62, SIM-TEST-003)
+
+- `Stats_R08_...`: 1 row (real armor sink, tests).
+- `Combat_R03_...`: 1 row (real throw-impact sink).
+- `CarryEncumbrance_B07_...`: 2 rows (carried items saved as loose items; real throw sink in Combat). This replaces C9.4's "a save does not contain what is carried".
+- `Crafting_R02_...`: 1 row (station range check).
+- `InteractionCore_B18_...`: 1 row (`trackLock`, `onLostOutOfRange`).
+- `Time_R12_...`: 1 row (calendar first-sync flag).
+- `GameFlowSaveSlot_B06_...`: 1 row (restore step 11b).
+- `Save_R13_...`: 1 row (new key `Carry`).
+- `Difficulty_B13_...`: 1 row (first tests).
+- `ItemInventory_R01_...`: 1 row (fixture stubs).
+- `SessionLobby_B20_...`: 1 row (helper rename).
+- `DevToolsAndTesting_B22_...`, `Camera_B04_...`, `Equipment_R05_...`: a new "Fix pass 2026-12" section each (5, 1 and 1 rows).

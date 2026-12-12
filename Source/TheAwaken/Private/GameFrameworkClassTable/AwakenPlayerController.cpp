@@ -1,5 +1,6 @@
 // Private/GameFrameworkClassTable/AwakenPlayerController.cpp
 #include "GameFrameworkClassTable/AwakenPlayerController.h"
+#include "DevToolsTestingFramework/AwakenDevCommands.h"
 #include "GameFrameworkClassTable/AwakenGameMode.h"
 #include "DialogueFramework/DialogueComponent.h"
 #include "AbilityActionFramework/ActionInputComponent.h"
@@ -224,4 +225,10 @@ void AAwakenPlayerController::addInputMappings(){
     for(int32 index = 0; index < defaultMappings.Num(); index++){
         inputSubsystem->AddMappingContext(defaultMappings[index], 0);
     }
+}
+
+void AAwakenPlayerController::serverRunDevCommand_Implementation(const FString& commandName, const TArray<FString>& arguments){
+#if !UE_BUILD_SHIPPING
+    FAwakenDevCommands::receiveFromClient(this, commandName, arguments);
+#endif
 }

@@ -1,6 +1,8 @@
 // Doc B07 guide C10.5: the automation specs of the Carry & Encumbrance framework, plus the automatable Verify rows of
 // Sections 4 to 8 that the six specs do not cover.
 #include "Misc/AutomationTest.h"
+#include "StructUtils/InstancedStruct.h"
+#include "CarryEncumbranceFramework/CarrySaveParticipant.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -146,6 +148,39 @@ void FCarrySpec::Define(){
     });
 
     // ---- Spec 2 — ending a carry (tier 1) ----
+    // K23 (decision 2026-12-12, option B): what is carried at a save comes back as a loose item at the carrier's feet.
+    Describe("Saving what is carried (K23)", [this](){
+        It("a save lists each carried item with the carrier's place, and a load drops it there as a loose item", [this](){
+            FInventoryTestFixture fixture;
+            fixture.addHeavy(TEXT("Log"), 1);
+            const UStubLooseItemSpawner* spawner = fixture.stub<UStubLooseItemSpawner, UBPI_LooseItemSpawner>();
+            AInventoryTestPlayerState* player = nullptr;
+            UCarryComponent* carry = makeCarrier(fixture, player);
+            if(!TestNotNull(TEXT("a carrier"), carry)){
+                return;
+            }
+            const FVector spot(300.0f, -200.0f, 100.0f);
+            player->GetPawn()->SetActorLocation(spot);
+            TestTrue(TEXT("carrying a log"), carry->beginCarry(makeUnit(TEXT("Log"))).succeeded());
+            UCarrySaveParticipant* participant = NewObject<UCarrySaveParticipant>(fixture.world());
+            const FS_CarrySaveRecord record = participant->captureRecord();
+            if(fixture.world()->GetGameState() == nullptr){
+                AddInfo(TEXT("The fixture world has no GameState: the capture is checked through restore only."));
+            }else{
+                TestEqual(TEXT("one carried item in the save"), record.items.Num(), 1);
+                TestTrue(TEXT("the log, at the carrier's place"), record.items.Num() == 1 && record.items[0].entry.itemId == FName(TEXT("Log")) && record.items[0].location.Equals(spot, 1.0f));
+            }
+            FS_CarrySaveRecord saved;
+            FS_CarriedLooseRecord item;
+            item.entry = makeUnit(TEXT("Log"));
+            item.location = spot;
+            saved.items.Add(item);
+            TestTrue(TEXT("restore accepts the record"), participant->restoreFromSnapshot_Implementation(FInstancedStruct::Make(saved), 1));
+            TestEqual(TEXT("the log came back as one loose item"), spawner->spawnedEntries.Num(), 1);
+            TestTrue(TEXT("it is the log"), spawner->spawnedEntries.Num() == 1 && spawner->spawnedEntries[0].itemId == FName(TEXT("Log")));
+        });
+    });
+
     Describe("Ending a carry", [this](){
         It("drops a loose item, hands a placed or sent item to the caller, and frees every slot of a two-slot item", [this](){
             FInventoryTestFixture fixture;

@@ -95,3 +95,20 @@ struct FS_CarryEndedMessage{
     // Empty unless reason is Interrupted (C14).
     UPROPERTY(BlueprintReadOnly) FGameplayTag interruptCause;
 };
+
+// K23 (decision 2026-12-12, option B): one carried item in a save, kept as a loose item at the carrier's feet.
+USTRUCT()
+struct THEAWAKEN_API FS_CarriedLooseRecord{
+    GENERATED_BODY()
+
+    UPROPERTY() FS_InventoryEntry entry;
+    UPROPERTY() FVector location = FVector::ZeroVector;
+};
+
+// Key Carry, World scope. Every carried item of every player when the save was taken.
+USTRUCT()
+struct THEAWAKEN_API FS_CarrySaveRecord{
+    GENERATED_BODY()
+
+    UPROPERTY() TArray<FS_CarriedLooseRecord> items;
+};

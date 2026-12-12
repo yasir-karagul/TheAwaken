@@ -15,6 +15,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `USaveSubsystem` write path, `FS_SaveWriteJob::FS_OutFile` (`save`, `serializeOnGameThread`), `FS_SaveWriteJob::writeResult`, `FSaveSlotStore::finalizeFiles` (now returns a tag), `FSaveFileIO::holdsOnlyPlainData` (new), `UAwakenSaveSettings::serializeOnWorker` and `serializeBudgetMsPerFrame` (new) | FIX-14 finished. The capture frame only reads the participants and copies their snapshots into each file's save object (Doc R13 3.11, one capture step, kept). `SaveGameToMemory` then runs on the worker for every file that holds plain data, inside `finalizeFiles`, under an `FGCScopeGuard`. A file whose snapshots hold an object reference (R13 asks for ids only) is serialized on the game thread from the next frame on, a few per frame under `serializeBudgetMsPerFrame` (`stepSerialize`, core ticker), then the write starts (`launchWrite`). A level change (`PreLoadMap` → `flushGameThreadSerialize`) finishes those files at once; `Deinitialize` writes a save that is still serializing (never dropped). `exportHandoverCopy` releases its capture only after `writeHandoverExport` has serialized it. Same bytes as before. Report: `Reports/FIX14_SaveSerializationOffCaptureFrame_Report.md`. | FIX-14 |
 | `getRegisteredKeys(scope, owner)` (new) | Used by the Game Flow participant check. | SIM-SAVE-004 |
 | `SavePoint` | New BeginPlay that goes dormant. | FIX-5 |
+| World participants | New key `Carry` (B07, K23): what players carried at the save. | K23 |
 
 ---
 

@@ -37,6 +37,8 @@ public:
     // B07 GetCarriedItemsForCost(ItemID): how many units of that item are in the hands. Building reads it first (Doc B01 3.4).
     UFUNCTION(BlueprintPure, Category = "Awaken|Carry") int32 getCarriedItemsForCost(FName itemId) const;
     const TArray<FS_CarrySlotState>& getCarrySlots() const;
+    // K23: server only. The full entries of the items in the hands, for the Carry save participant.
+    TArray<FS_InventoryEntry> getCarriedEntriesForSave() const;
     UFUNCTION(BlueprintPure, Category = "Awaken|Carry") TArray<FS_CarrySlotState> getCarrySlotsCopy() const;
     // The number of slots (tuning data, B07 3.1).
     UFUNCTION(BlueprintPure, Category = "Awaken|Carry") int32 getSlotCount() const;

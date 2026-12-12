@@ -129,3 +129,25 @@ Test results after all merges: the build passes. `Awaken.Coop.*` 9/9, `Awaken.Sa
 Results: the build passes. Coop 10/10 (arrow pooling checked). Combat, Character, Interaction, Cosmetic, Equipment, Inventory, Checkpoint and Audio give the same pass and fail counts as before, with no failed check (every failure is the missing-content logs; `Awaken.Framework.FanOut.VictimOnly` too).
 
 Decided: FIX-14 reads stay in one frame (your decision, 2026-12-12). Still open: FIX-9 card item 4 (the engine plugin copies its listener array per broadcast: the card marks it DEFERRED); D3 numbers to confirm by playing (players with 8 players, pieces on a weak PC), the host-side distance scale (not decided).
+
+## Done on 2026-12-12: the rest of `PROBLEMS_AND_ACTIONS.md` and `Findings_and_Fixes.md`
+
+| Framework | Doc | What changed | From |
+|---|---|---|---|
+| Time | R12 | Calendar has its own first-sync flag: a day-0 late joiner gets `Time.DayPassed`. | OPT-TIM-003 |
+| Stats | R08 | New `UStatsArmorSink`: the worn armor total reaches `AggregatedArmor`. First tests. | K16, SIM-TEST-003 |
+| Equipment | R05 | Registers the real armor sink instead of the stub. | K16 |
+| Carry and Encumbrance | B07 | New `UCarrySaveParticipant` (key `Carry`): carried items are saved and come back as loose items at the carrier's place. | K23 (option B) |
+| Game Flow and Save Slot | B06 | Restore step 11b for `Carry`. | K23 |
+| Game Framework Class Table | B19 | `AAwakenGameState` holds the Carry participant; `AAwakenPlayerController::serverRunDevCommand`. | K23, K62 |
+| Combat | R03 | `UCombatServices` is the real `IBPI_ThrowImpactSink`: thrown items hurt what they hit; a thrown weapon loses a use and breaks. | K18 |
+| Crafting | R02 | Station lock under the user's lock watch; out of range closes the session (`OutOfRange`). | K25, K49 |
+| Interaction Core | B18 | `trackLock`, `untrackLock`, `findOn`; lock component's `onLostOutOfRange`. | K25, K49 |
+| Dev Tools and Testing | B22 | Command core (scopes, client-to-host forwarding with the sender check), `Awaken.Net.Emulate`, `Awaken.Dev.Ping`, `UAwakenDevSubsystem`, `UAwakenDevSettings`, `Dev.FailReason.*` tags. | K62 |
+| Difficulty, Camera, Dev Tools | B13, B04, B22 | First automated tests. | SIM-TEST-003 |
+| Item Inventory (tests) | R01 | The test fixture puts back the armor-sink and throw-impact stubs. | K16, K18 |
+| Session Lobby | B20 | EOS transport helpers renamed (unity-build clash with `EosConnectAuth.cpp`). | build fix |
+
+Results: the build passes. Dev 2/2, Difficulty 2/2, Camera 1/1, Time 3/3, Interaction 7/7, Save 14/14, Session Lobby 8/8, Coop 10/10. Stats 1/2, Combat 3/6, Carry 0/11, Crafting 0/14, Equipment 1/12, GameFlow 3/5: every failure is the missing-content logs, no failed check anywhere (the new world tests for the armor sink, the throw impact, the carry save and the station range included).
+
+Still without tests: Ability Action, Area Trigger Volume and VFX (SIM-TEST-003; they need actors or effect content).

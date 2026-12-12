@@ -10,6 +10,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | Where (class / file) | What is different now | From |
 |---|---|---|
 | `UTimeGameClockSeam` (new), `UTimeSubsystem` | The time subsystem registers itself as `IBPI_GameClock` in `OnWorldBeginPlay` and unregisters in `Deinitialize`, so there is one game clock (spoil times use it). | SIM-INV-001 |
+| `UTimeSubsystem::firstCalendarWatch` | The calendar has its own first-sync flag, so a late joiner on day 0 gets `Time.DayPassed` and `SeasonChanged` once (R12-IG15). | OPT-TIM-003 |
 
 ---
 

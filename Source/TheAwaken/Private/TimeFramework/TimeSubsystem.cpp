@@ -73,6 +73,7 @@ void UTimeSubsystem::OnWorldBeginPlay(UWorld& world){
 void UTimeSubsystem::registerCarrier(UTimeCarrierComponent* newCarrier){
     carrier = newCarrier;
     firstWatch = true;
+    firstCalendarWatch = true;
     if(!carrier){
         return;
     }
@@ -294,14 +295,16 @@ void UTimeSubsystem::handleCalendarReplicated(const FS_CalendarState& previous){
         return;
     }
     const FS_CalendarState& current = carrier->calendar;
-    if(firstWatch || previous.season != current.season || previous.snowyBlockActive != current.snowyBlockActive){
+    const bool isFirstCalendar = firstCalendarWatch;
+    firstCalendarWatch = false;
+    if(isFirstCalendar || previous.season != current.season || previous.snowyBlockActive != current.snowyBlockActive){
         FS_TimeSeasonChangedMessage message;
         message.newSeason = current.season;
         message.snowyBlockActive = current.snowyBlockActive;
         raise(T_Time_SeasonChanged, message);
         UE_LOG(LogAwakenTime, Log, TEXT("[%s] Season is %d, snowy=%d"), *roleName(), static_cast<int32>(current.season), current.snowyBlockActive);
     }
-    if(firstWatch || previous.daysPassed != current.daysPassed){
+    if(isFirstCalendar || previous.daysPassed != current.daysPassed){
         FS_TimeDayPassedMessage message;
         message.newDayCount = current.daysPassed;
         raise(T_Time_DayPassed, message);
@@ -355,6 +358,7 @@ void UTimeSubsystem::initializeNewWorld(){
     carrier->skipState = FS_SkipState();
     clockReady = true;   // the host clock may run from here
     firstWatch = true;
+    firstCalendarWatch = true;
     carrier->GetOwner()->ForceNetUpdate();
     UE_LOG(LogAwakenTime, Log, TEXT("[%s] New world: seasonStartOffset=%lld season=%d day=%d snowyValid=%d"), *roleName(), sync.seasonStartOffset, static_cast<int32>(date.season), date.dayInSeason, snowyDraw.isValid);
 
@@ -411,6 +415,7 @@ void UTimeSubsystem::restoreFromSnapshot(const FS_TimeSaveRecord& record){
     carrier->skipState = FS_SkipState();
     clockReady = true;
     firstWatch = true;
+    firstCalendarWatch = true;
     carrier->GetOwner()->ForceNetUpdate();
     UE_LOG(LogAwakenTime, Log, TEXT("[%s] Time restored: gameTime=%lld day=%lld"), *roleName(), record.gameTime, date.daysPassed);
 

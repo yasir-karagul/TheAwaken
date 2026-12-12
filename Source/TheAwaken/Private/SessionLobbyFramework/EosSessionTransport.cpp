@@ -33,7 +33,8 @@ THIRD_PARTY_INCLUDES_END
 
 namespace{
     /** The SDK calls back during EOS_Platform_Tick, which EOSShared runs on the game thread. Hop anyway, so the promise holds. */
-    void runOnGameThread(TFunction<void()> work){
+    // Prefixed: EosConnectAuth.cpp has a helper of the same name, and a unity build can put both files in one unit.
+    void transportRunOnGameThread(TFunction<void()> work){
         if(IsInGameThread()){
             work();
             return;
@@ -53,7 +54,7 @@ namespace{
         return EOS_ProductUserId_IsValid(user) == EOS_TRUE ? user : nullptr;
     }
 
-    FString utf8OrEmpty(const char* text){
+    FString transportUtf8OrEmpty(const char* text){
         return text != nullptr ? FString(UTF8_TO_TCHAR(text)) : FString();
     }
 
@@ -63,13 +64,13 @@ namespace{
 
     void EOS_CALL onLobbyLeft(const EOS_Lobby_LeaveLobbyCallbackInfo* data){
         if(data != nullptr && EOS_EResult_IsOperationComplete(data->ResultCode) && data->ResultCode != EOS_EResult::EOS_Success){
-            UE_LOG(LogAwakenEosTransport, Log, TEXT("EOS_Lobby_LeaveLobby %s: %s"), *utf8OrEmpty(data->LobbyId), *LexToString(data->ResultCode));
+            UE_LOG(LogAwakenEosTransport, Log, TEXT("EOS_Lobby_LeaveLobby %s: %s"), *transportUtf8OrEmpty(data->LobbyId), *LexToString(data->ResultCode));
         }
     }
 
     void EOS_CALL onLobbyDestroyed(const EOS_Lobby_DestroyLobbyCallbackInfo* data){
         if(data != nullptr && EOS_EResult_IsOperationComplete(data->ResultCode)){
-            UE_LOG(LogAwakenEosTransport, Log, TEXT("EOS_Lobby_DestroyLobby %s: %s"), *utf8OrEmpty(data->LobbyId), *LexToString(data->ResultCode));
+            UE_LOG(LogAwakenEosTransport, Log, TEXT("EOS_Lobby_DestroyLobby %s: %s"), *transportUtf8OrEmpty(data->LobbyId), *LexToString(data->ResultCode));
         }
     }
 
@@ -442,7 +443,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         }
         FCreateCall* call = static_cast<FCreateCall*>(data->ClientData);
         const bool ok = data->ResultCode == EOS_EResult::EOS_Success;
-        const FString lobbyId = utf8OrEmpty(data->LobbyId);
+        const FString lobbyId = transportUtf8OrEmpty(data->LobbyId);
         TSharedPtr<FEosSessionTransportState> self = call->state.Pin();
         if(!ok){
             UE_LOG(LogAwakenEosTransport, Warning, TEXT("EOS_Lobby_CreateLobby failed: %s"), *LexToString(data->ResultCode));
@@ -458,7 +459,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         TFunction<void(bool, const FString&)> onDone = MoveTemp(call->onDone);
         const bool reported = ok && self.IsValid();
         delete call;
-        runOnGameThread([onDone = MoveTemp(onDone), reported, lobbyId](){ onDone(reported, reported ? lobbyId : FString()); });
+        transportRunOnGameThread([onDone = MoveTemp(onDone), reported, lobbyId](){ onDone(reported, reported ? lobbyId : FString()); });
     }
 
     /** Writes roomInfo into the lobby: permission (visibility may change) and the attributes of FS_RoomInfo. */
@@ -593,7 +594,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
 
     static void EOS_CALL onMemberStatus(const EOS_Lobby_LobbyMemberStatusReceivedCallbackInfo* data){
         if(data != nullptr && data->ClientData != nullptr){
-            static_cast<FEosSessionTransportState*>(data->ClientData)->handleMemberStatus(utf8OrEmpty(data->LobbyId), idToString(data->TargetUserId), data->CurrentStatus);
+            static_cast<FEosSessionTransportState*>(data->ClientData)->handleMemberStatus(transportUtf8OrEmpty(data->LobbyId), idToString(data->TargetUserId), data->CurrentStatus);
         }
     }
 
@@ -653,7 +654,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
             return;
         }
         FEosSessionTransportState* self = static_cast<FEosSessionTransportState*>(data->ClientData);
-        self->raisePlatformInvite(utf8OrEmpty(data->LobbyId));
+        self->raisePlatformInvite(transportUtf8OrEmpty(data->LobbyId));
     }
 
     static void EOS_CALL onJoinAccepted(const EOS_Lobby_JoinLobbyAcceptedCallbackInfo* data){
@@ -672,7 +673,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         infoOptions.ApiVersion = EOS_LOBBYDETAILS_COPYINFO_API_LATEST;
         EOS_LobbyDetails_Info* info = nullptr;
         if(EOS_LobbyDetails_CopyInfo(details, &infoOptions, &info) == EOS_EResult::EOS_Success && info != nullptr){
-            self->raisePlatformInvite(utf8OrEmpty(info->LobbyId));
+            self->raisePlatformInvite(transportUtf8OrEmpty(info->LobbyId));
             EOS_LobbyDetails_Info_Release(info);
         }
         EOS_LobbyDetails_Release(details);
@@ -719,7 +720,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         const EOS_EResult created = EOS_Lobby_CreateLobbySearch(lobby, &createOptions, &search);
         if(created != EOS_EResult::EOS_Success || search == nullptr){
             UE_LOG(LogAwakenEosTransport, Warning, TEXT("EOS_Lobby_CreateLobbySearch failed: %s"), *LexToString(created));
-            runOnGameThread([onDone = MoveTemp(onDone)](){ onDone(TArray<FS_RoomInfo>()); });
+            transportRunOnGameThread([onDone = MoveTemp(onDone)](){ onDone(TArray<FS_RoomInfo>()); });
             return;
         }
         const FTCHARToUTF8 bucket(*UAwakenSessionSettings::get()->eosBucketId);
@@ -755,7 +756,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         EOS_LobbySearch_Release(call->search);
         TFunction<void(const TArray<FS_RoomInfo>&)> onDone = MoveTemp(call->onDone);
         delete call;
-        runOnGameThread([onDone = MoveTemp(onDone), rooms = MoveTemp(rooms)](){ onDone(rooms); });
+        transportRunOnGameThread([onDone = MoveTemp(onDone), rooms = MoveTemp(rooms)](){ onDone(rooms); });
     }
 
     TArray<FS_RoomInfo> collectResults(EOS_HLobbySearch search){
@@ -779,7 +780,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
             infoOptions.ApiVersion = EOS_LOBBYDETAILS_COPYINFO_API_LATEST;
             EOS_LobbyDetails_Info* info = nullptr;
             if(EOS_LobbyDetails_CopyInfo(details, &infoOptions, &info) == EOS_EResult::EOS_Success && info != nullptr){
-                lobbyId = utf8OrEmpty(info->LobbyId);
+                lobbyId = transportUtf8OrEmpty(info->LobbyId);
                 ownerId = idToString(info->LobbyOwnerUserId);
                 EOS_LobbyDetails_Info_Release(info);
             }
@@ -792,7 +793,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
                 EOS_Lobby_Attribute* attribute = nullptr;
                 if(EOS_LobbyDetails_CopyAttributeByKey(details, &attributeOptions, &attribute) == EOS_EResult::EOS_Success && attribute != nullptr){
                     if(attribute->Data != nullptr && attribute->Data->ValueType == EOS_ELobbyAttributeType::EOS_AT_STRING){
-                        attributes.Add(key, utf8OrEmpty(attribute->Data->Value.AsUtf8));
+                        attributes.Add(key, transportUtf8OrEmpty(attribute->Data->Value.AsUtf8));
                     }
                     EOS_Lobby_Attribute_Release(attribute);
                 }
@@ -827,7 +828,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
 
     void joinRoom(const FString& roomId, TFunction<void(bool ok, const FGameplayTag& failReason)> onDone){
         if(!joinedLobbyId.IsEmpty() && joinedLobbyId == roomId && !hostUserId.IsEmpty()){
-            runOnGameThread([onDone = MoveTemp(onDone)](){ onDone(true, FGameplayTag()); });   // a reconnect while still in the room
+            transportRunOnGameThread([onDone = MoveTemp(onDone)](){ onDone(true, FGameplayTag()); });   // a reconnect while still in the room
             return;
         }
         if(!joinedLobbyId.IsEmpty()){
@@ -887,7 +888,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         }
         TFunction<void(bool, const FGameplayTag&)> onDone = MoveTemp(call->onDone);
         delete call;
-        runOnGameThread([onDone = MoveTemp(onDone), ok, failReason](){ onDone(ok, failReason); });
+        transportRunOnGameThread([onDone = MoveTemp(onDone), ok, failReason](){ onDone(ok, failReason); });
     }
 
     FString readLobbyOwner(const FString& lobbyId) const{
@@ -1109,7 +1110,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         TArray<TFunction<void()>> waiting = MoveTemp(friendsWaiting);
         friendsWaiting.Reset();
         for(TFunction<void()>& then : waiting){
-            runOnGameThread(MoveTemp(then));
+            transportRunOnGameThread(MoveTemp(then));
         }
     }
 };

@@ -9,6 +9,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | Where (class / file) | What is different now | From |
 |---|---|---|
 | Config only | The asset manager scans `DifficultyProfile` assets in `/Game/Awaken/Difficulty` (`DefaultGame.ini`). The four profiles are made in the editor (Doc B13 3.6 values, `LateGameSpawnDayShift` 0). | SIM-DIFF-001 |
+| `Tests/DifficultyTests.cpp` (new) | First automated tests: `Awaken.Difficulty.ProfileSet` (`validateProfileSet`) and `Awaken.Difficulty.Tags`. | SIM-TEST-003 |
 
 ---
 

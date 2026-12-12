@@ -20,6 +20,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `AS_CoreVitals` HP change | `reevaluate` (low-health tag) runs before `raiseHPChanged`; the regen component is cached. `StatsLibrary::refreshAfterRestore` uses the same order. | SIM-CAM-001, FIX-19 |
 | `UVitalsRegenComponent` | The survival meter component is found once and cached (`findSurvival`). | FIX-19 (OPT-STA-002) |
 | `UVitalsSaveParticipant` (new) | Save key `Vitals.Character`. Record `FS_VitalsSaveRecord {stats, timedEffects}`; Downed HP via `getHealthForCapture`; restore timed effects first, then stats. Lives on the PlayerState. | K9 |
+| `UStatsArmorSink` (new, `StatsFramework/StatsArmorSink.h`) | The real `IBPI_ArmorStatsSink`: writes the worn armor total to `AggregatedArmor` (`UStatsLibrary::applyArmorAggregate`, host only). `UEquipmentServices` registers it instead of its stub. Display only. Tests `Awaken.Stats.StaminaMultiplierClamp`, `Awaken.Stats.ArmorAggregate`. | K16, SIM-TEST-003 |
 
 ---
 

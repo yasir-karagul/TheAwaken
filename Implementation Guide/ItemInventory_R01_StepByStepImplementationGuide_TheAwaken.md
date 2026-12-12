@@ -11,6 +11,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `ULooseItemSpawner` | Spawns at the same point in the same frame are spread on a golden-angle spiral. | OPT-INV-002 |
 | `UBFL_InventoryBag::startNewCharacter` | Called by Game Flow for a new character. | K5 |
 | `UInventorySettings::looseItemMinCullDistanceCm` (new, 5000), `UDA_ItemDefinition::IsDataValid` | An item's `looseCullDistanceCm` override below the minimum is a data error. The game does not clamp it. | D3 override rule 2 |
+| `Tests/InventoryTestFixture.cpp` | The fixture puts back the recording stubs for the armor sink and the throw-impact sink, since Stats and Combat now register real ones. | K16, K18 |
 
 ---
 

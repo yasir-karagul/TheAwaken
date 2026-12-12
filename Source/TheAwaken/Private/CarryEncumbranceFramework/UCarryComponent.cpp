@@ -698,3 +698,9 @@ void UCarryComponent::serverThrowCarried_Implementation(int32 slotIndex, FVector
     const int32 wantedSlot = slotIndex < 0 ? getActiveSlotIndex() : slotIndex;
     replyIfRefused(throwCarried(wantedSlot, requested).failReason, TEXT("throwCarried"));
 }
+
+TArray<FS_InventoryEntry> UCarryComponent::getCarriedEntriesForSave() const{
+    TArray<FS_InventoryEntry> entries;
+    carriedEntries.GenerateValueArray(entries);
+    return entries;
+}

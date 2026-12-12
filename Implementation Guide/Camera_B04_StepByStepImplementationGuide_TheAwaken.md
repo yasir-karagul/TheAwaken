@@ -8,6 +8,15 @@ Oct 24, 2026 · @silver
 
 **Updated 2026-11-15: the character exists and the camera hookup was put back.** The project zip of 2026-11-15 did not contain the Character and PlayerController edits that the notes below call applied (Open items row 36), so they were applied again and the owner confirmed the project builds. The main character skeletal mesh, its skeleton with a `CameraSocket`, `BP_AwakenCharacter`, `BPC_FirstPersonCameraComponent` and `DA_FirstPersonCameraConfig` now exist (Open items row 37). Nothing has been played yet: the owner does not plan input mapping now, so the first play test and every in-play check wait (Open items row 39). Changed places: the status rows of steps 3, 4, 5 and 8, the status notes of steps 4, 5 and 8, the code package table, Done and left to do, and Open items (intro, rows 33 and 35, new rows 36 to 40).
 
+## Fix pass 2026-12: read before the steps
+
+This section was added by the fix pass of 2026-12 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `Tests/CameraTests.cpp` (new) | First automated test: `Awaken.Camera.EyeHeight` (stance height, Standing fallback, no config). | SIM-TEST-003 |
+
+
 ## Implementation status (2026-11-05, B21 review edits 2026-11-07, integration and first build 2026-11-08)
 
 **B21 review edits (2026-11-07, PROPOSED).** Three places changed, none of them in written code: the optional "Left water" row of step 11 now listens to `Locomotion.StateChanged` of R07 (the splasher never receives the splash event); the cosmetic message notes in the seam, step 7 and Open items 6, 9 and 26 describe the B21 payload as amended (instigator is an `FGuid`, one optional `DetailTag`, and the server-side `OwnerPlayer` and `ExcludePlayer`); and Open item 9 now names where the shelter value lives. The code package needs one change, **not done yet**: wire the `Locomotion.StateChanged` adapter when you wire the other sources.

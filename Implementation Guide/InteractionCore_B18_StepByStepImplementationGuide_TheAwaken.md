@@ -10,6 +10,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 |---|---|---|
 | `UInteractionLockComponent` acquire / release | Wake before the write. | FIX-5 |
 | `UInteractionComponent` scene listeners | Cinematic scene start and end come through the fan-out router keyed by the scene player's pawn. | FIX-9 |
+| `UInteractionComponent::trackLock`, `untrackLock`, `findOn`; `UInteractionLockComponent::onLostOutOfRange` | A framework that takes a lock itself can put it under the lock watch; the watch raises `onLostOutOfRange` before it frees an out-of-range holder. | K25, K49 |
 
 ---
 

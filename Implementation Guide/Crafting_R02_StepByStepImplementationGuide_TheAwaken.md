@@ -7,6 +7,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 |---|---|---|
 | `UCraftingComponent.cpp` | Local `findMessageRouter()` instead of `HasInstance` / `Get`. | K30 |
 | `UCraftingStationComponent` `tryLock` / `release` | Wake before the write, sleep after. | FIX-5 |
+| `UCraftingStationComponent::tryLock`, `release`, `onLockLostOutOfRange` | The station's lock is put under the user's B18 lock watch (`UInteractionComponent::trackLock`). Walking out of range (or through a wall) closes the session with `OutOfRange`; the staged items return. Test in `Awaken.Crafting` (Station lifecycle). | K25, K49 |
 
 ---
 

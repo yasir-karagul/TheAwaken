@@ -1,4 +1,13 @@
 # TheAwaken — Doc R05 Step-by-Step Implementation Guide
+## Fix pass 2026-12: read before the steps
+
+This section was added by the fix pass of 2026-12 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `UEquipmentServices::Initialize` | Registers Stats' real `UStatsArmorSink` instead of `UStubArmorStatsSink` (the test fixture puts the stub back). | K16 |
+
+
 ## Equipment Framework (armor stack, clothes, armor wear)
 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints

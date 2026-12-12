@@ -7,6 +7,8 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 |---|---|---|
 | `UCarryComponent.cpp` | Uses a local `findMessageRouter()` (world valid, not tearing down, game world) instead of `HasInstance` / `Get`. | SIM-CARRY-001 |
 | `AThrownItemActor` constructor | Net update rate 20 Hz, minimum 10 Hz (was the 100 Hz default). | D9, FIX-18 |
+| `UCarrySaveParticipant` (new, on `AAwakenGameState`, key `Carry`, World scope), `UCarryComponent::getCarriedEntriesForSave` | Replaces "carrying is never saved" (C9.4, Index A102): a save lists every carried item with the carrier's place; on load (restore step 11b) each comes back as a loose item there, and hands are empty. Loose items themselves are still never saved. Test in `Awaken.Carry` ("Saving what is carried (K23)"). | K23, your decision 2026-12-12 |
+| `BPI_ThrowImpactSink` | Combat registers the real sink; the stub stays for the tests (the inventory test fixture puts it back). | K18 |
 
 ---
 

@@ -4,6 +4,19 @@ Nov 26, 2026 · @silver
 
 Build the B22 toolbox in nine phases: module and build guard, logging, command core, debug views, starter commands, test framework, two-player rig, scenarios and dev menu, then rollout to every framework. Each phase ends with a check you can run. Section references in brackets, such as (B22 3.2), point to Doc B22 in the Framework v14 pack.
 
+## Fix pass 2026-12: read before the steps
+
+This section was added by the fix pass of 2026-12 (branch `yasir`). The code in `Source/TheAwaken` now differs from some steps below. Where a step shows older code, **the code in Source is the reference**.
+
+| Where (class / file) | What is different now | From |
+|---|---|---|
+| `AwakenDevCommands.h/.cpp` (new) | Phase 3 command core: `FAwakenDevCommands::registerCommand` (once, at module load), scopes Local, Host, HostWithTarget, the five-step route. A Host command typed on a client goes to the host through `AAwakenPlayerController::serverRunDevCommand` (Server, Reliable) and is run only for the host's own player; otherwise `Dev.FailReason.NotAuthority` is logged. `player=` is resolved for HostWithTarget. | K62 |
+| `AwakenDevSubsystem.h/.cpp` (were empty) | `UAwakenDevSubsystem` keeps the active network profile; `UAwakenDevSettings` (Project Settings, Awaken Dev Tools) holds `DT_DevNetProfiles` (row `FS_DevNetProfile`). | K62 |
+| Commands | `Awaken.Net.Emulate <Off, a row, or lag= variance= loss= order= dup=>` (Local, this machine's net drivers) and `Awaken.Dev.Ping` (Host, the 3.8 smoke test). | K62 |
+| `02Tags/T_DevToolsTestingFramework` (new) | `Dev.FailReason.NotAuthority`, `UnknownPlayer`, `BadArgument`, `UnknownCommand`. | K62 |
+| `Tests/DevCommandTests.cpp` (new) | `Awaken.Dev.Router`, `Awaken.Dev.NetEmulateArguments`. | SIM-TEST-003 |
+
+
 ## Overview
 
 Doc B22 defines the tools the team uses to build and check *The Awaken*: console commands, debug views, log categories, automated tests, and a rule that every feature is tried with two players. None of it is part of the game the player receives.

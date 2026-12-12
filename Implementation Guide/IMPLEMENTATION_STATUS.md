@@ -606,3 +606,11 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 | D3 cull distances | done in code: players 300 m, bags 80 m, item override minimum 50 m (data check); numbers still to confirm in play |
 - 2026-12-12 (FIX-9, D9 pooling, D3): build passes. Coop 10/10; Combat 3/2, Character 4/4, Interaction 7/0, Cosmetic 2/0, Equipment 1/11, Inventory 3/33, Checkpoint 4/19, Audio 7/4, all as before; no failed check.
 | FIX-14 reads over several frames | not built, decided 2026-12-12: the reads stay in one frame (about 0.23 ms; spreading them could save an item twice) |
+| OPT-TIM-003 day-0 joiner | done |
+| K16 armor sink | done (`UStatsArmorSink`) |
+| K23 carried items | done, option B: saved, back as loose items at the carrier's place |
+| K18 throw impact | done (Combat sink); K21 key mapping is editor work (editor note 16 D) |
+| K25 / K49 station range | done |
+| K62 dev tools | command core, forwarding check, `Awaken.Net.Emulate` done; debug views, scenarios and dev menu (B22 phases 4, 8) not built |
+| SIM-TEST-003 | Difficulty, Stats, Camera, Dev Tools now tested; Ability Action, Area Trigger, VFX not yet |
+- 2026-12-12 (remaining PROBLEMS_AND_ACTIONS items): build passes; no failed check in Dev, Difficulty, Stats, Camera, Combat, Carry, Crafting, Equipment, Interaction, Time, Save, GameFlow, Session Lobby, Coop (failures are content logs only).

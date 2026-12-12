@@ -37,6 +37,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `CombatSelfTest.h` (new, Private), `CombatCheatCommands.cpp`, `Tests/CombatSelfTestSpec.cpp` (new) | The damage-order checks of `Awaken.Combat.SelfTest` now also run as the automation test `Awaken.Combat.SelfTest.DamageOrder` in the inventory fixture world. Both call the same `runSelfTest`, which now returns the passed, failed and skipped checks. D1 (needs a player pawn) is reported as skipped in the fixture; the console command in PIE still covers it. | SIM-COMBAT-002 |
 | `CombatComponentDamage.cpp` | Per-hit and dodge logs at Verbose. | FIX-20 |
 | `UProjectilePoolSubsystem` (new), `AAwakenProjectile` | Projectiles are pooled per class on every machine (host arrows and bullets, and the arrow copies). A finished one is hidden and reused; `launch()` replaces the old BeginPlay setup, `finish()` replaces `Destroy`, the life span is a flight timer, and the kill height returns it to the pool. `UCombatSettings::projectilePoolSize` (32). A Blueprint child gets `onLaunched` for each shot. | D9 rule 1 |
+| `UCombatServices` is `IBPI_ThrowImpactSink` | A thrown item that hits goes through the damage order as attack damage (`DamageType.Projectile`), thrower as instigator; a thrown weapon hits with its own `damage` and loses `durabilityLossPerUse` (it breaks and does not land at 0). Hits on objects use `routeHitToObject`. Test `Awaken.Combat.ThrowImpact`. | K18 |
 
 ---
 
