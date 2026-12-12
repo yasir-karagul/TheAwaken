@@ -589,7 +589,7 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 | FIX-22 / D11 | measured, outcome (c) |
 | FIX-9 | deferred: re-measure a collapse first |
 | FIX-10 project-wide relevance owner | open (AI tiers done) |
-| FIX-14 serialization over frames | partial (bytes and CRC on the worker) |
+| FIX-14 serialization over frames | done: capture frame reads and copies only; `SaveGameToMemory`, CRC and bytes on the worker; files with object references serialized on the game thread over frames (`serializeBudgetMsPerFrame`). Tests `Awaken.Save.SpreadSameBytes`, `Awaken.Save.SpreadCancelMidCapture`. Report `Reports/FIX14_SaveSerializationOffCaptureFrame_Report.md` |
 | SIM-ENV-001 night minimum test | done (test fix: default curve keys) |
 | SIM-COMBAT-002 self-test spec | done (`Awaken.Combat.SelfTest.DamageOrder`, 24 checks pass) |
 | FIX-22 follow-up: piece net rate 1 Hz | done |

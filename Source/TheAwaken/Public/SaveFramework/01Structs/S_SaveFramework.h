@@ -6,6 +6,8 @@
 #include "SaveFramework/00Enums/E_SaveFramework.h"
 #include "S_SaveFramework.generated.h"   // always the last include
 
+class USaveGame;
+
 USTRUCT(BlueprintType)
 struct THEAWAKEN_API FS_SaveResult{
     GENERATED_BODY()
@@ -135,14 +137,18 @@ struct FS_SaveSlotPaths{
     FString staging;   // Staging_<n>: the set being written
 };
 
-/** Everything a save needs on disk, captured as bytes. No UObject inside: safe on a worker thread. */
+/** Everything a save needs on disk. Paths, headers and bytes, plus (FIX-14) the captured save object of each written file, which only
+ *  finalizeFiles reads. Whoever builds the job keeps those objects alive until the job is finished (USaveSubsystem holds them in
+ *  UPROPERTYs until finishSave; the worker never frees or changes them). */
 struct FS_SaveWriteJob{
     struct FS_OutFile{
         FString fileName;
         TArray<uint8> bytes;
         FS_SaveFileHeader header;
-        // FIX-14 (OPT-SAV-001): the serialized payload. The CRC, the header and the full file copy are built on the WORKER from it
-        // (FSaveSlotStore::finalizeFiles), not on the host's game thread in the capture frame. Empty once finalized.
+        // FIX-14 (OPT-SAV-001): the capture frame only copies the snapshots into save (plain data copies). finalizeFiles serializes it
+        // (SaveGameToMemory) into payload, then builds the CRC, the header and the full file copy into bytes. Payload is empty once finalized.
+        USaveGame* save = nullptr;   // not owned; null once serialized, or for a job built from bytes (tests)
+        bool serializeOnGameThread = false;   // save holds object references: serialized on the game thread (frames 1..n), never on the worker
         TArray<uint8> payload;
         int32 manifestIndex = INDEX_NONE;   // the manifest entry whose size and CRC the worker fills in
     };
@@ -160,6 +166,7 @@ struct FS_SaveWriteJob{
     TArray<FString> honouredDeletes;   // identities removed by deleteCharacter that this set leaves out
     // Set by the worker.
     TArray<FString> skippedIdentities;   // carried files that failed their check and were set aside
+    FGameplayTag writeResult;   // what executeWriteJob returned (read on the game thread after the worker is done)
 };
 
 // ---- Step 8: restore plan ----

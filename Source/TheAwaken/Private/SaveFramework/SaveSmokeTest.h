@@ -61,6 +61,15 @@ struct THEAWAKEN_API FS_SmokeCharacterRecord{
     UPROPERTY(Transient) int32 notSaved = 0;   // Transient, see above
 };
 
+/** Automation only (FIX-14): a record that breaks Doc R13's "ids only" rule on purpose. Its file must be serialized on the game thread. */
+USTRUCT()
+struct THEAWAKEN_API FS_SmokeReferenceRecord{
+    GENERATED_BODY()
+
+    UPROPERTY(SaveGame) TObjectPtr<UObject> object = nullptr;
+    UPROPERTY(SaveGame) int32 value = 0;
+};
+
 // ---- A fake participant -----------------------------------------------------------------------------------------------------
 
 /** Implements the same IBPI_SaveParticipant contract as USaveParticipantComponent, but as a plain object the test controls.
@@ -79,6 +88,8 @@ public:
     // The data the participant "owns". Save reads it at capture, and writes it back at restore.
     FS_SmokeWorldRecord worldData;
     FS_SmokeCharacterRecord characterData;
+    /** Automation (FIX-14): when valid, this is the snapshot instead of worldData / characterData. Lets a test hand Save any struct. */
+    FInstancedStruct snapshotOverride;
 
     // What the test can inspect afterwards.
     int32 restoreCalls = 0;
