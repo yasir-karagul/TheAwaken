@@ -96,13 +96,6 @@ public:
     bool isAIInitialized() const{
         return isInitialized;
     }
-    // D6 / FIX-21: set by the simulation tier. A far AI's footstep notifies play nothing and trace nothing.
-    void setFootstepsAllowed(bool allowed){
-        footstepsAllowed = allowed;
-    }
-    bool areFootstepsAllowed() const{
-        return footstepsAllowed;
-    }
 
     bool isDeadNow() const{
         return isDead;
@@ -200,7 +193,6 @@ private:
     bool isSpawnPending = false;             // server only
     bool isInitialized = false;
     bool isDead = false;
-    bool footstepsAllowed = true;   // D6: from the simulation tier
     bool isFighting = false;
     int32 guardPointIndex = INDEX_NONE;
     FGameplayMessageListenerHandle worldRestoredHandle;

@@ -588,7 +588,7 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 | SIM-TEST-002/003 co-op tests | done, 9 tests |
 | FIX-22 / D11 | measured, outcome (c) |
 | FIX-9 | deferred: re-measure a collapse first |
-| FIX-10 project-wide relevance owner | open (AI tiers done) |
+| FIX-10 project-wide relevance owner | done: `URelevanceSubsystem` for players, AI and corpses on every machine (report `Implementation Guide/Reports/FIX10_Relevance_Report.md`); tuning in the editor (editor note section 14) |
 | FIX-14 serialization over frames | partial (bytes and CRC on the worker) |
 | SIM-ENV-001 night minimum test | done (test fix: default curve keys) |
 | SIM-COMBAT-002 self-test spec | done (`Awaken.Combat.SelfTest.DamageOrder`, 24 checks pass) |
@@ -598,3 +598,4 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 - 2026-12-11: editor build passes after every merge. Co-op 9/9, Save 12/12; no test that passed before fails now. Most remaining failures are missing content (difficulty profiles, survival tuning, environment settings, `DT_DamageTypes`).
 - 2026-12-11 (follow-ups): build passes. Environment 8/8, Coop 9/9, Combat damage-order 24/24 checks (test marked failed only by missing difficulty profiles), Building 7/11 as before.
 - 2026-12-11 (K34 pending deaths): build passes. Checkpoint 4/19 with 0 failed checks (content logs only), Session Lobby 3/3, Save 12/12, Coop 9/9, Session Handshake 6/2 as before.
+- 2026-12-12 (FIX-10 relevance owner): build passes, 0 warnings. Coop 10/10 (new `Awaken.Coop.Relevance.Players`). Relevance 0/5, AI 0/14, Harvest 4/11, Audio 7/11 marked failed only by logged content errors (difficulty profiles, survival tuning, environment settings); no failed check in any of them.

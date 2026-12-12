@@ -17,6 +17,8 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `AwakenGameMode` handshake dev door | `Awaken.Handshake.DevAdmitAll` defaults to 0; the dev identity is `dev-<peerId>` (stable for rejoin); logs use `LogAwakenHandshake` / `LogAwakenGameFlow`. | SIM-HAND-001 |
 | `AwakenPlayerController` | `debugRespawn` / `serverDebugRespawn` removed. | SIM-GFC-001 |
 | `AwakenServerProbeSubsystem` | Deleted. | K69 |
+| `URelevanceSubsystem`, `URelevanceSettings` (new) | One relevance owner on the host and every client. Characters register (`E_RelevanceKind` Player, AI, Corpse); one timer (`updateIntervalSeconds`, 0.25 s) gives each a tier from the nearest player (host: every player's pawn; client: its own players only) and raises `onTierChanged`. AI rows stay in `UAINPCSettings`; `playerTierSettings` and `corpseTierSettings` are new (Project Settings -> Game -> Awaken Relevance). The subsystem applies the pose columns to players, corpses and a client's AI; the host's AI rows are applied by `UAISimulationSubsystem`. Tests: `Awaken.Relevance`, `Awaken.Coop.Relevance.Players`. | FIX-10, D6 |
+| `AwakenCharacter` (relevance) | Registers as a Player in `BeginPlay`, leaves in `EndPlay`. `NotifyControllerChanged` calls `URelevanceSubsystem::reapply`: the local body runs at full rate (`AlwaysTickPose`, every frame); another player's pose follows its row and never stops. | FIX-10 |
 
 ---
 

@@ -3,7 +3,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Character.h"
-#include "AINPCFramework/BaseAICharacter.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
 
 #include "AudioFramework/DA_AudioTuning.h"
 #include "AudioFramework/DA_SurfaceMap.h"
@@ -73,11 +73,10 @@ FGameplayTag UAudioSubsystem::resolveSurface(AActor* walker, const FVector& foot
 }
 
 FS_AudioResult UAudioSubsystem::playFootstep(FGameplayTag stateTag, AActor* walker, FVector footLocation){
-    // FIX-21 (OPT-AUD-001): gate first. A far AI (D6 tier) or a step nobody can hear does no water scan, no trace and no spawn attempt.
-    if(const ABaseAICharacter* ai = Cast<ABaseAICharacter>(walker)){
-        if(!ai->areFootstepsAllowed()){
-            return FS_AudioResult();
-        }
+    // FIX-21 (OPT-AUD-001): gate first. A far character (D6 tier, FIX-10: any registered player, AI or corpse) or a step nobody can hear
+    // does no water scan, no trace and no spawn attempt.
+    if(!URelevanceSubsystem::areFootstepsAllowed(walker)){
+        return FS_AudioResult();
     }
     if(tuning != nullptr && tuning->footstepMaxDistanceCm > 0.0f){
         const UWorld* world = getAudioWorld();

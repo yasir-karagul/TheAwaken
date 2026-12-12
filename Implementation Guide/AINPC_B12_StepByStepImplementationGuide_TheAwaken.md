@@ -17,6 +17,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `AIStateTreeTasks` ReachTarget | The path query runs at most every `pathRequeryIntervalSeconds` (0.5 s) or when the target moved more than `pathRequeryDistanceCm` (200). The last result is kept; the breach trace runs only on query ticks. | FIX-8 |
 | `isBaseTarget`, `baseTargetCacheSeconds` | Uses `UBuildingSubsystem::hasPlayerBasePieceWithin` and a per-post cache (1 s). | FIX-8 |
 | Piece messages (`queuePieceChange`, `flushPieceChanges`) | Building piece messages are queued and handled next tick: one replan per AI per frame and one boss `onStructureRemoved` per frame, instead of one per piece. | FIX-8 |
+| `UAISimulationSubsystem` (tiers), `BaseAICharacter` | FIX-10: the tier comes from `URelevanceSubsystem` (B19), the one relevance owner. `registerAI` registers the AI there (kind `AI`, same `UAINPCSettings` rows) and applies the AI row; `onRelevanceTierChanged` applies a change. `updateTiers` runs one relevance pass plus `updateUnattendedRules`; the AI timer (`tierUpdateIntervalSeconds`) now runs only the unattended-base rule. `unregisterAI` (death, stream-out) also leaves the relevance table. `setFootstepsAllowed` / `areFootstepsAllowed` removed: the footstep gate reads the row through `URelevanceSubsystem::areFootstepsAllowed`. A client registers each AI in `BeginPlay` and applies the pose columns from its own view. Test: `Awaken.AI` "Relevance tiers (FIX-10, D6)". | FIX-10, D6 |
 
 ---
 

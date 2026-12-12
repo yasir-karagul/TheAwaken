@@ -1,4 +1,5 @@
 #include "HarvestCorpseFramework/HarvestableCorpseActor.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
 #include "GameFrameworkClassTable/AwakenNetWake.h"
 #include "GameFrameworkClassTable/AwakenNetRestComponent.h"
 #include "HarvestCorpseFramework/DA_HarvestProfile.h"
@@ -84,6 +85,10 @@ void AHarvestableCorpseActor::BeginPlay(){
         startSettleChecks();
         HARVEST_LOG(Log, this, "corpse spawned: %s (%s) at %s", *GetName(), *archetypeTag.ToString(), *GetActorLocation().ToString());
     }
+    // FIX-10 (D6): a far corpse syncs its ragdoll bones less often, and skips them when not drawn. Every machine, from its own view.
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->registerActor(this, E_RelevanceKind::Corpse);
+    }
     // HD12: Harvest.CorpseSpawned is raised once on every machine, the host included, from the replicated archetype.
     raiseSpawnedLocally();
 }
@@ -94,6 +99,9 @@ void AHarvestableCorpseActor::EndPlay(const EEndPlayReason::Type EndPlayReason){
     if(UWorld* world = GetWorld()){
         world->GetTimerManager().ClearTimer(despawnTimer);
         world->GetTimerManager().ClearTimer(settleTimer);
+    }
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->unregisterActor(this);
     }
     Super::EndPlay(EndPlayReason);
 }

@@ -12,6 +12,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 |---|---|---|
 | `AudioSubsystemFootsteps.cpp` | A footstep is skipped when the AI tier has footsteps off, or when it is farther than `DA_AudioTuning::footstepMaxDistanceCm` (new, 3000) from the local camera. The floor comes from `CharacterMovement CurrentFloor` instead of a new trace. | FIX-21, D6 |
 | `AudioSubsystem::startSound` | The "no sound spawned" refusal logs at Verbose (it is common for distant sounds). | FIX-20 (OPT-AUD-001) |
+| `AudioSubsystemFootsteps.cpp` | The tier gate is `URelevanceSubsystem::areFootstepsAllowed(walker)` for any registered character (players, AI, corpses), not only AI. The local player's own steps always pass. The camera distance check (`footstepMaxDistanceCm`) is unchanged. | FIX-10 |
 
 ---
 

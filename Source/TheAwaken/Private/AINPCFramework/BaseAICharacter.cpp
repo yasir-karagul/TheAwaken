@@ -1,5 +1,6 @@
 // Private/AINPCFramework/BaseAICharacter.cpp
 #include "AINPCFramework/BaseAICharacter.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "AINPCFramework/BaseAIController.h"
 #include "AINPCFramework/AIMemoryComponent.h"
@@ -120,6 +121,13 @@ void ABaseAICharacter::BeginPlay(){
     UAIServices::registerLoadedAI(this);               // the npcId lookup, every machine
     if(isPhaseHidden){
         applyPhaseHidden();
+    }
+    // FIX-10 (D6): a client applies the presentation part of the tier (pose, footsteps) from its own view. The host registers the AI through
+    // UAISimulationSubsystem::registerAI (initializeFromProfile), which applies the whole AI row.
+    if(!HasAuthority()){
+        if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+            relevance->registerActor(this, E_RelevanceKind::AI);
+        }
     }
     if(!HasAuthority() || isSpawnPending){
         return;   // a spawned actor is initialized by initializeFromSpawn
@@ -308,6 +316,9 @@ void ABaseAICharacter::EndPlay(const EEndPlayReason::Type endPlayReason){
         }
     }
     UAIServices::unregisterLoadedAI(this);
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->unregisterActor(this);
+    }
     Super::EndPlay(endPlayReason);
 }
 

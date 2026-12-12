@@ -1,5 +1,6 @@
 // Private/GameFrameworkClassTable/AwakenCharacter.cpp
 #include "GameFrameworkClassTable/AwakenCharacter.h"
+#include "GameFrameworkClassTable/RelevanceSubsystem.h"
 #include "GameFrameworkClassTable/AwakenNetSettings.h"
 #include "CharacterAnimationFramework/AwakenMovementComponent.h"
 #include "CharacterAnimationFramework/BreathComponent.h"
@@ -177,12 +178,20 @@ void AAwakenCharacter::BeginPlay(){
         damageAppliedHandle = router.RegisterListener(T_Combat_DamageApplied.GetTag(), this, &AAwakenCharacter::onCombatDamageApplied);
         deathHandle = router.RegisterListener(T_Combat_Death.GetTag(), this, &AAwakenCharacter::onCombatDeath);
     }
+    // FIX-10 (D6): every machine registers every player body. Another player's pose slows with distance (never stops); the local body
+    // runs at full rate (NotifyControllerChanged re-applies once the controller is known).
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->registerActor(this, E_RelevanceKind::Player);
+    }
     CHARACTER_LOG(Verbose, this, "%s BeginPlay, movement %s", *GetName(), *GetNameSafe(GetCharacterMovement() != nullptr ? GetCharacterMovement()->GetClass() : nullptr));
 }
 
 void AAwakenCharacter::EndPlay(const EEndPlayReason::Type endPlayReason){
     damageAppliedHandle.Unregister();
     deathHandle.Unregister();
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->unregisterActor(this);
+    }
     Super::EndPlay(endPlayReason);
 }
 
@@ -281,18 +290,19 @@ void AAwakenCharacter::startRagdoll(){
 
 void AAwakenCharacter::NotifyControllerChanged(){
     Super::NotifyControllerChanged();
+    // FIX-10: local control changed, so the pose row changes. OPT-ANI-001: the local player's own body always animates (AlwaysTickPose, full
+    // rate); every other body follows its relevance row. Before the camera check, which may return.
+    if(URelevanceSubsystem* relevance = URelevanceSubsystem::get(this)){
+        relevance->reapply(this);
+    }else if(GetMesh() != nullptr && IsLocallyControlled()){
+        URelevanceSubsystem::applyFullRatePose(GetMesh());
+    }
     UFirstPersonCameraComponent* camera = findCamera();
     if(camera == nullptr){
         if(IsLocallyControlled()){
             UE_LOG(LogAwakenCamera, Warning, TEXT("Local: no UFirstPersonCameraComponent on this Character Blueprint, so there is no first-person camera. Add BPC_FirstPersonCameraComponent."));
         }
         return;
-    }
-    // OPT-ANI-001: the local player's own body always animates (it is never "not rendered" in a way that matters); every other body keeps the
-    // constructor's OnlyTickMontagesWhenNotRendered.
-    if(GetMesh() != nullptr){
-        GetMesh()->VisibilityBasedAnimTickOption = IsLocallyControlled() ? EVisibilityBasedAnimTickOption::AlwaysTickPose
-            : EVisibilityBasedAnimTickOption::OnlyTickMontagesWhenNotRendered;
     }
     if(IsLocallyControlled()){
         // Only the owner's machine. A remote Character, and the host's copy of a client's Character, never get here, so they register nothing and keep the whole head.
