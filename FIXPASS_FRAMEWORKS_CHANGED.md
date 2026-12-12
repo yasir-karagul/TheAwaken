@@ -10,8 +10,8 @@ Each row says only that a framework changed and why. File-level details are in e
 
 | What | Change | From |
 |---|---|---|
-| `Config/DefaultEngine.ini` | Removed DX11 shader format; `GameDefaultMap` = MainMenu; Common UI viewport client; `AwakenGameUserSettings` class | D1, D12, SIM-FLOW-002, Common UI setup (PROBLEMS_AND_ACTIONS) |
-| `Config/DefaultGame.ini` | Map scan folders `/Game/04Maps`, `/Game/Awaken/Tests`; asset scan for GameFeatureData and DifficultyProfile; `MapsToCook`; Game Flow map settings | SIM-FLOW-002, SIM-DIFF-001, OPT-ENG-003 |
+| `Config/DefaultEngine.ini` | Removed DX11 shader format; `GameDefaultMap` = MainMenu; Common UI viewport client; `AwakenGameUserSettings` class | D1, D12, SIM-FLOW-002, Common UI setup (SIM-UI-003) |
+| `Config/DefaultGame.ini` | Map scan folders `/Game/04Maps`, `/Game/Awaken/Tests`; asset scan for GameFeatureData and DifficultyProfile; `MapsToCook`; Game Flow map settings | SIM-FLOW-002, SIM-DIFF-001, FIX-1 (OPT-ENG-002, OPT-ENG-003) |
 | `Config/DefaultGameplayTags.ini` | `FastReplication=True` | FIX-17 |
 | `TheAwaken.Target.cs`, `TheAwakenEditor.Target.cs` | `IncludeOrderVersion = Unreal5_8` | D12 |
 | `TheAwaken.Build.cs` | Added `RHI`, `RenderCore` (shader precache counters) | FIX-6 |
@@ -22,7 +22,7 @@ Each row says only that a framework changed and why. File-level details are in e
 |---|---|---|
 | AI NPC | B12 | Listener lifetime made safe (SIM-AI-001); dead AI stop memory and perception timers (SIM-AI-003); AI without an id get one (SIM-AI-002); relevance tiers now set tick intervals, movement, pose and footsteps (D6, FIX-3, FIX-10); path queries throttled, base-target cache, piece messages batched one replan per frame (FIX-8); the tier now comes from the project-wide `URelevanceSubsystem`, the AI timer runs only the unattended-base rule, a client applies the pose part from its own view (FIX-10) |
 | Audio | R09 | Footsteps skipped past `footstepMaxDistanceCm` and for AI tiers with footsteps off; floor reused; refusal log at Verbose (FIX-20, FIX-21); the footstep tier gate reads `URelevanceSubsystem` for every character (FIX-10) |
-| Building | B01 | Collapse taken down 16 pieces per frame, local debris, collapse recovery, build refused during collapse (D7, FIX-12); integrity score host-only, preview asks the host (D8, FIX-13); demolish copies only the connected part of the graph (OPT-BLD-002); move rebuilds the view (OPT-BLD-005); net wake and sleep (FIX-5); piece cull distance (D3); light shadows and nav effect per definition (FIX-23) |
+| Building | B01 | Collapse taken down 16 pieces per frame, local debris, collapse recovery, build refused during collapse (D7, FIX-12); integrity score host-only, preview asks the host (D8, FIX-13); demolish copies only the connected part of the graph (OPT-BLD-002); move rebuilds the view, so it reaches every machine (OPT-BLD-005, SIM-BUILD-001); net wake and sleep (FIX-5); piece cull distance (D3); light shadows and nav effect per definition (FIX-23) |
 | Carry and Encumbrance | B07 | Safe router lookup (SIM-CARRY-001); thrown items at 10 to 20 Hz (D9, FIX-18) |
 | Character Animation and Movement | R07 | Animation lookups cached (FIX-11); mesh tick defaults (OPT-ANI-001); fall damage deferred a frame, ragdoll sleeps after 5 s (FIX-15); climb actors sleep (FIX-5); body mesh tick set by the relevance tier, local body full rate (FIX-10) |
 | Checkpoint and Respawn | B02 | Death bag sleeps at rest and wakes when moved (D2, FIX-4); test expects the dungeon friendly error (SIM-CHK-001) |

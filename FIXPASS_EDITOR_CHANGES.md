@@ -113,7 +113,7 @@ Presentation, UI and loading content (K56, K64, K1): sounds, VFX, widgets, the c
 
 ## 12. Not editor work, listed so it is not missed
 
-- Measure the collapse stutter again before doing FIX-9 (deferred by you).
+- ~~Measure the collapse stutter again before doing FIX-9~~: FIX-9 was built on 2026-12-12 at your request (one shared message router).
 - ~~Measure 2,000 placed pieces (D11, FIX-22)~~: done, outcome (c), pieces stay one actor each (`OptReports/FIX22_PIECE_STORAGE_MEASURE.md`).
 
 ## 13. Platform setup for Steam and Epic (K11)
@@ -198,3 +198,43 @@ InitialConnectTimeout=30.0
 16. Start the game (Standalone, not PIE) signed in to Steam or Epic, open the Output Log and filter for `Session transport`. You should see `Session transport: EosSessionTransport (EOS is compiled in, its platform is running and a player is signed in)`. The choice is made again each time you host, search or join from the menu, so signing in after the game starts is fine. Host a server: the log category `LogAwakenEosTransport` prints `Room <id> created`. If it says `Null, because ...`, the reason names the missing step.
 
 The full two-PC check is the numbered checklist in `Implementation Guide/Reports/DocB20_Step22_EosTransport_Implementation_Report.md`.
+
+## 16. Missing setup and content still open (`PROBLEMS_AND_ACTIONS.md` rows 10, 32, 36 to 39; `Findings_and_Fixes.md` items with no card)
+
+Most remaining test failures come from this list (SIM-TEST-001: 165 of 281 tests failed only on missing setup). After it is done, run every `Awaken.` area again and compare.
+
+**A. Setup assets (SIM-TEST-001, K1, K4)**
+
+| Do | Why |
+|---|---|
+| Create the survival tuning asset and assign it in Project Settings (Survival). | `SurvivalServices.cpp` logs an error at every start; Survival, Checkpoint and many world tests fail on it. |
+| Create `DA_EnvironmentSettings_Default` and assign it (Environment settings). | `CosmeticEventSubsystem` and the B21 subsystems log an error at every game-instance start. |
+| Create `DA_SettingsConfig` with `DT_GraphicsPresets`, and `DA_UIConfig`; assign them in their settings pages. | `SettingsStartupSubsystem` and the UI log errors; the settings and HUD tests fail on them. |
+| Check `GameUserSettingsClassName` is `/Script/TheAwaken.AwakenGameUserSettings` in Project Settings (it is set in `DefaultEngine.ini`). | The settings save class. |
+
+The difficulty profiles (section 2) and `DT_DamageTypes` (section 3) belong to this list too.
+
+**B. Gameplay content (K41, K45, K51)**
+
+- Author the AI StateTrees (one per AI kind) and the duty definitions. Without them AI initialize but never act.
+- Build `TestMap_AI`: a small map with a few AI, a player start and a base, to test AI and dialogue at runtime.
+- Build the dialogue screen (B17 screen for R11). Without it no conversation can be held.
+
+**C. Text (K63)**
+
+- Add the missing string-table keys: `UI.Notice.SaveFailed`, `Interaction.FailReason.Busy`, `UI.Loading.GameName`, and the other reason rows the log reports as missing. Search the Output Log for `missing text key` while playing.
+- Add a pseudo culture for localization tests: Project Settings, Localization Dashboard, add the culture and compile.
+
+**D. Input (K21)**
+
+- Map a drop key and a throw key in the player's Input Mapping Context to the carry actions (`serverDropCarried`, `serverThrowCarried` through the carry input actions). Today thrown weapons and bombs have no input path.
+
+**E. Checks once content exists (Findings items with no card)**
+
+| Do | Item |
+|---|---|
+| With the real character, run `r.PSOPrecache.Validation 2` and check that the carry meshes are precached. | OPT-CAR-001 |
+| When the post-process material exists, set its blend weight to 0 (or remove the blendable) while its values are neutral or HDR is on. | OPT-UI-004 |
+| In every widget, set text once on the event, not through a property binding that runs every frame. | OPT-LOC-001 |
+| Once effects exist and a fight shows component churn in `stat Niagara`, spawn effects with `AutoRelease` pooling. | OPT-VFX-002 |
+| Left as the findings advise, revisit only if measured: guest join restore hitch, sleep skip in one frame, scheduler re-sort. | OPT-GFL-001, OPT-TIM-001, OPT-TIM-002 |
