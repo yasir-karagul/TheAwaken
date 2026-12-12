@@ -37,4 +37,9 @@ public:
     // Optional Blueprint child of AAwakenProjectile (a mesh, a trail). Empty = the C++ class.
     UPROPERTY(Config, EditAnywhere, Category = "Projectiles")
     TSoftClassPtr<AAwakenProjectile> projectileClass;
+
+    // D9 rule 1: finished projectiles kept for reuse, per class and per machine (host arrows and bullets, and the local arrow copies).
+    // Past this number a finished one is destroyed. A starting value: about the arrows in the air at once in a big fight.
+    UPROPERTY(Config, EditAnywhere, Category = "Projectiles", meta = (ClampMin = "0"))
+    int32 projectilePoolSize = 32;
 };

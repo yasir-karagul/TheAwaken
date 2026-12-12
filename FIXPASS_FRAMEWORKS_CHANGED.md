@@ -53,9 +53,7 @@ Ability and Action (R04), Area Trigger (B15), Camera (B04), Cinematic (R17), Dev
 
 | Item | Why |
 |---|---|
-| FIX-9 (message per piece in a collapse) | Deferred by you: measure the collapse again first. |
 | FIX-14: reading the game state over several frames | Not done on purpose: the reads stay in one frame (Doc R13 3.11), since spreading them could save an item twice. Only the serialization is spread (merged, see below). |
-| D9 arrow pooling | The host arrow no longer replicates, so a spawn is cheap. Add a pool only if a profile shows it. |
 | FIX-22, K11, K7, K34, SIM-TEST-002, FIX-10, FIX-14, B20 Step 22 | Done in separate sessions and merged into `yasir`; see the tables below. |
 
 ## Build and test results (2026-12-11)
@@ -115,3 +113,19 @@ Test results after all merges: the build passes. `Awaken.Coop.*` 9/9, `Awaken.Sa
 | `claude/fix10-relevance-d4a8df` (`ac63cf9`) | New relevance subsystem; AI NPC (B12), Game Framework Class Table (B19), Harvest and Corpse (B08), Audio (R09), Character Animation (R07) | FIX-10: one `URelevanceSubsystem` gives players, AI and corpses a tier; AI, player pose, corpse ragdoll and footsteps read it. Report `Implementation Guide/Reports/FIX10_Relevance_Report.md`. Editor note section 14. | `2a932e6` |
 | `claude/fix14-save-frames-e2be5d` (`693759b`, plus a line-ending fix) | Save (R13) | FIX-14: `SaveGameToMemory`, CRC and bytes on the worker; files with object references serialized over frames (`serializeBudgetMsPerFrame`). Test data: capture frame 29.8 ms to 0.23 ms. Report `Implementation Guide/Reports/FIX14_SaveSerializationOffCaptureFrame_Report.md`. | `8b06cf5` |
 | `claude/b20-eos-transport-e0ad24` (`2659ebc`) | Session Lobby (B20), Session Handshake (B05, EOS Connect helper) | B20 Step 22: `UEosSessionTransport` (EOS lobbies plus B20's own P2P channel), `FSessionWire`, transport choice with Null fallback. Editor and portal setup in editor note section 15 (renumbered at the merge). Report `Implementation Guide/Reports/DocB20_Step22_EosTransport_Implementation_Report.md` with the two-PC checklist. | `efe12b8` |
+
+## Done on 2026-12-12 (FIX-9, D9 pooling, D3)
+
+| Framework | Doc | What changed | From |
+|---|---|---|---|
+| Game Framework Class Table | B19 | New `UMessageFanOutSubsystem`: one router listener per channel, entries keyed by actor or id. `AAwakenCharacter` damage and death go through it. Player cull distance default 300 m. Test `Awaken.Framework.FanOut.VictimOnly`. | FIX-9, D3 |
+| Character Animation and Movement | R07 | Movement (damage, HP depleted, and the climbed piece's collapse by piece id), anim instance (cosmetic, hold) and visuals (armor, clothes) use the fan-out router. | FIX-9 |
+| Interaction Core | B18 | Scene start and end through the fan-out router. | FIX-9 |
+| Cosmetic Events and Environment | B21 | `findInstigatorActor` caches id to actor. | FIX-9, OPT-CEV-001 |
+| Combat | R03 | New `UProjectilePoolSubsystem`; projectiles are pooled per class on every machine (`projectilePoolSize` 32). `launch()` and `finish()` replace BeginPlay and Destroy; the kill height returns an arrow to the pool. The co-op arrow test checks the reuse. | D9 rule 1 |
+| Item Inventory | R01 | `looseItemMinCullDistanceCm` (50 m): an item override below it is a data error (no clamp). | D3 rule 2 |
+| Checkpoint and Respawn | B02 | Death bag cull distance default 80 m. | D3 |
+
+Results: the build passes. Coop 10/10 (arrow pooling checked). Combat, Character, Interaction, Cosmetic, Equipment, Inventory, Checkpoint and Audio give the same pass and fail counts as before, with no failed check (every failure is the missing-content logs; `Awaken.Framework.FanOut.VictimOnly` too).
+
+Still open: FIX-14 reading the game state over several frames (waits on your decision); FIX-9 card item 4 (the engine plugin copies its listener array per broadcast: the card marks it DEFERRED); D3 numbers to confirm by playing (players with 8 players, pieces on a weak PC), the host-side distance scale (not decided).

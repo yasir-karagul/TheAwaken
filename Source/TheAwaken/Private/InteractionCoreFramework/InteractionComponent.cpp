@@ -1,5 +1,6 @@
 // Private/InteractionCoreFramework/InteractionComponent.cpp
 #include "InteractionCoreFramework/InteractionComponent.h"
+#include "GameFramework/PlayerState.h"
 #include "InteractionCoreFramework/DA_InteractionSettings.h"
 #include "InteractionCoreFramework/InteractionLockComponent.h"
 #include "InteractionCoreFramework/InteractionRules.h"
@@ -74,9 +75,13 @@ void UInteractionComponent::BeginPlay(){
     Super::BeginPlay();
     ensureSettings();
     // Doc R17 9e: a scene for this pawn's player locks the interaction (setLockedIntoScene) and its end unlocks it.
-    UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(this);
-    sceneStartHandle = router.RegisterListener(T_Cinematic_SceneStarted.GetTag(), this, &UInteractionComponent::onSceneMessage);
-    sceneEndHandle = router.RegisterListener(T_Cinematic_SceneEnded.GetTag(), this, &UInteractionComponent::onSceneMessage);
+    if(UMessageFanOutSubsystem* fanOut = UMessageFanOutSubsystem::get(this)){
+        // FIX-9: keyed by the scene player's pawn; onSceneMessage still checks the player as before.
+        auto sceneKey = [](const FS_CinematicSceneMessage& message){ return FS_FanOutKey::ofObject(message.player != nullptr ? message.player->GetPawn() : nullptr); };
+        const FS_FanOutKey self = FS_FanOutKey::ofObject(GetOwner());
+        sceneStartHandle = fanOut->listen<FS_CinematicSceneMessage>(T_Cinematic_SceneStarted.GetTag(), self, this, &UInteractionComponent::onSceneMessage, sceneKey);
+        sceneEndHandle = fanOut->listen<FS_CinematicSceneMessage>(T_Cinematic_SceneEnded.GetTag(), self, this, &UInteractionComponent::onSceneMessage, sceneKey);
+    }
 }
 
 void UInteractionComponent::EndPlay(const EEndPlayReason::Type endPlayReason){

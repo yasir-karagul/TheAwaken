@@ -19,6 +19,9 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `AwakenServerProbeSubsystem` | Deleted. | K69 |
 | `URelevanceSubsystem`, `URelevanceSettings` (new) | One relevance owner on the host and every client. Characters register (`E_RelevanceKind` Player, AI, Corpse); one timer (`updateIntervalSeconds`, 0.25 s) gives each a tier from the nearest player (host: every player's pawn; client: its own players only) and raises `onTierChanged`. AI rows stay in `UAINPCSettings`; `playerTierSettings` and `corpseTierSettings` are new (Project Settings -> Game -> Awaken Relevance). The subsystem applies the pose columns to players, corpses and a client's AI; the host's AI rows are applied by `UAISimulationSubsystem`. Tests: `Awaken.Relevance`, `Awaken.Coop.Relevance.Players`. | FIX-10, D6 |
 | `AwakenCharacter` (relevance) | Registers as a Player in `BeginPlay`, leaves in `EndPlay`. `NotifyControllerChanged` calls `URelevanceSubsystem::reapply`: the local body runs at full rate (`AlwaysTickPose`, every frame); another player's pose follows its row and never stops. | FIX-10 |
+| `UMessageFanOutSubsystem` (new, `GameFrameworkClassTable/MessageFanOutSubsystem.h`) | One router listener per channel per world; entries are keyed by an actor or an id and only matching entries run, in registration order. `FAwakenFanOutHandle::Unregister` in EndPlay. One key rule per channel. Test `Awaken.Framework.FanOut.VictimOnly`. | FIX-9 |
+| `AAwakenCharacter` damage and death listeners | Through the fan-out router, keyed by this character as the victim. | FIX-9 |
+| `UAwakenNetSettings::playerCharacterCullDistanceCm` | Default 30000 (300 m, the D3 test value) instead of 0 (engine 150 m). Test with 8 players. | D3 |
 
 ---
 

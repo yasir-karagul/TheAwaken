@@ -14,6 +14,8 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `DA_MovementTuning`, `AwakenCharacter::startRagdoll` | New `ragdollSleepAfterSeconds` (5). The ragdoll pauses animation and is put to sleep after that time. | FIX-15 |
 | `ClimbPointActor`, `ClimbablePieceActor` | Wake before writes; climb points go dormant after BeginPlay. | FIX-5 |
 | Mesh tick per character | A character's body mesh tick (on, interval, `VisibilityBasedAnimTickOption`) is now set by its relevance tier (`URelevanceSubsystem::applyPoseRow`), not only by the constructor default. The local body is set to full rate on possession (`applyFullRatePose`). | FIX-10 |
+| `UAwakenMovementComponent::ensureListeners`, `listenForClimbedPiece` | Damage and HP-depleted messages come through `UMessageFanOutSubsystem` keyed by this character; a piece's collapse and destroy messages reach only the character climbing that piece (registered at the climb start, dropped at its end). | FIX-9 |
+| `UAwakenAnimInstance`, `UCharacterVisualsComponent` | Cosmetic and hold messages (anim) and armor and clothes messages (visuals) come through the fan-out router keyed by this pawn. The cosmetic instigator is resolved once per event. The context-montage subscriptions are unchanged. | FIX-9 |
 
 ---
 

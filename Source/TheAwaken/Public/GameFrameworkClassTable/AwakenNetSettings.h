@@ -21,9 +21,10 @@ public:
     /** D5: never lower than this, so nothing goes stale. */
     UPROPERTY(Config, EditAnywhere, Category = "PlayerState", meta = (ClampMin = "1", Units = "Hz")) float playerStateMinNetRate = 2.0f;
 
-    /** D3 (open: "to be set, 300 m suggested as a test value"): the net cull distance of a player character. 0 = the engine default
-     *  (150 m). Players never sleep, so a longer distance costs the host movement updates for every player to every guest. */
-    UPROPERTY(Config, EditAnywhere, Category = "Player Character", meta = (ClampMin = "0", Units = "cm")) float playerCharacterCullDistanceCm = 0.0f;
+    /** D3: the net cull distance of a player character. Starting value 300 m (the D3 test value; the engine default was 150 m).
+     *  0 = the engine default. Players never sleep, so a longer distance costs the host movement updates for every player to every
+     *  guest: test it with 8 players before release. */
+    UPROPERTY(Config, EditAnywhere, Category = "Player Character", meta = (ClampMin = "0", Units = "cm")) float playerCharacterCullDistanceCm = 30000.0f;
 
     static const UAwakenNetSettings* get(){
         return GetDefault<UAwakenNetSettings>();

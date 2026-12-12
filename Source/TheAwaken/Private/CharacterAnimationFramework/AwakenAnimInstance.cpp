@@ -46,10 +46,20 @@ void UAwakenAnimInstance::NativeInitializeAnimation(){
     }
     UWorld* world = GetWorld();
     if(world != nullptr && world->IsGameWorld() && UGameplayMessageSubsystem::HasInstance(world)){
-        UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(world);
-        listenerHandles.Add(router.RegisterListener(T_Cosmetic_Received.GetTag(), this, &UAwakenAnimInstance::onCosmeticReceived));
-        listenerHandles.Add(router.RegisterListener(T_Interaction_HoldStarted.GetTag(), this, &UAwakenAnimInstance::onHoldMessage));
-        listenerHandles.Add(router.RegisterListener(T_Interaction_HoldCancelled.GetTag(), this, &UAwakenAnimInstance::onHoldMessage));
+        if(UMessageFanOutSubsystem* fanOut = UMessageFanOutSubsystem::get(world)){
+            // FIX-9 / OPT-CEV-001: the instigator is resolved ONCE per event (UCosmeticEventSubsystem's id cache), then only this
+            // pawn's instance runs. Before, every anim instance built and compared an id for every event.
+            const FS_FanOutKey self = FS_FanOutKey::ofObject(character);
+            TWeakObjectPtr<UWorld> weakWorld(world);
+            fanOutHandles.Add(fanOut->listen<FS_CosmeticEvent>(T_Cosmetic_Received.GetTag(), self, this, &UAwakenAnimInstance::onCosmeticReceived,
+                [weakWorld](const FS_CosmeticEvent& event){
+                    const UCosmeticEventSubsystem* cosmetic = weakWorld.IsValid() ? UCosmeticEventSubsystem::get(weakWorld.Get()) : nullptr;
+                    return FS_FanOutKey::ofObject(cosmetic != nullptr ? cosmetic->findInstigatorActor(event) : nullptr);
+                }));
+            auto holdKey = [](const FS_InteractionHoldMessage& message){ return FS_FanOutKey::ofObject(message.player); };
+            fanOutHandles.Add(fanOut->listen<FS_InteractionHoldMessage>(T_Interaction_HoldStarted.GetTag(), self, this, &UAwakenAnimInstance::onHoldMessage, holdKey));
+            fanOutHandles.Add(fanOut->listen<FS_InteractionHoldMessage>(T_Interaction_HoldCancelled.GetTag(), self, this, &UAwakenAnimInstance::onHoldMessage, holdKey));
+        }
         subscribeContextMontages();
     }
     refreshWeaponSet();
@@ -63,6 +73,10 @@ void UAwakenAnimInstance::NativeUninitializeAnimation(){
         handle.Unregister();
     }
     listenerHandles.Reset();
+    for(FAwakenFanOutHandle& handle : fanOutHandles){
+        handle.Unregister();
+    }
+    fanOutHandles.Reset();
     Super::NativeUninitializeAnimation();
 }
 

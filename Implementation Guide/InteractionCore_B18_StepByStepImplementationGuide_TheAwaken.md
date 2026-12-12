@@ -9,6 +9,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | Where (class / file) | What is different now | From |
 |---|---|---|
 | `UInteractionLockComponent` acquire / release | Wake before the write. | FIX-5 |
+| `UInteractionComponent` scene listeners | Cinematic scene start and end come through the fan-out router keyed by the scene player's pawn. | FIX-9 |
 
 ---
 

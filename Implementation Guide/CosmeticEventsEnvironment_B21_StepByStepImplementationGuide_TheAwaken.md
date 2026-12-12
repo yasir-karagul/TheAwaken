@@ -20,6 +20,7 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | Tags | New `Cosmetic.Event.Combat.ArrowLaunched` and `Cosmetic.Event.Combat.ArrowBroken`, both in `getCosmeticEventTags`. They need rows in `DT_CosmeticEvents` (ArrowLaunched with a very large radius). | D9 |
 | `EnvironmentManagerEffects.cpp` | "Quality preset applied" logs at Verbose (it ran per slider step). | OPT-UI-003 |
 | `Tests/CosmeticEnvironmentTests.cpp` (`Awaken.Environment.NightMinimum`) | The test clears the default keys of a new `UCurveLinearColor` before adding its own (a new one holds a gradient with 0 at time 0, so the sky read black). Game code unchanged. | SIM-ENV-001 |
+| `UCosmeticEventSubsystem::findInstigatorActor` | Keeps an instigator-id-to-actor cache, checked on each use; the player and AI scan runs only on a miss. | FIX-9, OPT-CEV-001 |
 
 ---
 

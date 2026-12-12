@@ -24,11 +24,25 @@ public:
     static AAwakenProjectile* spawn(UWorld* world, const FS_ProjectileSetup& newSetup);
     // Any machine (D9). A visual copy of an arrow from its launch event: it flies the same path and vanishes on the first hit.
     static AAwakenProjectile* spawnCosmetic(UWorld* world, const struct FS_CosmeticEvent& event, AActor* shooter);
+    static AAwakenProjectile* acquireFromPool(UWorld* world, TSubclassOf<AAwakenProjectile> projectileClass, const FTransform& transform, AActor* owner);
 
-    virtual void BeginPlay() override;
     virtual void Tick(float deltaTime) override;
+    // The world kill height ends a pooled projectile like any other finish (D9 rule 5), instead of destroying it.
+    virtual void FellOutOfWorld(const class UDamageType& damageType) override;
+
+    // D9: a pooled projectile runs BeginPlay once only. A Blueprint child that shows something per shot (a trail) does it here.
+    UFUNCTION(BlueprintImplementableEvent, Category = "Projectile")
+    void onLaunched();
+
+    bool isInFlight() const{
+        return isLaunched && !isFinished;
+    }
 
 private:
+    // Starts one flight (what BeginPlay did before pooling): state reset, tick, hidden host arrow and its launch event, or the visual.
+    void launch(const FS_ProjectileSetup& newSetup, const FVector& launchVelocity);
+    // Ends the flight and goes back to the pool (D9) instead of Destroy.
+    void finish();
     void stepFlight(float deltaTime);
     void impact(const FHitResult& hit);
     void dropArrow(const FVector& location);
@@ -44,5 +58,7 @@ private:
     FVector velocity = FVector::ZeroVector;
     float travelled = 0.0f;
     float flightSeconds = 0.0f;
+    float lifeSecondsLeft = 0.0f;   // the safety net that SetLifeSpan was (a pooled actor must not be destroyed by a life span)
     bool isFinished = false;
+    bool isLaunched = false;
 };

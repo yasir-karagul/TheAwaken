@@ -172,11 +172,14 @@ void AAwakenCharacter::BeginPlay(){
         camera->attachToHeadSocket(GetMesh());
     }
     // Doc R07 guide Step 13: the host keeps the last hit and writes the death presentation.
-    UWorld* world = GetWorld();
-    if(HasAuthority() && world != nullptr && UGameplayMessageSubsystem::HasInstance(world)){
-        UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(world);
-        damageAppliedHandle = router.RegisterListener(T_Combat_DamageApplied.GetTag(), this, &AAwakenCharacter::onCombatDamageApplied);
-        deathHandle = router.RegisterListener(T_Combat_Death.GetTag(), this, &AAwakenCharacter::onCombatDeath);
+    UMessageFanOutSubsystem* fanOut = UMessageFanOutSubsystem::get(this);
+    if(HasAuthority() && fanOut != nullptr){
+        // FIX-9: one router listener per channel; only this character's entries run for a hit on it.
+        const FS_FanOutKey self = FS_FanOutKey::ofObject(this);
+        damageAppliedHandle = fanOut->listen<FS_DamageEvent>(T_Combat_DamageApplied.GetTag(), self, this, &AAwakenCharacter::onCombatDamageApplied,
+            [](const FS_DamageEvent& damage){ return FS_FanOutKey::ofObject(damage.victim); });
+        deathHandle = fanOut->listen<FS_DeathMessage>(T_Combat_Death.GetTag(), self, this, &AAwakenCharacter::onCombatDeath,
+            [](const FS_DeathMessage& death){ return FS_FanOutKey::ofObject(death.victim); });
     }
     // FIX-10 (D6): every machine registers every player body. Another player's pose slows with distance (never stops); the local body
     // runs at full rate (NotifyControllerChanged re-applies once the controller is known).

@@ -35,13 +35,15 @@ void UCharacterVisualsComponent::BeginPlay(){
     if(UHeldItemComponent* held = GetOwner()->FindComponentByClass<UHeldItemComponent>()){
         held->onHeldItemChanged.AddUniqueDynamic(this, &UCharacterVisualsComponent::onHeldItemChanged);   // a dynamic delegate (problem 39)
     }
-    UWorld* world = GetWorld();
-    if(world != nullptr && UGameplayMessageSubsystem::HasInstance(world)){
-        UGameplayMessageSubsystem& router = UGameplayMessageSubsystem::Get(world);
-        armorEquippedHandle = router.RegisterListener(T_Equipment_ArmorEquipped.GetTag(), this, &UCharacterVisualsComponent::onArmorMessage);
+    if(UMessageFanOutSubsystem* fanOut = UMessageFanOutSubsystem::get(this)){
+        // FIX-9: keyed by the message player's pawn, so a change on one player refreshes only that player's body.
+        const FS_FanOutKey self = FS_FanOutKey::ofObject(GetOwner());
+        auto armorKey = [](const FS_ArmorChangedMessage& message){ return FS_FanOutKey::ofObject(message.player != nullptr ? message.player->GetPawn() : nullptr); };
+        armorEquippedHandle = fanOut->listen<FS_ArmorChangedMessage>(T_Equipment_ArmorEquipped.GetTag(), self, this, &UCharacterVisualsComponent::onArmorMessage, armorKey);
         // A broken piece also leaves as ArmorUnequipped on every machine (R05 E11), so ArmorBroken needs no listener here.
-        armorUnequippedHandle = router.RegisterListener(T_Equipment_ArmorUnequipped.GetTag(), this, &UCharacterVisualsComponent::onArmorMessage);
-        clothesHandle = router.RegisterListener(T_Equipment_ClothesChanged.GetTag(), this, &UCharacterVisualsComponent::onClothesMessage);
+        armorUnequippedHandle = fanOut->listen<FS_ArmorChangedMessage>(T_Equipment_ArmorUnequipped.GetTag(), self, this, &UCharacterVisualsComponent::onArmorMessage, armorKey);
+        clothesHandle = fanOut->listen<FS_ClothesChangedMessage>(T_Equipment_ClothesChanged.GetTag(), self, this, &UCharacterVisualsComponent::onClothesMessage,
+            [](const FS_ClothesChangedMessage& message){ return FS_FanOutKey::ofObject(message.player != nullptr ? message.player->GetPawn() : nullptr); });
     }
     refreshAll();
 }

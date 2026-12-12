@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameFrameworkClassTable/MessageFanOutSubsystem.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/CharacterMovementReplication.h"
 #include "GameFramework/GameplayMessageSubsystem.h"
@@ -245,10 +246,14 @@ protected:
     TWeakObjectPtr<UAbilitySystemComponent> abilitySystem;
     TMap<FGameplayTag, FDelegateHandle> tagEventHandles;
     TWeakObjectPtr<UWaterRegistrySubsystem> waterRegistry;
-    FGameplayMessageListenerHandle damageHandle;
-    FGameplayMessageListenerHandle depletedHandle;
-    FGameplayMessageListenerHandle collapsedHandle;
-    FGameplayMessageListenerHandle destroyedHandle;
+    // FIX-9: entries in UMessageFanOutSubsystem keyed by this character (damage) and by the climbed piece's id (collapse), not
+    // one world-wide listener per character.
+    FAwakenFanOutHandle damageHandle;
+    FAwakenFanOutHandle depletedHandle;
+    FAwakenFanOutHandle collapsedHandle;
+    FAwakenFanOutHandle destroyedHandle;
+    void listenForClimbedPiece(const AActor* target);
+    void stopListeningForClimbedPiece();
 
     // ---- replicated (section 5) ----
     UPROPERTY(ReplicatedUsing = OnRep_locomotionState) E_LocomotionState locomotionState = E_LocomotionState::Idle;

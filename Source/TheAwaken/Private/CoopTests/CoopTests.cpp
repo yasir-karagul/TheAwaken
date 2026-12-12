@@ -13,6 +13,7 @@
 //   Awaken.Coop.Relevance.Players          every machine registers every player body; the local body runs at full rate; a guest picks tiers from
 //                                          its own view, the host from every player (FIX-10, D6)
 #include "CoopTests/CoopTestHarness.h"
+#include "CombatFramework/ProjectilePoolSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
@@ -664,6 +665,8 @@ bool FAwakenCoopArrowLaunchTest::RunTest(const FString& parameters){
         TArray<int32> replicatedProjectiles;                                // at spawn time, per machine
         TArray<TSharedRef<TArray<TWeakObjectPtr<AActor>>>> meshActors;     // AStaticMeshActor spawned per machine (the broken arrow)
         TArray<TSharedRef<TArray<TWeakObjectPtr<AActor>>>> looseItems;     // ALooseItemActor per machine
+        TArray<int32> spawnedBeforeSecondShot;                              // D9 pooling: per machine, just before the second shot
+        TArray<int32> pooledBeforeSecondShot;
     };
     const TSharedRef<FWatch> watch = MakeShared<FWatch>();
     // Shot straight down from 20 m above the host onto a 2 m host-only block whose top is 4 m above the host.
@@ -773,11 +776,20 @@ bool FAwakenCoopArrowLaunchTest::RunTest(const FString& parameters){
             }
             TestEqual(TEXT("a broken arrow drops no loose arrow"), watch->looseItems[machine]->Num(), 0);
         }
-        TestEqual(TEXT("the host's real arrow is gone after the hit"), watch->projectiles[0]->FilterByPredicate([](const TWeakObjectPtr<AActor>& actor){
-            return actor.IsValid() && actor->IsHidden();
+        // D9 rule 1: a finished arrow goes back to the pool (hidden, no tick) instead of being destroyed.
+        TestEqual(TEXT("the host's real arrow is finished after the hit"), watch->projectiles[0]->FilterByPredicate([](const TWeakObjectPtr<AActor>& actor){
+            const AAwakenProjectile* projectile = Cast<AAwakenProjectile>(actor.Get());
+            return projectile != nullptr && projectile->isInFlight();
         }).Num(), 0);
     });
-    once(this, session, TEXT("host shoots an arrow that survives (breakChance 0)"), [shoot](FSession& current){
+    once(this, session, TEXT("host shoots an arrow that survives (breakChance 0)"), [shoot, watch, machines](FSession& current){
+        int32 machine = 0;
+        for(UWorld* world : machines(current)){
+            const UProjectilePoolSubsystem* pool = UProjectilePoolSubsystem::get(world);
+            watch->spawnedBeforeSecondShot.Add(watch->projectiles[machine]->Num());
+            watch->pooledBeforeSecondShot.Add(pool != nullptr ? pool->countPooled(AAwakenProjectile::StaticClass()) : 0);
+            machine++;
+        }
         shoot(current, 0.0f);
     });
     step(this, session, TEXT("the surviving arrow drops one loose arrow on the host, and every guest receives it"), [watch](FSession& current){
@@ -800,6 +812,15 @@ bool FAwakenCoopArrowLaunchTest::RunTest(const FString& parameters){
                     TestEqual(TEXT("guest: the loose arrow is the host's replicated actor (D9 rule 8)"), static_cast<int32>(actor->GetLocalRole()), static_cast<int32>(ROLE_SimulatedProxy));
                 }
             }
+        }
+        // D9 rule 1: the second shot reuses what waits in each machine's pool. The host needs 2 (its arrow and its copy) and had both
+        // back after the hit. A guest's first copy may still be flying (the test block is host-only, so the copy hits nothing).
+        TestEqual(TEXT("host: still 2 projectiles spawned after the second shot (pooled)"), watch->projectiles[0]->Num(), 2);
+        for(int32 machine = 0; machine < watch->projectiles.Num() && machine < watch->spawnedBeforeSecondShot.Num(); machine++){
+            const int32 needed = machine == 0 ? 2 : 1;
+            const int32 newSpawns = watch->projectiles[machine]->Num() - watch->spawnedBeforeSecondShot[machine];
+            TestEqual(*FString::Printf(TEXT("machine %d: new spawns = what its pool could not give"), machine), newSpawns,
+                FMath::Max(0, needed - watch->pooledBeforeSecondShot[machine]));
         }
         // Clean the loose arrow up with the session.
         for(const TWeakObjectPtr<AActor>& actor : *watch->looseItems[0]){

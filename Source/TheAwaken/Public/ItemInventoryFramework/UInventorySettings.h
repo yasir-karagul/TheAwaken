@@ -47,6 +47,9 @@ public:
     // D3: past this distance from a guest the item does not exist on that guest's machine. The host always has it. Keep it above the
     // longest normal shot (the D3 minimum is open since D9 removed the arrow range).
     UPROPERTY(Config, EditAnywhere, Category = "Loose Items", meta = (ClampMin = "0", Units = "cm")) float looseItemCullDistanceCm = 6500.0f;
+    // D3 override rule 2: an item's own looseCullDistanceCm must not be below this. The data check reports it as an error; the game does
+    // not clamp it (D3: "a minimum clamp is not decided"). Starting value 50 m, the bottom of the D3 band.
+    UPROPERTY(Config, EditAnywhere, Category = "Loose Items", meta = (ClampMin = "0", Units = "cm")) float looseItemMinCullDistanceCm = 5000.0f;
     // How far in front of the player a dropped item appears.
     UPROPERTY(Config, EditAnywhere, Category = "Loose Items", meta = (ClampMin = "0")) float dropForwardDistance = 80.0f;
 

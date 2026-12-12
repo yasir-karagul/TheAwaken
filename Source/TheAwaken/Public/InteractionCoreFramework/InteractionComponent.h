@@ -5,6 +5,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameFrameworkClassTable/MessageFanOutSubsystem.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
 #include "TimerManager.h"
@@ -136,8 +137,8 @@ private:
 
     // Doc R17 9e: a scene starts or ends for this pawn's player. Registered on every machine and for every pawn (the host locks its copy of a guest's pawn).
     void onSceneMessage(FGameplayTag channel, const FS_CinematicSceneMessage& message);
-    FGameplayMessageListenerHandle sceneStartHandle;
-    FGameplayMessageListenerHandle sceneEndHandle;
+    FAwakenFanOutHandle sceneStartHandle;   // FIX-9: keyed by this pawn (the scene's player's pawn)
+    FAwakenFanOutHandle sceneEndHandle;
 
     // ---- Aim (client) and eye (host) ----
     // The aim is the one origin and direction of Doc B04 3.1, read from the camera rig. Never read the camera from anywhere else.

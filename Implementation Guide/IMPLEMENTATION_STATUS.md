@@ -588,7 +588,7 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 | K34 held life state | done; the gap is closed: a bleed-out whose hold ends stays a pending death (saved in the Session record) and resolves on the next return |
 | SIM-TEST-002/003 co-op tests | done, 9 tests |
 | FIX-22 / D11 | measured, outcome (c) |
-| FIX-9 | deferred: re-measure a collapse first |
+| FIX-9 | done: `UMessageFanOutSubsystem`, listeners keyed by actor or piece id (card item 4, the engine plugin, stays deferred) |
 | FIX-10 project-wide relevance owner | done: `URelevanceSubsystem` for players, AI and corpses on every machine (report `Implementation Guide/Reports/FIX10_Relevance_Report.md`); tuning in the editor (editor note section 14) |
 | FIX-14 serialization over frames | done: capture frame reads and copies only; `SaveGameToMemory`, CRC and bytes on the worker; files with object references serialized on the game thread over frames (`serializeBudgetMsPerFrame`). Tests `Awaken.Save.SpreadSameBytes`, `Awaken.Save.SpreadCancelMidCapture`. Report `Reports/FIX14_SaveSerializationOffCaptureFrame_Report.md` |
 | SIM-ENV-001 night minimum test | done (test fix: default curve keys) |
@@ -602,3 +602,6 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 - 2026-12-12 (FIX-10 relevance owner): build passes, 0 warnings. Coop 10/10 (new `Awaken.Coop.Relevance.Players`). Relevance 0/5, AI 0/14, Harvest 4/11, Audio 7/11 marked failed only by logged content errors (difficulty profiles, survival tuning, environment settings); no failed check in any of them.
 - 2026-12-12 (B20 Step 22): build passes, no warnings. Session Lobby 8/8 (5 new `Wire.*`), Session Handshake 6/2 as before (Modes, Pipeline: missing-content logs), Coop 9/9.
 - 2026-12-12 (merge of FIX-10, FIX-14, B20 Step 22 into `yasir`): build passes. Coop 10/10, Save 14/14, Session Lobby 8/8, Session Handshake 6/2, GameFlow 3/5, Relevance 0/5, AI 0/14, Checkpoint 4/19; no failed check anywhere (every failure is the missing-content logs).
+| D9 arrow pooling | done: `UProjectilePoolSubsystem` |
+| D3 cull distances | done in code: players 300 m, bags 80 m, item override minimum 50 m (data check); numbers still to confirm in play |
+- 2026-12-12 (FIX-9, D9 pooling, D3): build passes. Coop 10/10; Combat 3/2, Character 4/4, Interaction 7/0, Cosmetic 2/0, Equipment 1/11, Inventory 3/33, Checkpoint 4/19, Audio 7/4, all as before; no failed check.

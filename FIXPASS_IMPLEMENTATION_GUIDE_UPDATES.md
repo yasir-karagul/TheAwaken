@@ -251,3 +251,12 @@ Added the fix-pass section with 1 row:
 - `SessionLobby_B20_StepByStepImplementationGuide_TheAwaken.md`: one row in the fix-pass table (K7); a "Built (K7)" block at the end of Step 18.1; conflict 6 marked settled in section 3 and in the open questions (every file of the copy is restamped, Doc R13 3.10).
 - The section files the sessions left (`*_GuideSection.md`) were pasted in and deleted.
 
+## Added on 2026-12-12 (FIX-9, D9 pooling, D3)
+
+- `CharacterAnimation_R07_...`: 2 rows (movement, anim instance and visuals on the fan-out router).
+- `GameFrameworkClassTable_B19_...`: 3 rows (`UMessageFanOutSubsystem`, character listeners, player cull distance 300 m).
+- `InteractionCore_B18_...`: 1 row (scene listeners).
+- `CosmeticEventsEnvironment_B21_...`: 1 row (instigator cache).
+- `Combat_R03_...`: 1 row (`UProjectilePoolSubsystem`, pooled projectiles).
+- `ItemInventory_R01_...`: 1 row (override minimum data check).
+- `CheckpointRespawn_B02_...`: 1 row (bag cull distance 80 m).

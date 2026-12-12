@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameFrameworkClassTable/MessageFanOutSubsystem.h"
 #include "Animation/AnimInstance.h"
 #include "GameFramework/GameplayMessageSubsystem.h"
 #include "CharacterAnimationFramework/00Enums/E_CharacterAnimationFramework.h"
@@ -77,7 +78,8 @@ protected:
     TWeakObjectPtr<UAwakenMovementComponent> movement;
     TWeakObjectPtr<UCombatComponent> combat;
     FDelegateHandle stateHandle;
-    TArray<FGameplayMessageListenerHandle> listenerHandles;
+    TArray<FGameplayMessageListenerHandle> listenerHandles;   // the context montage subscriptions
+    TArray<FAwakenFanOutHandle> fanOutHandles;               // FIX-9: cosmetic and hold messages, keyed by this pawn
     UPROPERTY(Transient) TObjectPtr<UDA_ContextMontageMapping> contextMapping;
     // The climb set is kept after a climb ends until the dismount has started (Step 12 item 6).
     bool isWaitingForMount = false;

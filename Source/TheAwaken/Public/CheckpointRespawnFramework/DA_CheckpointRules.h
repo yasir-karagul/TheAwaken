@@ -53,8 +53,9 @@ public:
     // D2 (FIX-4, OPT-CHK-001): Sleep = dormant once placed (a bag only moves when resettled); LowRate = never dormant, bagLowRateHz.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bag") E_NetRestMode bagRestMode = E_NetRestMode::Sleep;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bag", meta = (ClampMin = "1", Units = "Hz")) float bagLowRateHz = 2.0f;
-    // D3: net cull distance of a death bag. 0 = the engine default (D3: "to be set").
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bag", meta = (ClampMin = "0", Units = "cm")) float bagCullDistanceCm = 0.0f;
+    // D3: net cull distance of a death bag. Starting value 80 m: the top of the loose-item and corpse band, since a bag is what a
+    // player walks back to find. 0 = the engine default (150 m). To be confirmed by testing like every D3 number.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bag", meta = (ClampMin = "0", Units = "cm")) float bagCullDistanceCm = 8000.0f;
 
     // The run-time data check (Doc02 19.8). Returns the errors; empty = valid.
     TArray<FString> validate() const;
