@@ -252,20 +252,48 @@ void UHUDRootWidget::feedNumbers(const FGameplayTag& elementTag, float current, 
     if(definition != nullptr && definition->Get()->visibilityRule == E_HUDVisibilityRule::WhenBelowFull){
         ruleStateByElement.Add(elementTag, current < maximum);
     }
+    if(definition != nullptr){
+        updateWarning(elementTag, definition->Get()->warnsAtFraction(current, maximum));
+    }
     refreshElement(elementTag);
 }
 
 void UHUDRootWidget::feedTier(const FGameplayTag& elementTag, int32 tier){
     UHUDElementWidget* element = findElement(elementTag);
-    if(element != nullptr){
-        element->onTierChanged(tier);
+    if(element == nullptr){
+        return;
+    }
+    element->onTierChanged(tier);
+
+    const TObjectPtr<UDA_HUDElement>* definition = definitions.Find(elementTag);
+    if(definition != nullptr){
+        updateWarning(elementTag, definition->Get()->warnsAtTier(tier));
     }
 }
 
 void UHUDRootWidget::feedArmor(bool equipped, float wearFraction){
     UHUDElementWidget* element = findElement(T_UI_HUD_ExternalArmor);
+    if(element == nullptr){
+        return;
+    }
+    element->onArmorChanged(equipped, wearFraction);
+
+    const TObjectPtr<UDA_HUDElement>* definition = definitions.Find(T_UI_HUD_ExternalArmor);
+    if(definition != nullptr){
+        updateWarning(T_UI_HUD_ExternalArmor, equipped && definition->Get()->warnsAtFraction(wearFraction, 1.0f));
+    }
+}
+
+// Tells an element only when its warning state changes, so the Blueprint is not called on every message.
+void UHUDRootWidget::updateWarning(const FGameplayTag& elementTag, bool warning){
+    const bool* known = warningState.Find(elementTag);
+    if(known != nullptr && *known == warning){
+        return;
+    }
+    warningState.Add(elementTag, warning);
+    UHUDElementWidget* element = findElement(elementTag);
     if(element != nullptr){
-        element->onArmorChanged(equipped, wearFraction);
+        element->onWarningChanged(warning);
     }
 }
 

@@ -9,6 +9,7 @@
 #include "UIHUDSettingsFramework/LocalUIManager.h"
 #include "UIHUDSettingsFramework/AwakenUISettings.h"
 #include "UIHUDSettingsFramework/DA_UIConfig.h"
+#include "UIHUDSettingsFramework/DA_HUDElement.h"
 #include "UIHUDSettingsFramework/00Enums/E_UIHUDSettingsFramework.h"
 #include "UIHUDSettingsFramework/01Structs/S_UIHUDSettingsFramework.h"
 
@@ -172,6 +173,41 @@ bool FAwakenUINoticeQueueTest::RunTest(const FString& parameters){
     }
 
     manager->Deinitialize();
+    return true;
+}
+
+
+// ---------------------------------------------------------------------------
+// Awaken.UI.HUDWarningState
+// The warning state of a HUD element (Step 7.7, D-74): a fraction warns at or below its limit, a tier warns
+// at its limit or worse, and an asset left at the defaults never warns (older assets keep their look).
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAwakenUIHUDWarningStateTest, "Awaken.UI.HUDWarningState", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FAwakenUIHUDWarningStateTest::RunTest(const FString& Parameters){
+    UDA_HUDElement* element = NewObject<UDA_HUDElement>(GetTransientPackage());
+
+    // Defaults: never warns.
+    TestFalse(TEXT("default fraction never warns, even at zero"), element->warnsAtFraction(0.0f, 100.0f));
+    TestFalse(TEXT("default tier never warns, even at a high tier"), element->warnsAtTier(10));
+
+    // Fractions (health, stamina, armor wear).
+    element->warningFraction = 0.25f;
+    TestFalse(TEXT("above the limit does not warn"), element->warnsAtFraction(26.0f, 100.0f));
+    TestTrue(TEXT("at the limit warns"), element->warnsAtFraction(25.0f, 100.0f));
+    TestTrue(TEXT("below the limit warns"), element->warnsAtFraction(10.0f, 100.0f));
+    TestTrue(TEXT("empty warns"), element->warnsAtFraction(0.0f, 100.0f));
+    TestFalse(TEXT("a zero maximum never warns (no divide by zero)"), element->warnsAtFraction(0.0f, 0.0f));
+    TestTrue(TEXT("armor wear is passed as a fraction over 1"), element->warnsAtFraction(0.2f, 1.0f));
+    TestFalse(TEXT("full armor wear does not warn"), element->warnsAtFraction(1.0f, 1.0f));
+
+    // Tiers (hunger, thirst).
+    element->warningTier = 2;
+    TestFalse(TEXT("a better tier does not warn"), element->warnsAtTier(1));
+    TestTrue(TEXT("the limit tier warns"), element->warnsAtTier(2));
+    TestTrue(TEXT("a worse tier warns"), element->warnsAtTier(3));
+    element->warningTier = 0;
+    TestTrue(TEXT("a zero tier limit warns from the first tier"), element->warnsAtTier(0));
     return true;
 }
 

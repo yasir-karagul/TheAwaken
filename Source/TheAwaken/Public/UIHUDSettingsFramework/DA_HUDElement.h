@@ -38,5 +38,18 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     FGameplayTag hideWhenMeterOffTag;
 
+    // The warning state (D-74, PROPOSED values). Data, so no widget decides a number (Doc00 2.7).
+    // warningFraction: health, stamina and armor wear warn at or below this fraction (0 = never warns).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    float warningFraction = 0.0f;
+
+    // warningTier: hunger and thirst warn at this tier or worse (-1 = never warns).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    int32 warningTier = -1;
+
+    // The two warning rules, kept beside their numbers so they can be tested without a world (UITests).
+    bool warnsAtFraction(float current, float maximum) const;
+    bool warnsAtTier(int32 tier) const;
+
     virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

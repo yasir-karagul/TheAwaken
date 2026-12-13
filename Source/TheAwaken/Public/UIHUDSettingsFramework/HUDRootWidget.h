@@ -81,6 +81,7 @@ private:
     void refreshArmor();
     void refreshElement(const FGameplayTag& elementTag);
     void refreshAll();
+    void updateWarning(const FGameplayTag& elementTag, bool warning);
     void trackNames();
     void clearNameTags();
     void hideChatBox();
@@ -98,6 +99,7 @@ private:
     TMap<int32, FString> shownNames;
     TMap<FGameplayTag, bool> ruleStateByElement;
     TSet<FGameplayTag> metersOff;
+    TMap<FGameplayTag, bool> warningState;
     bool hiddenBySetting = false;
     bool hiddenByContext = false;
     bool promptSuppressed = false;

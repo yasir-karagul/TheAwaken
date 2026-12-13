@@ -17,6 +17,14 @@ FPrimaryAssetId UDA_UIScreenRegistry::GetPrimaryAssetId() const{
     return FPrimaryAssetId(FPrimaryAssetType("UIScreenRegistry"), GetFName());
 }
 
+bool UDA_HUDElement::warnsAtFraction(float current, float maximum) const{
+    return warningFraction > 0.0f && maximum > 0.0f && (current / maximum) <= warningFraction;
+}
+
+bool UDA_HUDElement::warnsAtTier(int32 tier) const{
+    return warningTier >= 0 && tier >= warningTier;
+}
+
 FPrimaryAssetId UDA_HUDElement::GetPrimaryAssetId() const{
     return FPrimaryAssetId(FPrimaryAssetType("UIHUDElement"), GetFName());
 }
