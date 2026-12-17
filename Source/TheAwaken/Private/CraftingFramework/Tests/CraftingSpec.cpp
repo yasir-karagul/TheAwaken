@@ -191,9 +191,9 @@ void FCraftingSpec::Define(){
         });
     });
 
-    // ---- Doc B22 "Extra item refusal" (tier 1) ----
-    Describe("Extra item refusal", [this](){
-        It("stick, rock and spear: hatchling and spear upgrade are white, and the server refuses a white one", [this](){
+    // ---- Doc B22 "Extra item refusal" (tier 1), changed: extra items no longer block a craft ----
+    Describe("Extra items do not block", [this](){
+        It("stick, rock and spear: hatchling and spear upgrade are green, and the spear stays staged after the craft", [this](){
             FInventoryTestFixture fixture;
             addExampleContent(fixture);
             AInventoryTestPlayerState* player = nullptr;
@@ -207,14 +207,13 @@ void FCraftingSpec::Define(){
             crafting->stageIngredient(item(TEXT("Spear")), 1);
 
             const TArray<FS_AvailableRecipeOption> list = crafting->getAvailableRecipes();
-            TestTrue(TEXT("hatchling is white"), hasState(list, TEXT("Hatchling"), E_RecipeListState::ExtraItems));
-            TestTrue(TEXT("spear upgrade is white"), hasState(list, TEXT("SpearUpgrade"), E_RecipeListState::ExtraItems));
-            TestTrue(TEXT("arrow is red: red wins over white"), hasState(list, TEXT("Arrow"), E_RecipeListState::Missing));
-            const FS_AvailableRecipeOption* hatchling = findOption(list, TEXT("Hatchling"));
-            TestTrue(TEXT("the extra item is named"), hatchling != nullptr && hatchling->extraItems.Contains(FName(TEXT("Spear"))));
-            // A client that claims the button was green sends the same request: the server checks again.
-            TestTrue(TEXT("refused with ExtraIngredients"), crafting->requestCraft(TEXT("Hatchling")).failReason == T_Crafting_FailReason_ExtraIngredients);
-            TestEqual(TEXT("nothing was made"), bag->getTotalQuantity(TEXT("Hatchling")), 0);
+            TestTrue(TEXT("hatchling is green"), hasState(list, TEXT("Hatchling"), E_RecipeListState::Craftable));
+            TestTrue(TEXT("spear upgrade is green"), hasState(list, TEXT("SpearUpgrade"), E_RecipeListState::Craftable));
+            TestTrue(TEXT("arrow is red"), hasState(list, TEXT("Arrow"), E_RecipeListState::Missing));
+            // The spear is not an ingredient of the hatchling: it does not block the craft and it is not consumed.
+            TestTrue(TEXT("the craft is accepted"), crafting->requestCraft(TEXT("Hatchling")).succeeded());
+            TestEqual(TEXT("the hatchling was made"), bag->getTotalQuantity(TEXT("Hatchling")), 1);
+            TestEqual(TEXT("the spear is still staged"), crafting->getStagedQuantities().FindRef(FName(TEXT("Spear"))), 1);
         });
     });
 

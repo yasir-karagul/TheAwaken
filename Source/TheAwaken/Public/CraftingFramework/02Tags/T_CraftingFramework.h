@@ -11,13 +11,12 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_SessionOpened);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_ItemCrafted);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_SessionClosed);
 
-// ---- Refusal reasons (R02 §5). The last three are PROPOSED names in the spec ----
+// ---- Refusal reasons (R02 §5). The last two are PROPOSED names in the spec ----
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_StationRequired);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_BlueprintLocked);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_InsufficientStaged);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_BagRequired);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_CraftInProgress);
-UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_ExtraIngredients);
 
 // ---- Tags OWNED BY ANOTHER FRAMEWORK, referenced here (see the stub register, CR9.8) ----
 // TEMPORARY duplicates: remove the definitions here when the owner's tag header exists and include that header instead.

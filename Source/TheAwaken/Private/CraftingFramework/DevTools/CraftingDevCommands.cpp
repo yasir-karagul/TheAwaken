@@ -58,7 +58,7 @@ namespace{
     }
 
     const TCHAR* stateName(E_RecipeListState state){
-        return state == E_RecipeListState::Craftable ? TEXT("GREEN") : (state == E_RecipeListState::ExtraItems ? TEXT("WHITE") : TEXT("RED"));
+        return state == E_RecipeListState::Craftable ? TEXT("GREEN") : TEXT("RED");
     }
 
     void logList(UWorld* world, const UCraftingComponent* crafting){
@@ -71,9 +71,6 @@ namespace{
             }
             if(option.isStationMissing){
                 detail += TEXT(" needs its station;");
-            }
-            for(const FName& extra : option.extraItems){
-                detail += FString::Printf(TEXT(" extra %s;"), *extra.ToString());
             }
             CRAFTING_LOG(Log, world, "   %-5s %s (x%d)%s", stateName(option.state), *option.recipeId.ToString(), option.maxCraftableCount, *detail);
         }
@@ -110,7 +107,7 @@ namespace{
     }
 
     // The situation most likely to break (Doc B22 §3.10): a full crafting area. Everything that can be staged is staged,
-    // so the list holds every recipe the bag touches: the cap, the order and the white entries all show at once.
+    // so the list holds every recipe the bag touches: the cap and the order both show at once.
     void stageAllCommand(const TArray<FString>& arguments, UWorld* world){
         APlayerState* player = resolvePlayer(world, arguments);
         UCraftingComponent* crafting = UCraftingComponent::findFor(player);

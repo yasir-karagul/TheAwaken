@@ -383,9 +383,6 @@ FS_InventoryResult UCraftingComponent::requestCraft(FName recipeId){
     if(option.state == E_RecipeListState::Missing){
         return refusal(T_Crafting_FailReason_InsufficientStaged);
     }
-    if(option.state == E_RecipeListState::ExtraItems){
-        return refusal(T_Crafting_FailReason_ExtraIngredients);
-    }
 
     // Everything checked. The craft is running from here; nothing is consumed until it completes.
     sessionState.activeRecipeId = recipeId;

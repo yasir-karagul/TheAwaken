@@ -18,7 +18,7 @@ public:
     // ---- queries: the rule of R02 3.4, with no state of their own (K3) ----
     // The state of ONE recipe for these staged items and these station tags. It does not look at the blueprint.
     static FS_AvailableRecipeOption evaluateRecipe(const UDA_CraftingRecipe& recipe, const TMap<FName, int32>& stagedQuantities, const FGameplayTagContainer& stationTags);
-    // The capped, ordered craft button list: green, then white, then red. Locked recipes are left out.
+    // The capped, ordered craft button list: green, then red. Locked recipes are left out.
     static TArray<FS_AvailableRecipeOption> buildRecipeList(const UObject* worldContext, const TMap<FName, int32>& stagedQuantities, const FGameplayTagContainer& stationTags);
 
     // ---- for other frameworks (CR7.3) ----

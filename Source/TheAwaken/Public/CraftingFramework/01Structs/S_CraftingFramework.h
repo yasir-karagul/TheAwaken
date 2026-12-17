@@ -39,8 +39,6 @@ struct FS_AvailableRecipeOption{
     // True when the recipe needs a station and the player is not at one that matches. The hover card then
     // shows the text key UI.Crafting.NeedsStation.
     UPROPERTY(BlueprintReadOnly) bool isStationMissing = false;
-    // The staged item types the recipe does not use.
-    UPROPERTY(BlueprintReadOnly) TArray<FName> extraItems;
     // How many times the staged items would make it. Data: the screen does not have to show it.
     UPROPERTY(BlueprintReadOnly) int32 maxCraftableCount = 0;
 

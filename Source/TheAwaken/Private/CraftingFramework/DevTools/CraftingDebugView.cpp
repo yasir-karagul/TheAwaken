@@ -41,8 +41,8 @@ namespace{
                     GEngine->AddOnScreenDebugMessage(messageKey++, 0.3f, FColor::White, FString::Printf(TEXT("   staged %s x%d"), *staged.Key.ToString(), staged.Value));
                 }
                 for(const FS_AvailableRecipeOption& option : crafting->getAvailableRecipes()){
-                    const FColor colour = option.state == E_RecipeListState::Craftable ? FColor::Green : (option.state == E_RecipeListState::ExtraItems ? FColor::White : FColor::Red);
-                    GEngine->AddOnScreenDebugMessage(messageKey++, 0.3f, colour, FString::Printf(TEXT("   [%s] missing %d, extra %d%s"), *option.recipeId.ToString(), option.getMissingCount(), option.extraItems.Num(), option.isStationMissing ? TEXT(", needs station") : TEXT("")));
+                    const FColor colour = option.state == E_RecipeListState::Craftable ? FColor::Green : FColor::Red;
+                    GEngine->AddOnScreenDebugMessage(messageKey++, 0.3f, colour, FString::Printf(TEXT("   [%s] missing %d%s"), *option.recipeId.ToString(), option.getMissingCount(), option.isStationMissing ? TEXT(", needs station") : TEXT("")));
                 }
             }
         }
