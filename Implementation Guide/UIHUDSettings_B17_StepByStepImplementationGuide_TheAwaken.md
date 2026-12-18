@@ -1952,7 +1952,7 @@ Every screen Blueprint shows text through these two functions (or through the se
 
 ### Step 6.2 — The text keys this framework needs
 
-All keys live in `ST_UI` (screen titles, buttons, notices) or `ST_Reasons` (refusals), owned by Doc R10. Confirmed or listed by R10 already: `UI.SlotList.NeverSaved`, `UI.Coop.SaveNote` (with the argument Minutes), `Reason.Interaction.BagFull`, `UI.Crafting.DropHere`, `UI.Crafting.NeedsStation`, `Reason.Crafting.ExtraIngredients`, `UI.Inventory.Page.Weapons`, `.Tools`, `.Consumables`, `.Materials`, `.Others`, `UI.Inventory.Hover.Specs`, `UI.Inventory.Hover.Durability`, `Reason.Inventory.CannotOpenHere`, and the four sleep reasons `Reason.Time.WindowClosed`, `NotCounted`, `InScene`, `SkipRunning`.
+All keys live in `ST_UI` (screen titles, buttons, notices) or `ST_Reasons` (refusals), owned by Doc R10. Confirmed or listed by R10 already: `UI.SlotList.NeverSaved`, `UI.Coop.SaveNote` (with the argument Minutes), `Reason.Interaction.BagFull`, `UI.Crafting.DropHere`, `UI.Crafting.NeedsStation`, `UI.Inventory.Page.Weapons`, `.Tools`, `.Consumables`, `.Materials`, `.Others`, `UI.Inventory.Hover.Specs`, `UI.Inventory.Hover.Durability`, `Reason.Inventory.CannotOpenHere`, and the four sleep reasons `Reason.Time.WindowClosed`, `NotCounted`, `InScene`, `SkipRunning`.
 
 **GUIDE CHOICE (PROPOSED), the keys for the notice lines** (R10 names none; the wording is the designer's): `UI.Notice.SaveSucceeded`, `UI.Notice.SaveFailed`, `UI.Notice.ItemDidNotFit`, `UI.Notice.ItemsDidNotFit` (plural, with `{Count}`), `UI.Notice.Unlocked`, `UI.Notice.UnlockedMany` (with `{Count}`), `UI.Notice.WorldOlderThanCharacter`. Plural keys are owned by R10 (B17 3.8). Ask the designer for the English wording and have it added to `ST_UI`; never write the text into code.
 
@@ -2824,8 +2824,8 @@ B17 3.11, designer-confirmed: typing a message is a **Screen-stack entry opened 
 - **No dragging to reposition.** Dragging exists **only** from the bag into the crafting area; **Alt + click** also stages. One drag or Alt+click stages **one unit**; **Shift** stages the whole stack. **On a gamepad there is no drag:** a focused slot plus a button does the same as Alt+click (Step 11.8, PROPOSED, D-33).
 - **Staged widget:** a separate panel (own frame and background) at the bottom of the crafting side, showing what is staged as small 3D piles in their own premade slots, organised by category; **only the staged items of the open page's category** show. PROPOSED: a small mark on every page tab that holds staged items. Clicking a staged item returns one unit, Shift+click the whole staged stack.
 - **Crafting area:** a dashed empty drop zone; it does **not** show the result. The crafted item goes to its own slot in the bag. Empty state: a plus sign and the key `UI.Crafting.DropHere`.
-- **Craft buttons** (a list instead of a recipe menu): green (nothing missing, nothing extra), white (nothing missing, but an unused item type in the area), red (something missing, an ingredient quantity or the station). **A second cue** (a check mark on green, a lock on red) so colour is not the only cue. Only green is pressable and crafts one recipe's worth. At most **15** entries (data); green and white always listed, red fills the rest; the list scrolls if green and white alone exceed the cap; order: green, white, then red with the fewest missing first; a locked blueprint is never listed; a station recipe is red away from the station.
-- **Recipe hover card:** the result's name and its ingredient icons with count badges; for red the missing ingredients are highlighted, for white the extra item is highlighted. PROPOSED: the card names the category of the extra or missing item; the station line uses `UI.Crafting.NeedsStation`.
+- **Craft buttons** (a list instead of a recipe menu): green (nothing missing), red (something missing, an ingredient quantity or the station). An item type in the area that the recipe does not use does not matter: it stays staged and is not consumed (Doc R02, changed 2026-12-17: the white state was removed). **A second cue** (a check mark on green, a lock on red) so colour is not the only cue. Only green is pressable and crafts one recipe's worth. At most **15** entries (data); green always listed, red fills the rest; the list scrolls if the greens alone exceed the cap; order: green, then red with the fewest missing first; a locked blueprint is never listed; a station recipe is red away from the station.
+- **Recipe hover card:** the result's name and its ingredient icons with count badges; for red the missing ingredients are highlighted. PROPOSED: the card names the category of the missing item; the station line uses `UI.Crafting.NeedsStation`.
 - **Crafting session:** exists only from the first staged ingredient until the bag closes; **closing returns every staged item** (Doc R02 3.8). The screen shows the result on `Crafting.ItemCrafted`.
 - **Local presentation only.** Opening the bag is **not replicated**: no state, no montage, no network message. Other players see the character as it was. The held item is hidden locally while the bag is open, and the server still treats the player as holding it.
 
@@ -3032,7 +3032,7 @@ Create (all Blueprint children of `UScreenBaseWidget` or `UCommonUserWidget`):
 | `WBP_RecipeHoverCard` | The recipe card |
 | `WBP_ItemHoverCard` | The item card |
 
-Data flow: **read** the bag's contents from Doc R01's inventory query, **follow** `Hotbar.Changed`, `Crafting.SessionOpened`, `SessionClosed`, `ItemCrafted` (and R01's inventory change message), and **send requests** (assign to hotbar, discard stack, wear, stage one, stage stack, unstage, craft) to R01 and R02. Every one is validated on the host. A refused request returns a reason tag shown as a line (for example `Reason.Crafting.ExtraIngredients`).
+Data flow: **read** the bag's contents from Doc R01's inventory query, **follow** `Hotbar.Changed`, `Crafting.SessionOpened`, `SessionClosed`, `ItemCrafted` (and R01's inventory change message), and **send requests** (assign to hotbar, discard stack, wear, stage one, stage stack, unstage, craft) to R01 and R02. Every one is validated on the host. A refused request returns a reason tag shown as a line (for example `Reason.Interaction.BagFull`).
 
 ### Step 11.6 — 3D piles (implementation hint, PROPOSED)
 
@@ -5868,7 +5868,7 @@ Messages this framework **sends or owns**: `UI.Request.OpenScreen`, `UI.Request.
 | Key | Table | Status |
 |---|---|---|
 | `UI.SlotList.NeverSaved`, `UI.Coop.SaveNote`, `Reason.Interaction.BagFull` | ST_UI / ST_Reasons | Approved (Index A100) |
-| `UI.Crafting.DropHere`, `UI.Crafting.NeedsStation`, `Reason.Crafting.ExtraIngredients` | ST_UI / ST_Reasons | PROPOSED (Index A115) |
+| `UI.Crafting.DropHere`, `UI.Crafting.NeedsStation` | ST_UI | PROPOSED (Index A115). `Reason.Crafting.ExtraIngredients` was dropped with Doc R02's white state (2026-12-17) |
 | `UI.Inventory.Page.Weapons / Tools / Consumables / Materials / Others`, `UI.Inventory.Hover.Specs`, `UI.Inventory.Hover.Durability`, `Reason.Inventory.CannotOpenHere` | ST_UI / ST_Reasons | PROPOSED (Index A115); the refusal wording is the designer's |
 | `Reason.Time.WindowClosed / NotCounted / InScene / SkipRunning` | ST_Reasons | PROPOSED (R12-IG6) |
 | `UI.Notice.SaveSucceeded / SaveFailed / ItemDidNotFit / ItemsDidNotFit / Unlocked / UnlockedMany / WorldOlderThanCharacter` | ST_UI | **GUIDE CHOICE (PROPOSED)** names; wording is the designer's |

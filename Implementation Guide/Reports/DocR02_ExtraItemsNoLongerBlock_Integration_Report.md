@@ -27,10 +27,12 @@ Now: only what is missing decides the state. A staged item type the recipe does 
 - Editor Development build: passes, no warnings (`-MaxParallelActions=2`).
 - `Automation RunTests Awaken.Crafting`, headless, logged content errors not counted: **14/14 pass**, including the rewritten test.
 
-## 4. Open (documents)
+## 4. Guides updated (2026-12-18)
 
-These guides still describe the white state and the refusal. They are specs, so they were not edited here:
-- `Crafting_R02_StepByStepImplementationGuide_TheAwaken.md` (3.4, §5, §6)
-- `Localization_R10_...` line 1326: the `Reason.Crafting.ExtraIngredients` row. Its string-table entry should not be added.
-- `UIHUDSettings_B17_...` lines 1955, 3035, 5871: the reason key is listed for the crafting screen, and the white button colour should be dropped from the screen design.
-- The status file's R02 test log (2026-11) describes the old behaviour. It is kept as history.
+- `Crafting_R02_...`:
+  - The overview, K5, the rules table (with a dated change note), the worked table and the hover-card handoff are rewritten.
+  - The refusal table, the test tables, the manual two-player step 6, the coverage table, Appendix B and the open questions are updated.
+  - Every code listing (enum, struct, tags, `UBFL_Crafting`, `requestCraft`, the dev commands, the debug view, the spec) now matches the source.
+- `Localization_R10_...` 10.5: the `CraftingExtraIngredients` row is removed, with a note that `Reason.Crafting.ExtraIngredients` is not added to `ST_Reasons`.
+- `UIHUDSettings_B17_...`: the craft buttons are two states (green, red); the list rule, the hover card (no extra-item highlight), the key lists and the data-flow example are updated.
+- Still to do outside these guides: remove `Crafting.FailReason.ExtraIngredients` from the Tag Registry (R02 Appendix B says so). The status file's R02 test log (2026-11) describes the old behaviour and is kept as history.

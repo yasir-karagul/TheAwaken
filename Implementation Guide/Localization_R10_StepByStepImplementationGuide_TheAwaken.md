@@ -1323,12 +1323,13 @@ Content Browser > Miscellaneous > **Data Table**, row structure `S_ReasonTextRow
 | --- | --- | --- |
 | `InteractionBagFull` | `Interaction.FailReason.BagFull` | `Reason.Interaction.BagFull` |
 | `InventoryCannotOpenHere` | `Inventory.FailReason.CannotOpenHere` | `Reason.Inventory.CannotOpenHere` |
-| `CraftingExtraIngredients` | `Crafting.FailReason.ExtraIngredients` | `Reason.Crafting.ExtraIngredients` |
 | `LocalizationUnknownCulture` | `Localization.FailReason.UnknownCulture` | `Reason.Localization.UnknownCulture` |
 | `TimeWindowClosed` | `Time.FailReason.WindowClosed` | `Reason.Time.WindowClosed` |
 | `TimeNotCounted` | `Time.FailReason.NotCounted` | `Reason.Time.NotCounted` |
 | `TimeInScene` | `Time.FailReason.InScene` | `Reason.Time.InScene` |
 | `TimeSkipRunning` | `Time.FailReason.SkipRunning` | `Reason.Time.SkipRunning` |
+
+There is no `CraftingExtraIngredients` row any more: Doc R02's `Crafting.FailReason.ExtraIngredients` was removed on 2026-12-17 (an unused staged item no longer blocks a craft), so `Reason.Crafting.ExtraIngredients` is not added to `ST_Reasons` either.
 
 `Localization.FailReason.MissingKey` has no row on purpose. It is development-only and never shown to a player (Step 4). `Time.FailReason.NotAuthority` has no row either: R12-IG6 says it is never shown.
 

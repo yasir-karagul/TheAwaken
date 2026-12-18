@@ -28,7 +28,7 @@ Companion to: *TheAwaken_DocR02_CraftingFramework_ReworkSpec* (the spec wins on 
 6. Placeholders are the same as in R01: `AWAKEN_API` is the module export macro and `Awaken` the module name.
 7. A later section sometimes adds members to a class an earlier section created. Those places say **Header additions** and show only the new lines; the earlier code stays as it is.
 
-**What this framework is, in six sentences.** A recipe is a data asset: some ingredients, one output, and optionally a station and an unlock it needs. The player opens the bag and *stages* ingredients; a staged item never leaves the bag, it is only reserved (Doc R01). From what is staged the game builds a list of craft buttons, one per recipe that uses at least one staged item: green (can be made now), white (nothing missing, but something extra is staged) or red (something is missing). Pressing a green button plays a short animation, then the server consumes exactly one recipe's worth of the reserved ingredients and grants the output with `grantOrDrop`. The session starts at the first staged ingredient and ends when the bag closes, or when the player is Downed, dies, leaves, is locked in a scene, or the station is lost; everything still staged is simply available again. Nothing about crafting is ever saved.
+**What this framework is, in six sentences.** A recipe is a data asset: some ingredients, one output, and optionally a station and an unlock it needs. The player opens the bag and *stages* ingredients; a staged item never leaves the bag, it is only reserved (Doc R01). From what is staged the game builds a list of craft buttons, one per recipe that uses at least one staged item: green (nothing missing: can be made now) or red (something is missing). A staged item the recipe does not use does not matter: it stays staged and is not consumed. Pressing a green button plays a short animation, then the server consumes exactly one recipe's worth of the reserved ingredients and grants the output with `grantOrDrop`. The session starts at the first staged ingredient and ends when the bag closes, or when the player is Downed, dies, leaves, is locked in a scene, or the station is lost; everything still staged is simply available again. Nothing about crafting is ever saved.
 
 ---
 
@@ -60,7 +60,7 @@ R02 is a complete specification of the rules, but it leaves the mechanics of sev
 | K2 | "Its length is the whole crafting time" (R02 3.1), but the server is the craft timer (R02 §8) and must not load an animation to learn a number | One more recipe field, `craftSeconds`. The server waits that long. It must equal the length of the animation behind `animationTag`; Doc R07's data check compares the two | A timer needs a number that exists without Doc R07. `0` means "at once", which is also what makes automated tests exact |
 | K3 | Where the craft button list is worked out | One pure function, `UBFL_Crafting::buildRecipeList(staged, stationTags)`. The server calls it to check a request; the owning client calls the **same** function to draw the buttons from its replicated bag | R02 §8: "the colours can be worked out on the client". One function means the screen and the server can never disagree about the rule, only about stale data, and then the server wins |
 | K4 | How the staged quantities are read | From the bag entries' `reservedQuantity` (R01 replicates it to the owner). No second list is kept | R02 3.3: "the data it shows already exists: the reserved quantity". A player has one session, so everything reserved in their bag belongs to it |
-| K5 | "Reds are ordered by fewest missing things first" (R02 3.4): what counts as one thing | Every missing unit counts 1 and a missing station counts 1. Ties, and the order inside green and inside white, are by recipe id | A stable order: the list must not shuffle while the player stages |
+| K5 | "Reds are ordered by fewest missing things first" (R02 3.4): what counts as one thing | Every missing unit counts 1 and a missing station counts 1. Ties, and the order inside green, are by recipe id | A stable order: the list must not shuffle while the player stages |
 | K6 | What a station is in code. Doc B01 owns the piece and Doc B18 the lock, and neither exists yet | `UCraftingStationComponent`, owned by this framework. Any actor that carries it is a crafting station: it declares its `Station.*` tags, has a stable id and holds the Exclusive lock as one replicated flag | The same pattern as R01's `UContainerComponent`. Building adds the component to its table and forge pieces; B18's interaction calls one function. No seam and no stub actor registry |
 | K7 | How the server learns that the bag closed. Opening the bag is local and never replicated (Doc B17 3.6, S12b-D10) | A request, `serverCloseBag`, that the bag screen sends when it closes. It ends the session and frees the station | The server cannot see a local screen. If a client never sends it, its own items stay reserved until it leaves; nobody else is affected |
 | K8 | A station opened, but nothing staged yet. The session starts only at the first staged ingredient (R02 3.2), yet station recipes must already be listed "normal" | A *station context* separate from the session: `enterStation` locks the station and replicates its tags to the owner; the first `stageIngredient` then opens the session with that station | Both sentences of R02 3.2 stay true |
@@ -282,12 +282,12 @@ Folder tree, log helper, settings and the services skeleton exist. Nothing is ex
 #include "CoreMinimal.h"
 #include "E_CraftingFramework.generated.h"
 
-// R02 3.4, §6 (names PROPOSED, Index A115). The three states of a craft button.
+// R02 3.4, §6 (names PROPOSED, Index A115). The two states of a craft button.
+// A staged item type the recipe does not use does not matter any more: it stays staged and is not consumed.
 UENUM(BlueprintType)
 enum class E_RecipeListState : uint8{
-    Craftable,     // green: nothing missing, nothing extra. The only state that can be pressed
-    ExtraItems,    // white: nothing missing, but an item type the recipe does not use is staged
-    Missing        // red: an ingredient quantity or the station is missing. Red wins over white
+    Craftable,     // green: nothing missing. The only state that can be pressed
+    Missing        // red: an ingredient quantity or the station is missing
 };
 
 // R02 3.8: why a session ended (K11). The screen uses it to choose its notice.
@@ -345,8 +345,6 @@ struct FS_AvailableRecipeOption{
     // True when the recipe needs a station and the player is not at one that matches. The hover card then
     // shows the text key UI.Crafting.NeedsStation.
     UPROPERTY(BlueprintReadOnly) bool isStationMissing = false;
-    // The staged item types the recipe does not use.
-    UPROPERTY(BlueprintReadOnly) TArray<FName> extraItems;
     // How many times the staged items would make it. Data: the screen does not have to show it.
     UPROPERTY(BlueprintReadOnly) int32 maxCraftableCount = 0;
 
@@ -429,13 +427,12 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_SessionOpened);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_ItemCrafted);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_SessionClosed);
 
-// ---- Refusal reasons (R02 §5). The last three are PROPOSED names in the spec ----
+// ---- Refusal reasons (R02 §5). The last two are PROPOSED names in the spec ----
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_StationRequired);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_BlueprintLocked);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_InsufficientStaged);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_BagRequired);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_CraftInProgress);
-UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Crafting_FailReason_ExtraIngredients);
 
 // ---- Cosmetic events (R02 amendment A89; the Tag Registry names R02 as their owner) ----
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Craft_Started);
@@ -462,7 +459,6 @@ UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_BlueprintLocked, "Crafting.FailReas
 UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_InsufficientStaged, "Crafting.FailReason.InsufficientStaged");
 UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_BagRequired, "Crafting.FailReason.BagRequired");
 UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_CraftInProgress, "Crafting.FailReason.CraftInProgress");
-UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_ExtraIngredients, "Crafting.FailReason.ExtraIngredients");
 
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Craft_Started, "Cosmetic.Event.Craft.Started");
 UE_DEFINE_GAMEPLAY_TAG(T_Cosmetic_Event_Craft_Finished, "Cosmetic.Event.Craft.Finished");
@@ -1093,13 +1089,14 @@ Create these `DA_CraftingRecipe` assets in `Content/Awaken/Recipes/`. The names 
 | --- | --- |
 | A recipe is listed only if it uses **at least one staged item type**. An empty crafting area gives an empty list | 3.4, S12-P1 |
 | A recipe whose blueprint is locked is **never** listed, even when the staged items would fully satisfy it | 3.4, 3.9, S12-D6 |
-| **Green** (`Craftable`): nothing missing and nothing staged that the recipe does not use. Extra *quantity* of an item it does use is fine | 3.4 |
-| **White** (`ExtraItems`): nothing missing, but at least one staged item type the recipe does not use | 3.4 |
-| **Red** (`Missing`): an ingredient quantity or the required station is missing. **Red wins over white** | 3.4 |
+| **Green** (`Craftable`): nothing missing. Extra *quantity* of an item it uses is fine, and so is a staged item type it does not use: that item stays staged and is not consumed | 3.4 (changed 2026-12-17, see below) |
+| **Red** (`Missing`): an ingredient quantity or the required station is missing | 3.4 |
 | A recipe that needs a station is red away from the station and normal next to it | 3.4, 3.9 |
-| Every green and every white is always listed. Reds fill the remaining places up to the cap (15, data). If green and white alone reach the cap, all of them are listed and **no** red is shown | 3.4, S12-D6, S12-P9 |
-| Order: green, then white, then red. Reds by fewest missing things first | 3.4 |
+| Every green is always listed. Reds fill the remaining places up to the cap (15, data). If the greens alone reach the cap, all of them are listed and **no** red is shown | 3.4, S12-D6, S12-P9 |
+| Order: green, then red. Reds by fewest missing things first | 3.4 |
 | Recipes are never merged: one button per recipe | 3.4, S12-P7 |
+
+**Change, 2026-12-17 (Mohamed, integrated on `yasir`):** the spec's third state, **white** (nothing missing, but an item type the recipe does not use is staged, refused with `Crafting.FailReason.ExtraIngredients`), was removed. The `ExtraItems` state, the `extraItems` field and the `ExtraIngredients` refusal no longer exist. A player can leave other items in the crafting area while crafting; only the recipe's own ingredients are consumed.
 
 Decision K3 makes these two functions the **only** place the rule exists. The server uses them to accept or refuse a request (Section 6); the owning client uses them to colour the buttons.
 
@@ -1126,7 +1123,7 @@ public:
     // ---- queries: the rule of R02 3.4, with no state of their own (K3) ----
     // The state of ONE recipe for these staged items and these station tags. It does not look at the blueprint.
     static FS_AvailableRecipeOption evaluateRecipe(const UDA_CraftingRecipe& recipe, const TMap<FName, int32>& stagedQuantities, const FGameplayTagContainer& stationTags);
-    // The capped, ordered craft button list: green, then white, then red. Locked recipes are left out.
+    // The capped, ordered craft button list: green, then red. Locked recipes are left out.
     static TArray<FS_AvailableRecipeOption> buildRecipeList(const UObject* worldContext, const TMap<FName, int32>& stagedQuantities, const FGameplayTagContainer& stationTags);
 };
 ```
@@ -1159,22 +1156,13 @@ FS_AvailableRecipeOption UBFL_Crafting::evaluateRecipe(const UDA_CraftingRecipe&
     // A station recipe is red away from the station (R02 3.9).
     option.isStationMissing = recipe.requiredStationTag.IsValid() && !stationTags.HasTag(recipe.requiredStationTag);
 
-    // What is staged that the recipe does not use. Extra QUANTITY of a used item is not an extra item.
-    for(const TPair<FName, int32>& staged : stagedQuantities){
-        if(staged.Value > 0 && !recipe.usesItem(staged.Key)){
-            option.extraItems.Add(staged.Key);
-        }
-    }
-    option.extraItems.Sort([](const FName& left, const FName& right){
-        return left.LexicalLess(right);
-    });
-
-    // Red wins over white (R02 3.4).
+    // Only what is missing decides the state. A staged item type the recipe does not use is ignored:
+    // it stays staged and is not consumed (R02 3.4).
     if(option.missingIngredients.Num() > 0 || option.isStationMissing || recipe.requirementList.Num() == 0){
         option.state = E_RecipeListState::Missing;
         option.maxCraftableCount = 0;
     }else{
-        option.state = option.extraItems.Num() > 0 ? E_RecipeListState::ExtraItems : E_RecipeListState::Craftable;
+        option.state = E_RecipeListState::Craftable;
         option.maxCraftableCount = craftableCount;
     }
     return option;
@@ -1182,7 +1170,6 @@ FS_AvailableRecipeOption UBFL_Crafting::evaluateRecipe(const UDA_CraftingRecipe&
 
 TArray<FS_AvailableRecipeOption> UBFL_Crafting::buildRecipeList(const UObject* worldContext, const TMap<FName, int32>& stagedQuantities, const FGameplayTagContainer& stationTags){
     TArray<FS_AvailableRecipeOption> green;
-    TArray<FS_AvailableRecipeOption> white;
     TArray<FS_AvailableRecipeOption> red;
     const UCraftingRecipeSubsystem* recipes = UCraftingRecipeSubsystem::get(worldContext);
     const UCraftingServices* services = UCraftingServices::get(worldContext);
@@ -1207,8 +1194,6 @@ TArray<FS_AvailableRecipeOption> UBFL_Crafting::buildRecipeList(const UObject* w
             const FS_AvailableRecipeOption option = evaluateRecipe(*recipe, stagedQuantities, stationTags);
             if(option.state == E_RecipeListState::Craftable){
                 green.Add(option);
-            }else if(option.state == E_RecipeListState::ExtraItems){
-                white.Add(option);
             }else{
                 red.Add(option);
             }
@@ -1220,16 +1205,14 @@ TArray<FS_AvailableRecipeOption> UBFL_Crafting::buildRecipeList(const UObject* w
         return left.recipeId.LexicalLess(right.recipeId);
     };
     green.Sort(byRecipeId);
-    white.Sort(byRecipeId);
     red.Sort([](const FS_AvailableRecipeOption& left, const FS_AvailableRecipeOption& right){
         const int32 leftMissing = left.getMissingCount();
         const int32 rightMissing = right.getMissingCount();
         return leftMissing != rightMissing ? leftMissing < rightMissing : left.recipeId.LexicalLess(right.recipeId);
     });
 
-    // Every green and every white is always listed; reds only fill what is left of the cap (R02 3.4).
+    // Every green is always listed; reds only fill what is left of the cap (R02 3.4).
     TArray<FS_AvailableRecipeOption> list = MoveTemp(green);
-    list.Append(white);
     const int32 placesLeft = UCraftingSettings::get()->maxVisibleRecipes - list.Num();
     for(int32 index = 0; index < red.Num() && index < placesLeft; index++){
         list.Add(red[index]);
@@ -1247,7 +1230,7 @@ These are tier 1 tests: a fixture, a few recipes, a staged map, one function cal
 | *(nothing)* | not listed | not listed | not listed |
 | 1 stick, 1 rock | **green** | **red**, missing 1 stick and 1 rock | **red**, missing the spear |
 | 3 sticks, 4 rocks | green, `maxCraftableCount` 3 | green, `maxCraftableCount` 1 | red |
-| stick, rock, spear | **white**, extra `Spear` | red (red wins over white) | **white**, extra `Rock` |
+| stick, rock, spear | **green**; the spear stays staged after the craft | red | **green**; the rock stays staged |
 | stick, spear | red, missing 1 rock | red | **green** |
 | 1 rock only | red | red | **not listed**: it uses no staged item type |
 
@@ -1258,10 +1241,10 @@ These are tier 1 tests: a fixture, a few recipes, a staged map, one function cal
 | A recipe with `requiredStationTag = Station.Forge`, fully staged, `stationTags` empty | red, `isStationMissing` true, `missingIngredients` empty, `getMissingCount()` 1 |
 | The same with `stationTags` holding `Station.Forge` | green |
 | 20 recipes that are all red for the staged items, missing 1, 2 … 20 units | 15 entries, the one missing 1 unit first |
-| 16 recipes that are green or white, plus red ones | all 16 are listed and **no** red |
+| 16 green recipes, plus red ones | all 16 are listed and **no** red |
 
 ### Handoff
-- **B17** draws one button per entry of this list, in this order, with the colour and the second cue of its state (a check mark on green, a lock on red: the style is yours). The hover card reads `missingIngredients`, `isStationMissing` and `extraItems`. An empty list shows the empty state (the plus sign and the text key `UI.Crafting.DropHere`).
+- **B17** draws one button per entry of this list, in this order, with the colour and the second cue of its state (a check mark on green, a lock on red: the style is yours). The hover card reads `missingIngredients` and `isStationMissing`. An empty list shows the empty state (the plus sign and the text key `UI.Crafting.DropHere`).
 
 ---
 
@@ -1931,12 +1914,12 @@ Until Section 9 adds the commands, use a small test or a temporary `BeginPlay` s
 # SECTION 6 — Requesting and Completing a Craft
 
 **Goal:** pressing a green button makes exactly one recipe's worth: the server checks the recipe is green *now*, waits the crafting time, consumes the reserved ingredients and grants the output. Anything else is refused with a reason and changes nothing.
-**Spec:** R02 3.5, 3.6, 3.7, 3.9, 3.10, §4.1 (`RequestCraft`), §5, §7; R01 3.6, 3.7; Doc02 §19.5, §19.9; Doc B22 §3.7 ("Craft leftovers", "Extra item refusal", "Locked blueprint", "Station recipe").
+**Spec:** R02 3.5, 3.6, 3.7, 3.9, 3.10, §4.1 (`RequestCraft`), §5, §7; R01 3.6, 3.7; Doc02 §19.5, §19.9; Doc B22 §3.7 ("Craft leftovers", "Extra item refusal" (now "Extra items do not block"), "Locked blueprint", "Station recipe").
 **Depends on:** Section 5.
 
 ### The rules
 
-1. **The server decides** (R02 3.7, S12-D7). The colours on the screen are presentation. `requestCraft` evaluates the recipe again on the server, with the server's own staged quantities and station, and succeeds only for a recipe that is green at that moment. A client that claims a white or red button was green is refused.
+1. **The server decides** (R02 3.7, S12-D7). The colours on the screen are presentation. `requestCraft` evaluates the recipe again on the server, with the server's own staged quantities and station, and succeeds only for a recipe that is green at that moment. A client that claims a red button was green is refused.
 2. **The refusal reasons** (R02 3.7, §5):
 
 | What the server finds | Reason tag |
@@ -1944,7 +1927,6 @@ Until Section 9 adds the commands, use a small test or a temporary `BeginPlay` s
 | The blueprint is locked | `Crafting.FailReason.BlueprintLocked` |
 | The recipe needs a station and the player is not at a matching one | `Crafting.FailReason.StationRequired` (it also wins when an ingredient is missing as well, K14) |
 | An ingredient quantity is missing, or no session is open | `Crafting.FailReason.InsufficientStaged` |
-| Nothing is missing, but an item type the recipe does not use is staged | `Crafting.FailReason.ExtraIngredients` |
 | A craft is already running | `Crafting.FailReason.CraftInProgress` (K13) |
 | No recipe has that id | `Inventory.FailReason.NotFound` |
 | Bagless / carrying / Downed, Restrained or in a scene | `BagRequired` / `HandsFull` / `NotAllowedInState` |
@@ -2024,9 +2006,6 @@ FS_InventoryResult UCraftingComponent::requestCraft(FName recipeId){
     }
     if(option.state == E_RecipeListState::Missing){
         return refusal(T_Crafting_FailReason_InsufficientStaged);
-    }
-    if(option.state == E_RecipeListState::ExtraItems){
-        return refusal(T_Crafting_FailReason_ExtraIngredients);
     }
 
     // Everything checked. The craft is running from here; nothing is consumed until it completes.
@@ -2176,7 +2155,7 @@ Use recipes with `craftSeconds = 0` first, so every row is exact; then repeat th
 | `requestCraft(Spear)` again | refused `InsufficientStaged` (1 stick short); nothing changes |
 | Stage 4 sticks and 5 rocks, `requestCraft(Spear)` twice | two spears; 3 rocks stay staged (worked example 1) |
 | Stage 3 sticks and 4 rocks, `requestCraft(Arrow)` | 1 stick and 2 rocks remain staged; in the list `Hatchling` is still green and `Arrow` is red (worked example 2) |
-| Stage stick, rock and a spear, `requestCraft(Hatchling)` | refused `ExtraIngredients`, even though nothing is missing |
+| Stage stick, rock and a spear, `requestCraft(Hatchling)` | accepted: a hatchling is made, the spear stays staged |
 | `requestCraft(StoneSpear)` with its blueprint locked, fully staged, at the table | refused `BlueprintLocked` |
 | Unlock it in the stub; fully staged but **not** at a table | refused `StationRequired` |
 | At the table (`enterStation`), fully staged | accepted: the old spear is gone, a `StoneSpear` at **full durability** is in the bag |
@@ -2556,7 +2535,7 @@ void UCraftingComponent::serverCloseBag_Implementation(){
 | drags an item into the crafting area, or Alt + click (Shift = the whole stack) | `serverStageIngredient(ref, isShiftDown)` | reserves; the first one opens the session |
 | clicks a staged item (Shift = the whole staged stack) | `serverUnstageIngredient(ref, isShiftDown)` | releases |
 | *(any staged quantity changes)* | on R01's `Inventory.Changed` for the own bag: redraw the staging widget from `getStagedQuantity` and the buttons from `getAvailableRecipes()` | |
-| presses a green button | `serverRequestCraft(recipeId)`. White and red buttons cannot be pressed | checks again; starts the craft |
+| presses a green button | `serverRequestCraft(recipeId)`. Red buttons cannot be pressed | checks again; starts the craft |
 | closes the bag | `serverCloseBag()`, always, also when nothing was staged | ends the session, frees the station |
 
 For the fresh and spoiled stacks that share one bag slot (Doc R01 3.2a, S12b-D4): they are two item ids, so the `ref` of the stack the player dragged is the one that is staged.
@@ -2589,7 +2568,7 @@ Listen server + one client (*Play As Listen Server*, 2 players), `AInventoryTest
 | Client reads `getAvailableRecipes()` | the same list the host gets for that player |
 | Client calls `serverRequestCraft(Spear)` with 2 sticks and 1 rock staged | after `craftSeconds` the client's bag shows the spear; `Crafting.ItemCrafted` is raised on the client **and** on the host; nobody else |
 | Client calls `serverRequestCraft(Arrow)` while `Arrow` is red on the server | refused `InsufficientStaged`; only the requester is told; no state differs on any machine |
-| Client stages a spear as well and requests `Hatchling` | refused `ExtraIngredients` |
+| Client stages a spear as well and requests `Hatchling` | accepted; the spear stays staged on both machines |
 | Client calls `serverCloseBag()` | everything is available again on the client; `Crafting.SessionClosed` raised on the client only, with what was returned |
 | Client walks to a stub station and calls `serverUseStation(station)` | `hasStation` true on the client; the station shows `isInUse()` on **every** machine |
 | The host's player calls `serverUseStation` on the same station | refused `Interaction.FailReason.InUse` |
@@ -2684,7 +2663,7 @@ namespace{
     }
 
     const TCHAR* stateName(E_RecipeListState state){
-        return state == E_RecipeListState::Craftable ? TEXT("GREEN") : (state == E_RecipeListState::ExtraItems ? TEXT("WHITE") : TEXT("RED"));
+        return state == E_RecipeListState::Craftable ? TEXT("GREEN") : TEXT("RED");
     }
 
     void logList(UWorld* world, const UCraftingComponent* crafting){
@@ -2697,9 +2676,6 @@ namespace{
             }
             if(option.isStationMissing){
                 detail += TEXT(" needs its station;");
-            }
-            for(const FName& extra : option.extraItems){
-                detail += FString::Printf(TEXT(" extra %s;"), *extra.ToString());
             }
             CRAFTING_LOG(Log, world, "   %-5s %s (x%d)%s", stateName(option.state), *option.recipeId.ToString(), option.maxCraftableCount, *detail);
         }
@@ -2736,7 +2712,7 @@ namespace{
     }
 
     // The situation most likely to break (Doc B22 §3.10): a full crafting area. Everything that can be staged is staged,
-    // so the list holds every recipe the bag touches: the cap, the order and the white entries all show at once.
+    // so the list holds every recipe the bag touches: the cap and the order both show at once.
     void stageAllCommand(const TArray<FString>& arguments, UWorld* world){
         APlayerState* player = resolvePlayer(world, arguments);
         UCraftingComponent* crafting = UCraftingComponent::findFor(player);
@@ -2873,7 +2849,7 @@ namespace{
 | --- | --- | --- |
 | `Awaken.Craft.Stage <itemId> [quantity] [pN]` | stages through `stageIngredient`, then prints the buttons | Host with target |
 | `Awaken.Craft.Unstage <itemId> [quantity] [pN]` | returns staged units through `unstageIngredient` | Host with target |
-| `Awaken.Craft.StageAll [pN]` | stages everything in the bag that can be staged. **The situation most likely to break**: the longest list, the cap, the order and the white entries at once | Host with target |
+| `Awaken.Craft.StageAll [pN]` | stages everything in the bag that can be staged. **The situation most likely to break**: the longest list, the cap and the order at once | Host with target |
 | `Awaken.Craft.Craft <recipeId> [pN]` | presses that button through `requestCraft` | Host with target |
 | `Awaken.Craft.Close [pN]` | closes the bag: ends the session and leaves the station | Host with target |
 | `Awaken.Craft.SpawnStation <CraftingTable\|Forge> [pN]` | TEMPORARY: spawns a stub station and enters it | Host with target |
@@ -2930,8 +2906,8 @@ namespace{
                     GEngine->AddOnScreenDebugMessage(messageKey++, 0.3f, FColor::White, FString::Printf(TEXT("   staged %s x%d"), *staged.Key.ToString(), staged.Value));
                 }
                 for(const FS_AvailableRecipeOption& option : crafting->getAvailableRecipes()){
-                    const FColor colour = option.state == E_RecipeListState::Craftable ? FColor::Green : (option.state == E_RecipeListState::ExtraItems ? FColor::White : FColor::Red);
-                    GEngine->AddOnScreenDebugMessage(messageKey++, 0.3f, colour, FString::Printf(TEXT("   [%s] missing %d, extra %d%s"), *option.recipeId.ToString(), option.getMissingCount(), option.extraItems.Num(), option.isStationMissing ? TEXT(", needs station") : TEXT("")));
+                    const FColor colour = option.state == E_RecipeListState::Craftable ? FColor::Green : FColor::Red;
+                    GEngine->AddOnScreenDebugMessage(messageKey++, 0.3f, colour, FString::Printf(TEXT("   [%s] missing %d%s"), *option.recipeId.ToString(), option.getMissingCount(), option.isStationMissing ? TEXT(", needs station") : TEXT("")));
                 }
             }
         }
@@ -3142,9 +3118,9 @@ void FCraftingSpec::Define(){
         });
     });
 
-    // ---- Doc B22 "Extra item refusal" (tier 1) ----
-    Describe("Extra item refusal", [this](){
-        It("stick, rock and spear: hatchling and spear upgrade are white, and the server refuses a white one", [this](){
+    // ---- Doc B22 "Extra item refusal" (tier 1), changed: extra items no longer block a craft ----
+    Describe("Extra items do not block", [this](){
+        It("stick, rock and spear: hatchling and spear upgrade are green, and the spear stays staged after the craft", [this](){
             FInventoryTestFixture fixture;
             addExampleContent(fixture);
             AInventoryTestPlayerState* player = nullptr;
@@ -3158,14 +3134,13 @@ void FCraftingSpec::Define(){
             crafting->stageIngredient(item(TEXT("Spear")), 1);
 
             const TArray<FS_AvailableRecipeOption> list = crafting->getAvailableRecipes();
-            TestTrue(TEXT("hatchling is white"), hasState(list, TEXT("Hatchling"), E_RecipeListState::ExtraItems));
-            TestTrue(TEXT("spear upgrade is white"), hasState(list, TEXT("SpearUpgrade"), E_RecipeListState::ExtraItems));
-            TestTrue(TEXT("arrow is red: red wins over white"), hasState(list, TEXT("Arrow"), E_RecipeListState::Missing));
-            const FS_AvailableRecipeOption* hatchling = findOption(list, TEXT("Hatchling"));
-            TestTrue(TEXT("the extra item is named"), hatchling != nullptr && hatchling->extraItems.Contains(FName(TEXT("Spear"))));
-            // A client that claims the button was green sends the same request: the server checks again.
-            TestTrue(TEXT("refused with ExtraIngredients"), crafting->requestCraft(TEXT("Hatchling")).failReason == T_Crafting_FailReason_ExtraIngredients);
-            TestEqual(TEXT("nothing was made"), bag->getTotalQuantity(TEXT("Hatchling")), 0);
+            TestTrue(TEXT("hatchling is green"), hasState(list, TEXT("Hatchling"), E_RecipeListState::Craftable));
+            TestTrue(TEXT("spear upgrade is green"), hasState(list, TEXT("SpearUpgrade"), E_RecipeListState::Craftable));
+            TestTrue(TEXT("arrow is red"), hasState(list, TEXT("Arrow"), E_RecipeListState::Missing));
+            // The spear is not an ingredient of the hatchling: it does not block the craft and it is not consumed.
+            TestTrue(TEXT("the craft is accepted"), crafting->requestCraft(TEXT("Hatchling")).succeeded());
+            TestEqual(TEXT("the hatchling was made"), bag->getTotalQuantity(TEXT("Hatchling")), 1);
+            TestEqual(TEXT("the spear is still staged"), crafting->getStagedQuantities().FindRef(FName(TEXT("Spear"))), 1);
         });
     });
 
@@ -3391,7 +3366,7 @@ void FCraftingSpec::Define(){
 | --- | --- | --- | --- |
 | Craft button states | 1 | 1 stick, 1 rock staged | hatchling green, arrow red; `requestCraft(Arrow)` → `InsufficientStaged` |
 | Craft leftovers | 1 | 3 sticks, 4 rocks staged | craft arrow; 1 stick and 2 rocks remain; hatchling green, arrow red |
-| Extra item refusal | 1 | stick, rock, spear staged | two white entries; `requestCraft(Hatchling)` → `ExtraIngredients` |
+| Extra items do not block | 1 | stick, rock, spear staged | hatchling and spear upgrade green; `requestCraft(Hatchling)` succeeds and the spear stays staged |
 | Craft list cap and order | 1 | 20 red recipes, then 16 green | 15 shown, fewest missing first; all 16 green and no red |
 | Locked blueprint | 1 | a gated recipe, fully staged | not listed; `BlueprintLocked`; listed after the unlock |
 | Stage and unstage amounts | 1 | 10 sticks | one unit and the whole stack; reserve without removing; the session opens at the first unit; closing returns everything |
@@ -3416,7 +3391,7 @@ Editor *Play As Listen Server*, 2 players (host = player 0, client = player 1), 
 3. Client: stage the whole rock stack (`wholeStack = true`). Both views show `Rock x10`; `Hatchling` is green, `Arrow` and `Spear` are red (one stick is not enough).
 4. Client: stage one more stick, then press `Spear`. After its `craftSeconds` the client's bag holds a spear; staged is now `Rock x9`; the host's log has the "crafted Spear" line. A third machine would see only the craft animation event.
 5. Client: press `Arrow` (red). Refused `InsufficientStaged`; **only the client** is told; nothing changes on either machine.
-6. Client: stage the new spear as well and press `Hatchling` after staging a stick: refused `ExtraIngredients`.
+6. Client: stage the new spear as well and press `Hatchling` after staging a stick: a hatchling is made and the spear stays staged.
 7. Client: close the bag (`serverCloseBag`). Everything is available again; the client's view shows no session; `Crafting.SessionClosed` was raised on the client only.
 8. Host: `Awaken.Craft.SpawnStation CraftingTable p1`. Both machines show the station as in use and player 1's `station Station.CraftingTable`. Host: `Awaken.Craft.SpawnStation CraftingTable` for itself spawns a second table; then try to enter the **first** one with `serverUseStation`: refused `InUse`.
 9. Host: `Awaken.Craft.StubUnlock Progression.Recipe.StoneSpear 1` on the host **and** on the client (the stub is local). Client: stage a spear and a rock at the table: `StoneSpear` is green; press it; the client's bag holds a full-durability stone spear.
@@ -3469,10 +3444,10 @@ Editor *Play As Listen Server*, 2 players (host = player 0, client = player 1), 
 | A click returns one unit, Shift the whole staged stack; wraps `ReleaseStagedItem` (3.3, S12-P4) | CR5, CR8.2 |
 | The staged data is the reserved quantity; readers see the available quantity (3.3) | CR5 `getStagedQuantities` (K4) |
 | One button per recipe; listed only if it uses a staged item type (3.4, S12-D4, S12-P1) | CR3 |
-| Green, white, red; red wins over white (3.4) | CR3 `evaluateRecipe` |
-| The cap of 15, the order, greens and whites always listed (3.4, S12-D6, S12-P9) | CR0.3, CR3 `buildRecipeList` |
+| Green and red; an unused staged item does not matter (3.4, changed 2026-12-17) | CR3 `evaluateRecipe` |
+| The cap of 15, the order, greens always listed (3.4, S12-D6, S12-P9) | CR0.3, CR3 `buildRecipeList` |
 | A locked blueprint is never listed; a station recipe is red away from the station (3.4, 3.9) | CR3 |
-| The hover card data: missing ingredients, the station, extra items, `MaxCraftableCount` (3.4, §6) | CR1.2, CR3 |
+| The hover card data: missing ingredients, the station, `MaxCraftableCount` (3.4, §6) | CR1.2, CR3 |
 | Each press makes exactly one recipe's worth; surplus stays staged; both worked examples (3.5) | CR6, Specs 1 to 3 |
 | The output is granted with `GrantOrDrop` and never destroyed (3.6) | CR6 `completeCraft` |
 | Crafting is a small animation and nothing more (3.7) | CR6, K2 |
@@ -3503,7 +3478,7 @@ Editor *Play As Listen Server*, 2 players (host = player 0, client = player 1), 
 | **Commands** | `Awaken.Craft.Stage`, `.Unstage`, `.Craft`, `.Close`, `.SpawnStation`, `.StubUnlock`, `.List` (read), `.Validate` (read), `.StageAll` (the situation most likely to break: a full crafting area) |
 | **Debug view** | `Awaken.Debug.Crafting` (each visible session: station, staged items, the running craft, every button in its colour) |
 | **Log category** | `LogAwakenCrafting`, role-prefixed, one Log line per state change; refusals log their reason tag through R01's request component |
-| **Automated tests** | Craft button states, Craft leftovers, Extra item refusal, Craft list cap and order, Locked blueprint, Stage and unstage amounts, No firearm recipe (tier 1); Station recipe, Damage with the bag open, Weapon upgrade (tier 2); Replication and requests (tier 3, manual two-player) |
+| **Automated tests** | Craft button states, Craft leftovers, Extra items do not block, Craft list cap and order, Locked blueprint, Stage and unstage amounts, No firearm recipe (tier 1); Station recipe, Damage with the bag open, Weapon upgrade (tier 2); Replication and requests (tier 3, manual two-player) |
 | **Two-player check** | CR9.7 |
 | **Done when** | the commands run, the tests pass, CR9.7 has been done on a listen server plus one client and once offline |
 
@@ -3540,7 +3515,7 @@ File of the R01 guide that this guide **patches**: `AInventoryTestCharacter.h/.c
 # Appendix B — Tags and data fields to register
 
 - **Messages (owner R02):** `Crafting.SessionOpened`, `Crafting.ItemCrafted`, `Crafting.SessionClosed`. The Tag Registry's `Crafting.*` section lists only three of the fail reasons by name; add the three messages there.
-- **Fail reasons (owner R02):** `Crafting.FailReason.StationRequired`, `.BlueprintLocked`, `.InsufficientStaged`; and the three the registry marks PROPOSED: `.BagRequired`, `.CraftInProgress`, `.ExtraIngredients`. No new fail reason was invented by this guide.
+- **Fail reasons (owner R02):** `Crafting.FailReason.StationRequired`, `.BlueprintLocked`, `.InsufficientStaged`; and the two the registry marks PROPOSED: `.BagRequired`, `.CraftInProgress`. No new fail reason was invented by this guide. (`.ExtraIngredients` was removed on 2026-12-17 with the white state: remove it from the registry.)
 - **Cosmetic events (owner R02):** `Cosmetic.Event.Craft.Started`, `Cosmetic.Event.Craft.Finished`.
 - **Reused from other owners:** `Station.CraftingTable`, `Station.Forge` (B01 / B10); `Interaction.FailReason.InUse`, `.HandsFull`, `.NotAllowedInState` (B18); `Inventory.FailReason.NotServer`, `.NotFound`, `.OutOfRange`, `.RateLimited`, and everything `reserveForStaging` returns: `.InsufficientQuantity`, `.ItemWielded`, `.Permanent`, `.ContainerNotEmpty`, `.ReservedQuantity`, `.NoBag` (R01); `Progression.Recipe.*` (R06).
 - **Text keys (Doc R10, already created in Index A115):** `UI.Crafting.DropHere`, `UI.Crafting.NeedsStation`.
@@ -3552,7 +3527,7 @@ File of the R01 guide that this guide **patches**: `AInventoryTestCharacter.h/.c
 | # | Point | Who |
 | --- | --- | --- |
 | 1 | **K2.** The crafting time is a number on the recipe (`craftSeconds`) that must match the animation's length, checked by Doc R07's data check. The spec says the animation's length *is* the time | You (R02 owner), R07 owner |
-| 2 | **K5.** Reds are ordered by the total number of missing units, a missing station counting 1; ties and the order inside green and white are by recipe id. Should a missing station put a recipe last instead? | Designer |
+| 2 | **K5.** Reds are ordered by the total number of missing units, a missing station counting 1; ties and the order inside green are by recipe id. Should a missing station put a recipe last instead? | Designer |
 | 3 | **K6.** The station is a component of this framework that Building adds to its table and forge pieces, and it holds the Exclusive lock until Doc B18 has its own | B01 and B18 owners |
 | 4 | **K7.** The bag screen tells the server when it closes (`serverCloseBag`). A client that never sends it keeps its own items reserved, and keeps a station locked, until its pawn is removed. Doc B18's out-of-range release covers the station once it exists | B17 and B18 owners |
 | 5 | **K13.** While a craft runs, a second press, staging and unstaging are all refused with `CraftInProgress`. The spec says only that a press is ignored | Designer |
