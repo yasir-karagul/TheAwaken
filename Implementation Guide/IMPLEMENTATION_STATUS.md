@@ -619,3 +619,20 @@ Branch `yasir`. Commits: `1e0ac18` (fix pass), `5d5d573` (K11), `ed79001` (K7), 
 - 2026-12-17 (R02 Crafting, Mohamed's change): extra staged items no longer block a craft (white state, `extraItems` and `Crafting.FailReason.ExtraIngredients` removed; the extra items stay staged). Build passes, no warnings. Crafting 14/14. Report: `Reports/DocR02_ExtraItemsNoLongerBlock_Integration_Report.md`. Open: R02 / R10 / B17 guides still describe the white state.
 - 2026-12-18 (guides after the R02 white-state removal): R02, R10 and B17 guides updated to the two-state rule; R02's code listings match the source. Open: remove `Crafting.FailReason.ExtraIngredients` from the Tag Registry.
 - 2026-12-20 (Mohamed's delivery of 2026-12-19, code and 40 guides): B17 v5 field tablet (`UI.Screen.Tablet` with Blueprints, Map and Settings pages; seven old screen tags removed), minimap (`UHUDMinimapController`, `UPlayerMapPositionComponent`, B21 `sampleGroundTypes`), hunger/thirst HUD poll, main menu screen bases (Join and Host, Server Lobby, Join Failed, rows), D-131 slot name at Start; B01 families and tiers (T-1 to T-3); B20 Step 20b Server Friends (`resetInviteLink`, `getInvitableFriends`, `inviteFriend`); R03 v1.4 thrown bomb and `Cosmetic.Event.Combat.Swing` (R07 plays it); B06 `Awaken.GameFlow.Unstick`. 46 files changed, 16 new, taken as delivered. 25 guides merged three-way; our fix-pass sections kept next to Mohamed's AMENDED notes. Build: a unity-build clash (C4459) fixed by renaming a constant in `PieceStorageMeasure.cpp`; then passes, no warnings. UI 6/6, Session Lobby 10/10; Building 7/23, Combat 3/6, GameFlow 3/5, Settings 1/3, all failures content logs only (no difficulty profiles, survival tuning, `DT_DamageTypes`, `DA_SettingsConfig`), no failed check. Report: `Reports/Mohamed_Delivery_2026-12-19_Integration_Report.md`. Open: `DA_UIScreenRegistry` rows (remove 7, add Tablet), `IA_OpenBlueprints`, `DT_ReasonText` row, `tabletCategoryTag` on blueprints, `DA_GroundTypeMap` rebake, the tablet and menu widgets, EOS `getOnlineFriends`.
+
+# Implementation Status — Doc R06 Progression, frontend (editor) phase
+
+Guide: `Progression_R06_StepByStepImplementationGuide_TheAwaken.md` · Report: `Reports/DocR06_Progression_Frontend_Report.md` · Done 2026-12-20 through the editor MCP. No file changed.
+
+## Sections
+| Step | State |
+| --- | --- |
+| 3.3 Story chain table | in place: `/Game/Progression/Data/DT_StoryChain` (named `DT_`, open item 2), rows Part1 to Part3 as the guide |
+| 3.4 Starting unlocks and test tags | in place: `DA_StartingUnlocks` = Sawmill; story tags Part1 to Part3. The five real starting tags wait for B01 / R02 data |
+| 11.1 GameState wiring | in place: `GS_AwakenGameState` Progression points at both assets; seeding is B06's `runNewWorldSetup` (the guide's temporary GameMode block is not needed) |
+| 11.3 Automated tests | `Awaken.Progression` 6/6, headless and in the editor |
+| Single-player play check | done: story order, TooEarly on day 0, Part3 plus Story.Complete on day 1, AlreadyUnlocked |
+| Two-player check | 1, 2 and 4 pass (listen server and one client, `Awaken.Handshake.DevAdmitAll 1`); 3 and 5 by hand; 6 and 7 blocked (no difficulty profiles, no unlock-gated loadout entry) |
+
+## Open
+The five real starting unlocks; two-player checks 3 and 5 in two processes; Peaceful (difficulty profiles); an unlock-gated loadout entry for test 21; optional content tag `Progression.Discovery.NPC.TestSurvivor`.
