@@ -34,19 +34,20 @@ public:
     UFUNCTION(BlueprintPure, Category="Ground")
     FGameplayTag sampleAt(const FVector& location) const;
 
-    // Cell size in centimetres. Data.
+    // Cell size in centimetres. Data. 500 (5 m) so that the minimap (about 300 m across) shows a lake or a river with a clean edge. The
+    // old 10000 (100 m) was too coarse for it. An asset that already exists keeps its own values: set them in the asset, then bake again.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grid", meta=(ClampMin="100.0"))
-    float cellSizeCm = 10000.0f;
+    float cellSizeCm = 500.0f;
 
     // World X and Y of the corner of cell (0, 0). The default centres a 4 x 4 km world (D1) on the origin.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grid")
     FVector2D originCm = FVector2D(-200000.0, -200000.0);
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grid", meta=(ClampMin="1"))
-    int32 gridWidth = 40;
+    int32 gridWidth = 800;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grid", meta=(ClampMin="1"))
-    int32 gridHeight = 40;
+    int32 gridHeight = 800;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grid")
     FGameplayTag defaultGround;

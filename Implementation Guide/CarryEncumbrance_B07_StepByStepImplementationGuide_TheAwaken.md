@@ -17,6 +17,13 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints
 Companion to: *TheAwaken_DocB07_CarryEncumbranceFramework_ImplementationSpec* (the spec wins on any conflict) and *TheAwaken_DocR01_StepByStep_Implementation_Guide* (this guide builds on the classes that guide created and uses the same format, task ids and rules). One small piece comes from *TheAwaken_DocR05_StepByStep_Implementation_Guide* (the cosmetic seam, see 0.4).
 
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** Decision K23, card FIX-18 and finding SIM-CARRY-001 changed this framework. What changed in this guide, and nothing else:
+> 1. **What a player carries is saved (K23, decision 2026-12-12, option B).** New `UCarrySaveParticipant` (key `Carry`, World scope): every carried item of every player when the save was taken, kept as a loose item at the carrier's feet (`FS_CarriedLooseRecord`: one inventory entry and a location). `UCarryComponent` has a server-only getter for the full entries of the items in the hands. Loose items themselves are still never saved (D2): only what was in someone's hands at the save comes back, and Game Flow restores it in row `11b`.
+> 2. **A thrown item is cheap (FIX-18).** `AThrownItemActor` updates 10 to 20 times a second instead of the 100 Hz default; only its path matters.
+> 3. **`EndPlay` checks the world first (SIM-CARRY-001, K30).** `UGameplayMessageSubsystem::HasInstance` asserts when the owner's world is already gone, so the carry component looks the router up in a way that is safe during teardown.
+> 4. **Not changed:** the carry rules, weight, encumbrance, throwing, the requests.
+> 5. Not yet written into this guide (read the files): `CarrySaveParticipant.h/.cpp` and the enum, struct and tag files (`E_`, `S_`, `T_CarryEncumbranceFramework`), which hold what the guide spreads over several sections.
+
 ---
 
 ## How to use this guide
@@ -1229,13 +1236,9 @@ void UCarryComponent::applyCarryStateTag(bool isActive) const{
     if(abilitySystem == nullptr){
         return;
     }
-    if(isActive){
-        abilitySystem->AddLooseGameplayTag(T_Carry_State_Active);             // the host's own gates read this one
-        abilitySystem->AddReplicatedLooseGameplayTag(T_Carry_State_Active);   // and this one reaches the clients
-    }else{
-        abilitySystem->RemoveLooseGameplayTag(T_Carry_State_Active);
-        abilitySystem->RemoveReplicatedLooseGameplayTag(T_Carry_State_Active);
-    }
+    // Amended Dec 18, 2026 (the code): 5.8 has no AddReplicatedLooseGameplayTag. One call sets the host's count AND replicates the tag (TagOnly).
+    // A count (not add/remove) so a repeated call can never stack or go negative.
+    abilitySystem->SetLooseGameplayTagCount(T_Carry_State_Active, isActive ? 1 : 0, EGameplayTagReplicationState::TagOnly);
 }
 
 // ---------- messages (B07 §9, Doc02 §19.2: local on every machine) ----------
@@ -1349,7 +1352,7 @@ FS_CarryEndResult UCarryComponent::refusedEnd(const FGameplayTag& reason){
 }
 ```
 
-> **About the four GAS calls.** `AddLooseGameplayTag` / `AddReplicatedLooseGameplayTag` and their `Remove` twins are the long-standing way to do what B07 3.2 asks. If 5.8 marks the replicated pair deprecated, the compiler message names the replacement (one call that takes a replication argument); use it and nothing else changes. This is the one place in the framework that touches GAS.
+> **About the GAS call (amended Dec 18, 2026).** UE 5.8 has no `AddReplicatedLooseGameplayTag`. `UCarryComponent` makes one call, `SetLooseGameplayTagCount(tag, isActive ? 1 : 0, EGameplayTagReplicationState::TagOnly)`, which sets the host's count and replicates the tag. This is the one place in the framework that touches GAS.
 
 > **Why `OnRep_carrySlots` takes the previous value.** Unreal passes the old array when the notify function has one parameter of the property's type. Comparing old and new by `carryId` turns one replicated array into the two local messages B07 §9 asks for. A late joiner arrives with an empty "previous", so it raises `Carry.Began` for everything that is already carried and the pose and meshes build themselves.
 

@@ -19,6 +19,7 @@ public:
     virtual void signalStart(const FString& connectAddress) override;
     virtual void sendVerdict(const FString& sourceKey, const FS_JoinVerdictPacket& verdict) override;
     virtual void sendInvite(const FString& peerId) override;
+    virtual void getOnlineFriends(TArray<FS_FriendEntry>& out) const override;
     virtual FString getHostConnectAddress() const override;
 
     virtual void findRooms(TFunction<void(const TArray<FS_RoomInfo>& rooms)> onDone) override;

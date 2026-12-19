@@ -1,8 +1,9 @@
-#include "UIHUDSettingsFramework/NewGameSetupWidget.h"
+﻿#include "UIHUDSettingsFramework/NewGameSetupWidget.h"
 #include "UIHUDSettingsFramework/LocalUIManager.h"
 #include "UIHUDSettingsFramework/AwakenUILog.h"
 #include "UIHUDSettingsFramework/02Tags/T_UIHUDSettingsFramework.h"
 #include "GameFlowSaveSlotFramework/GameFlowSubsystem.h"
+#include "SaveFramework/SaveSlotStore.h"
 #include "SessionLobbyFramework/SessionSubsystem.h"
 #include "Components/EditableText.h"
 #include "Components/Widget.h"
@@ -67,6 +68,16 @@ void UNewGameSetupWidget::applyChoices(int32 modeIndex, int32 difficultyIndex){
     }
 }
 
+FString UNewGameSetupWidget::findFreeSlotName(const TArray<FString>& takenNames){
+    for(int32 number = 1; number < 1000; ++number){
+        const FString candidate = FString::Printf(TEXT("Slot %d"), number);
+        if(!takenNames.Contains(candidate)){   // FString equality ignores case
+            return candidate;
+        }
+    }
+    return FString();
+}
+
 bool UNewGameSetupWidget::startFromSetup(int32 modeIndex, int32 difficultyIndex, int32 visibilityIndex, bool hunger, bool thirst, bool tiredness, bool illness){
     if(waitingForServer){
         return false;   // a createServer is already running
@@ -87,6 +98,18 @@ bool UNewGameSetupWidget::startFromSetup(int32 modeIndex, int32 difficultyIndex,
         settings.peacefulOptions.tiredness = tiredness;
         settings.peacefulOptions.illness = illness;
     }
+
+    // D-131: the slot is chosen here, at Start. The main menu opens this screen without the slot screen, so a name left over from an
+    // earlier screen (empty, or a slot that has files) must not be used. A folder with no readable save still counts as taken
+    // (listSlotNames lists it), so an unreadable slot is never reused. Co-op reads the same name later, when the host starts the world.
+    TArray<FString> takenNames;
+    FSaveSlotStore::listSlotNames(takenNames);
+    const FString slotName = findFreeSlotName(takenNames);
+    if(slotName.IsEmpty()){
+        UE_LOG(LogAwakenUI, Warning, TEXT("[%s] New game setup: no free slot name (Slot 1 to Slot 999 are all taken)"), *getUIRoleName(GetWorld()));
+        return false;
+    }
+    gameFlow->selectSaveSlot(slotName);
 
     if(modeIndex != modeCoop){
         const FS_GameFlowResult result = gameFlow->startNewGame(gameFlow->getSelectedSlotName(), settings);

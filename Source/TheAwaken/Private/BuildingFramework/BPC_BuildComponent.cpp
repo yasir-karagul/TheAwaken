@@ -188,6 +188,56 @@ TArray<FName> UBPC_BuildComponent::getBuildableBlueprints() const{
     return result;
 }
 
+TArray<FS_BuildTierRef> UBPC_BuildComponent::getUnlockedTiers(FName familyId) const{
+    TArray<FS_BuildTierRef> result;
+    const UBuildingCatalogSubsystem* catalog = UBuildingCatalogSubsystem::get(this);
+    const UBuildingSubsystem* building = UBuildingSubsystem::get(this);
+    if(catalog == nullptr || building == nullptr){
+        return result;
+    }
+    for(const FS_BuildTierRef& tier : catalog->getFamilyTiers(familyId)){
+        // The unlock test reads the live definition, the same tag placement checks (isUnlocked in requestPlacePiece and
+        // requestPlaceBlueprint), not the copy in the tier ref: a stale copy must never let a locked tier reach the UI.
+        FGameplayTag requiredTag;
+        if(tier.isBlueprint){
+            const UDA_BlueprintDefinition* blueprint = catalog->getBlueprint(tier.definitionId);
+            if(blueprint == nullptr){
+                continue;
+            }
+            requiredTag = blueprint->requiredBlueprintTag;
+        }else{
+            const UDA_BuildingPieceDefinition* piece = catalog->getPiece(tier.definitionId);
+            // A slot-only piece (BD38) is never a tier the player can pick.
+            if(piece == nullptr || !piece->manuallyBuildable){
+                continue;
+            }
+            requiredTag = piece->requiredBlueprintTag;
+        }
+        if(!building->isUnlocked(requiredTag)){
+            continue;
+        }
+        result.Add(tier);
+    }
+    return result;
+}
+
+TArray<FName> UBPC_BuildComponent::getBuildableFamilies() const{
+    TArray<FName> result;
+    const UBuildingCatalogSubsystem* catalog = UBuildingCatalogSubsystem::get(this);
+    if(catalog == nullptr){
+        return result;
+    }
+    for(const FName& familyId : catalog->getAllFamilyIds()){
+        if(getUnlockedTiers(familyId).Num() > 0){
+            result.Add(familyId);
+        }
+    }
+    result.Sort([](const FName& first, const FName& second){
+        return first.LexicalLess(second);
+    });
+    return result;
+}
+
 void UBPC_BuildComponent::selectPiece(FName definitionId){
     selectedPieceId = definitionId;
     selectedBlueprintId = NAME_None;

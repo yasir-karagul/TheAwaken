@@ -104,6 +104,10 @@ int32 UBFL_BuildingValidation::validateCatalog(const UObject* worldContext, TArr
     for(const FName& duplicate : catalog->getDuplicateIds()){
         outErrors.Add(FString::Printf(TEXT("duplicate id %s"), *duplicate.ToString()));
     }
+    // PROPOSED T-1: the tablet's family rules.
+    for(const FString& problem : catalog->getTierProblems()){
+        outErrors.Add(problem);
+    }
     for(const TPair<FName, TObjectPtr<UDA_BuildingPieceDefinition>>& entry : catalog->getAllPieces()){
         const UDA_BuildingPieceDefinition* piece = entry.Value;
         for(const FS_BuildMaterialCost& line : piece->materialCost){
@@ -156,6 +160,9 @@ int32 UBFL_BuildingValidation::validateCatalog(const UObject* worldContext, TArr
         FString problem;
         if(!checkStepSupport(worldContext, *blueprint, problem)){
             outErrors.Add(FString::Printf(TEXT("blueprint %s: %s"), *entry.Key.ToString(), *problem));
+        }
+        if(!blueprint->tabletCategoryTag.IsValid()){
+            outErrors.Add(FString::Printf(TEXT("blueprint %s: tabletCategoryTag is empty (T-2)"), *entry.Key.ToString()));
         }
     }
     for(const FString& error : outErrors){

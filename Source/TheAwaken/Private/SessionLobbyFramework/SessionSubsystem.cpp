@@ -731,6 +731,72 @@ FS_SessionResult USessionSubsystem::unbanPlayer(const FString& identityId){
     return FS_SessionResult::ok();   // idempotent: it succeeds when the id was in neither
 }
 
+// ============================================================================
+// Step 20b. Server Friends (tablet, PROPOSED): reset the link, invite a friend
+// ============================================================================
+
+FS_SessionResult USessionSubsystem::resetInviteLink(){
+    if(role != E_SessionRole::Host){
+        return FS_SessionResult::fail(T_Session_FailReason_NotHost.GetTag());
+    }
+    if(phase != E_SessionPhase::Lobby && phase != E_SessionPhase::Running){
+        return FS_SessionResult::fail(T_Session_FailReason_WrongPhase.GetTag());
+    }
+    // The secret is checked only at the door (Step 9) and the room data never carries it, so one assignment is the whole reset.
+    // Players already inside are not touched. The old link now fails with the normal wrong-secret result. Never logged (Step 21).
+    secrets.inviteSecret = FSessionRules::makeInviteSecret();
+    return FS_SessionResult::ok();
+}
+
+TArray<FS_FriendEntry> USessionSubsystem::getInvitableFriends() const{
+    TArray<FS_FriendEntry> result;
+    if(role != E_SessionRole::Host || transport == nullptr){
+        return result;
+    }
+    transport->getOnlineFriends(result);
+    // "In the server" means holding a seat now: a Connected or Dropped slot, or (before the start) a member of the room.
+    // An Away slot holds no seat (B20 3.5), so that friend is still invitable.
+    TSet<FString> roomIds;
+    if(phase == E_SessionPhase::Lobby){
+        TArray<FS_PlayerSlot> members;
+        transport->getRoomMembers(members);
+        for(const FS_PlayerSlot& member : members){
+            roomIds.Add(USessionHandshakeSubsystem::normalizePeerId(member.identityId));
+        }
+    }
+    for(FS_FriendEntry& entry : result){
+        const FString id = USessionHandshakeSubsystem::normalizePeerId(entry.peerId);
+        const FS_PlayerSlot* slot = slots.Find(id);
+        entry.isInServer = (slot != nullptr && slot->state != E_SlotState::Away) || roomIds.Contains(id);
+    }
+    return result;
+}
+
+FS_SessionResult USessionSubsystem::inviteFriend(const FString& peerId){
+    if(role != E_SessionRole::Host){
+        return FS_SessionResult::fail(T_Session_FailReason_NotHost.GetTag());
+    }
+    if(phase != E_SessionPhase::Lobby && phase != E_SessionPhase::Running){
+        return FS_SessionResult::fail(T_Session_FailReason_WrongPhase.GetTag());
+    }
+    if(transport == nullptr){
+        return FS_SessionResult::fail(T_Session_FailReason_Offline.GetTag());
+    }
+    // Only an id the transport itself listed may be invited: the UI cannot send an invite to a typed-in id.
+    // Both sides are normalized (the Null transport stores lower-case ids), and the id handed to sendInvite is the transport's own spelling.
+    const FString wanted = USessionHandshakeSubsystem::normalizePeerId(peerId);
+    TArray<FS_FriendEntry> friends;
+    transport->getOnlineFriends(friends);
+    const FS_FriendEntry* match = friends.FindByPredicate([&wanted](const FS_FriendEntry& entry){
+        return USessionHandshakeSubsystem::normalizePeerId(entry.peerId) == wanted;
+    });
+    if(wanted.IsEmpty() || match == nullptr || match->status != E_FriendStatus::Online){
+        return FS_SessionResult::fail(T_Session_FailReason_UnknownPlayer.GetTag());
+    }
+    transport->sendInvite(match->peerId);
+    return FS_SessionResult::ok();
+}
+
 FS_SessionSaveRecord USessionSubsystem::getSaveRecord() const{
     FS_SessionSaveRecord record;
     record.hashVersion = secrets.hashVersion;
@@ -2263,6 +2329,19 @@ static FAutoConsoleCommandWithWorldAndArgs sessionDevFriendCommand(
         if(USessionSubsystem* session = USessionSubsystem::get(world)){
             if(args.Num() > 0){
                 session->devAddFriend(args[0]);
+            }
+        }
+    }));
+
+static FAutoConsoleCommandWithWorldAndArgs sessionResetLinkCommand(
+    TEXT("Awaken.Session.ResetLink"), TEXT("Calls the real resetInviteLink (host). Prints that it was reset, never the secret."),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& args, UWorld* world){
+        if(USessionSubsystem* session = USessionSubsystem::get(world)){
+            const FS_SessionResult result = session->resetInviteLink();
+            if(result.success){
+                UE_LOG(LogAwakenSession, Log, TEXT("ResetLink: the invite link was reset. Older links no longer work."));   // never the secret
+            }else{
+                UE_LOG(LogAwakenSession, Log, TEXT("ResetLink refused: %s"), *result.failReasonTag.ToString());
             }
         }
     }));

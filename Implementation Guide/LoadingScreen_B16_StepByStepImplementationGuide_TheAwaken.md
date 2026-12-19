@@ -1,5 +1,7 @@
 # Loading Screen Framework — Step-by-Step Implementation Guide
 
+> **AMENDED Dec 2026 for the field tablet (Doc B17 v5).** The pause menu is now the Settings page of the field tablet, and its Exit entry is still a quit to the Main Menu with **no cover**. **Start Again is removed from the UI**, so the two Start Again rows below (`T_Loading_Reason_StartAgain`, and the new pawn after Start Again) are **dormant**: keep the reason tag, do not wire a caller now. Nothing else changes.
+
 Nov 16, 2026 · @silver
 
 ## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
@@ -15,6 +17,13 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | Game Flow wiring | Game Flow now drives the cover (see B06); a failed cover offers Retry and Return to menu that work. | SIM-LOAD-001/002 |
 
 ---
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** Optimization decision D10 and cards FIX-6, FIX-7 added a new gate and a preload to this framework. What changed in this guide, and nothing else:
+> 1. **A new gate, `Loading.Gate.ShadersReady` (D10, FIX-6, OPT-LDS-001).** Every covered reason now waits for it. It opens when the GPU pipeline states are built (`PipelineStateCache::NumActivePrecacheRequests` and `FShaderPipelineCache::NumPrecompilesRemaining` are both 0) **and** the asset preload is done, **or** after `shadersReadyTimeoutSeconds` (10 s, "a starting value to be tested") from the cover going up, whichever comes first. It is a soft gate: it never fails the load. It does not start checking until `MapLoaded` and `PawnReady` are open. Each machine waits for its own pipeline states. The two engine counters are internals: verify their meaning after an engine update. `T_Loading_Gate_ShadersReady` is in `T_LoadingScreenFramework.h`; `AwakenLoadingSettings.cpp` adds it to every reason's required gates.
+> 2. **New `UAwakenPreloadSubsystem` (FIX-7).** A game instance subsystem. `beginPreload()` (called when a cover goes up, once per session) loads every primary data asset of the module and the soft references of the module's settings (phase 1), then the soft references those data assets hold (phase 2), and keeps them loaded for the session. After that a `LoadSynchronous` at a use site returns at once instead of stalling the game thread. Twelve OPT ids feed it: OPT-CLS-002, OPT-CMB-001, OPT-ABL-001, OPT-HRV-002, OPT-TRN-002, OPT-BLD-004, OPT-SPN-001, OPT-AI-006, OPT-ANI-004, OPT-VFX-001, OPT-UI-001, OPT-UI-002. `isPreloadComplete()` is what the gate reads.
+> 3. **The host found by the last search is kept** (OPT-LDS-002) instead of walking all objects again.
+> 4. **Game Flow now drives the cover** (Doc B06 Step 6, rewritten): B06 shows the cover, opens the gates it owns and completes on `Loading.Finished`. `Loading.Failed`, `Loading.RetryRequested` and `Loading.ReturnToMenuRequested` are heard by B06.
+> 5. **Not changed:** the reasons, the other gates, the phases, the timeouts, the failure dialogue and the two buttons.
+> 6. Not yet written into this guide (read the files): `LoadingBridgeWidget` and `LoadingCoverWidget` (the Common UI side). Appendix X at the end has the new code.
 
 ## Overview
 
@@ -1587,7 +1596,7 @@ Nothing in the project calls the framework yet, because the callers (B06, B17, B
 | --- | --- | --- |
 | Game Flow (B06) | New Game or Continue, step 3 of 3.4, before the level opens | `showLoading(T_Loading_Reason_MenuToWorld)` |
 | Game Flow (B06) | `RequestReloadCurrentSlot()` after a single-player death (B02) | `showLoading(T_Loading_Reason_ReloadSave)` |
-| Exit Server in the pause menu (B20 3.12) | **No call.** Quitting to the Main Menu has no cover (open item 14). B06 has no quit function; B20 3.12 owns the pause-menu entries and opens the menu level. The engine-level screen of step 9 hides the map switch | none |
+| Exit entry of the tablet's Settings page (B20 3.12; was: the pause menu) | **No call.** Quitting to the Main Menu has no cover (open item 14). B06 has no quit function; B20 3.12 owns the pause-menu entries and opens the menu level. The engine-level screen of step 9 hides the map switch | none |
 | Game Flow (B06) | When step 13 of 3.6 is reached, inside `onWorldRestoreFinished`, before the held players are released (the same moment `GameFlow.WorldRestored` is raised), or at once after the new-game setup | `openGate(T_Loading_Gate_SaveRestored)` |
 | Game Flow (B06) | Pawn possessed and bag reconciled (3.6 step P4) | `openGate(T_Loading_Gate_PawnReady)` |
 | Game Flow (B06) | Per-player state restored (3.6 step P5) | `openGate(T_Loading_Gate_CharacterRestored)` |
@@ -1600,8 +1609,8 @@ Nothing in the project calls the framework yet, because the callers (B06, B17, B
 | Session/Lobby (B20) | Leave Server pressed on the reconnecting message | **No call.** Same as above |
 | Guest character restore (B05, B06 P4 and P5) | Same two gates as the host path | `openGate(PawnReady)`, `openGate(CharacterRestored)` |
 | Save (R13) | A Save Point is used while the host is loading | refuse while `isLoading()` and the SaveRestored gate is closed |
-| Session/Lobby (B20) and Game Flow (B06) | Start Again is confirmed (B20 3.12, B17 3.15), for the host and for a guest, before the new character or the server reset starts | showLoading(T\_Loading\_Reason\_StartAgain) |
-| Game Flow (B06) | The new pawn after Start Again. No save is read and no world state arrives, so only these gates are used | openGate(PawnReady), openGate(CharacterRestored) |
+| Session/Lobby (B20) and Game Flow (B06) | **DORMANT (Dec 2026):** Start Again is removed from the UI. If it returns: confirmed (B20 3.12), for the host and for a guest, before the new character or the server reset starts | showLoading(T\_Loading\_Reason\_StartAgain) |
+| Game Flow (B06) | **DORMANT (Dec 2026).** The new pawn after Start Again. No save is read and no world state arrives, so only these gates are used | openGate(PawnReady), openGate(CharacterRestored) |
 | Game Flow (B06) | Player restore step P3, when the pawn spawns (open item 12) | hold the pawn still and invulnerable; release it on the Loading.Finished message |
 
 GroundReady and SleepSkipDone are opened by this framework (step 8). No other framework calls for them.
@@ -2004,3 +2013,102 @@ Run a listen server plus one client (Doc B22 3.8), in standalone games. B22 3.8 
 ### Done when
 
 The five commands run and print what the table says, tests 1 to 4 pass, tests 5 and 6 have been run once at a milestone, and part A of the two-player check has been done. Once B06 and B20 exist, part B is done once as well, with no fall-through and no host-side cover.
+
+# Appendix X — As built, Dec 18, 2026: the preload and the shaders gate
+
+### X.1 `AwakenPreloadSubsystem.h`
+
+```cpp
+// Public/LoadingScreenFramework/AwakenPreloadSubsystem.h
+// FIX-7 (OPT-CLS-002, OPT-CMB-001, OPT-ABL-001, OPT-HRV-002, OPT-TRN-002, OPT-BLD-004, OPT-SPN-001, OPT-AI-006, OPT-ANI-004, OPT-VFX-001,
+// OPT-UI-001, OPT-UI-002). A soft reference resolved with LoadSynchronous the first time something appears in play stalls the game thread
+// (FlushAsyncLoading) outside any cover. The project's data already names everything that can appear, so this subsystem loads all of it
+// behind the loading cover and keeps it loaded for the session. A LoadSynchronous on an asset that is already loaded returns at once, so the
+// use sites need no change. Phase 1 loads every primary data asset of the module and the soft references of the module's settings; phase 2
+// loads the soft references those data assets hold. The cover's ShadersReady gate (FIX-6) waits for isPreloadComplete().
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "Engine/StreamableManager.h"
+#include "AwakenPreloadSubsystem.generated.h"
+
+UCLASS()
+class THEAWAKEN_API UAwakenPreloadSubsystem : public UGameInstanceSubsystem{
+    GENERATED_BODY()
+public:
+    virtual void Deinitialize() override;
+
+    /** Starts the preload (once per session; later calls do nothing). B16 calls it when a cover goes up. */
+    void beginPreload();
+    /** Both phases have finished (or there was nothing to load). */
+    bool isPreloadComplete() const{
+        return preloadComplete;
+    }
+    int32 getPreloadedCount() const{
+        return preloadedCount;
+    }
+
+    static UAwakenPreloadSubsystem* get(const UObject* worldContext);
+    /** The soft object and soft class paths one object's properties name (structs, arrays, sets and maps are walked). Public for tests. */
+    static void collectSoftPaths(const UObject* object, TArray<FSoftObjectPath>& outPaths);
+
+private:
+    void onPhaseOneLoaded();
+    void onPhaseTwoLoaded();
+
+    bool preloadStarted = false;
+    bool preloadComplete = false;
+    int32 preloadedCount = 0;
+    TArray<FSoftObjectPath> phaseOnePaths;
+    TSharedPtr<FStreamableHandle> phaseOneHandle;   // holding the handles keeps every loaded asset alive for the session
+    TSharedPtr<FStreamableHandle> phaseTwoHandle;
+};
+```
+
+### X.2 The setting
+
+`Public/LoadingScreenFramework/AwakenLoadingSettings.h`
+
+```cpp
+    /** D10 (FIX-6): the ShadersReady gate opens when PSO precaching and the asset preload are done, or after this many seconds from the cover
+     *  going up, whichever comes first. It never fails the load. The value is set by testing (10 s is the analysis's example). Keep it well
+     *  below the reasons' timeouts so the gate always opens on its own. */
+    UPROPERTY(Config, EditAnywhere, Category = "Shaders", meta = (ClampMin = "0", Units = "s"))
+    float shadersReadyTimeoutSeconds = 10.0f;
+```
+
+### X.3 `ULoadingScreenSubsystem::checkShadersReady`
+
+`Private/LoadingScreenFramework/LoadingScreenSubsystem.cpp`
+
+```cpp
+/** FIX-6 (D10, OPT-LDS-001): the cover waits while the GPU pipeline states are built and the FIX-7 preload runs, so the first frames after the
+ *  lift do not compile them. A soft gate: it opens after shadersReadyTimeoutSeconds whatever the counters say, and never fails the load.
+ *  The counters are engine internals (PipelineStateCache::NumActivePrecacheRequests, FShaderPipelineCache::NumPrecompilesRemaining: VERIFY
+ *  their meaning after an engine update). Each machine builds its own PSOs, so the host and every guest wait for their own. */
+void ULoadingScreenSubsystem::checkShadersReady(){
+    if(!loadingState.requiredGates.HasTagExact(T_Loading_Gate_ShadersReady) || loadingState.openGates.HasTagExact(T_Loading_Gate_ShadersReady)){
+        return;
+    }
+    const UAwakenLoadingSettings* settings = UAwakenLoadingSettings::get();
+    const double elapsed = FPlatformTime::Seconds() - loadingState.startTime;
+    if(elapsed >= settings->shadersReadyTimeoutSeconds){
+        UE_LOG(LogAwakenLoading, Log, TEXT("ShadersReady: time limit (%.1f s) reached, the cover may lift anyway"), settings->shadersReadyTimeoutSeconds);
+        openGate(T_Loading_Gate_ShadersReady);
+        return;
+    }
+    // Precaching starts with the map's components: before the map and the pawn exist there is nothing meaningful to wait for yet.
+    if(!loadingState.openGates.HasTagExact(T_Loading_Gate_MapLoaded) || !loadingState.openGates.HasTagExact(T_Loading_Gate_PawnReady)){
+        return;
+    }
+    const UAwakenPreloadSubsystem* preload = GetGameInstance() != nullptr ? GetGameInstance()->GetSubsystem<UAwakenPreloadSubsystem>() : nullptr;
+    const bool preloadDone = preload == nullptr || preload->isPreloadComplete();
+    const uint32 precaching = PipelineStateCache::NumActivePrecacheRequests();
+    const uint32 bundled = FShaderPipelineCache::NumPrecompilesRemaining();
+    if(preloadDone && precaching == 0 && bundled == 0){
+        UE_LOG(LogAwakenLoading, Log, TEXT("ShadersReady after %.1f s"), elapsed);
+        openGate(T_Loading_Gate_ShadersReady);
+    }
+}
+```

@@ -11,6 +11,11 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `ANPC_Base::canInteract` | The "Busy (held by a scene)" refusal logs at Verbose (it ran at the focus rate). | OPT-NPC-001 |
 
 ---
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** This guide is "version 2", checked against the project before Doc R07's later work. The code matches its structure: the same files exist (`NPC_Base`, `NPCAmbientVoiceComponent`, `NPCBarkSubsystem`, `UNPCSettings`, `NPCLog`, `NPCCheatCommands`, `NPCDebugDraw`, the tests), and no default value of a shared member differs. What changed since, and nothing else:
+> 1. **Problem 6 is closed.** `Interaction.Talk` exists and `ANPC_Base` returns it. Problems 16 and 19 are closed too (see the "Built since" row in 2.1).
+> 2. **Problem 4 is closed.** `ADialogueTestNpc` is **gone** from the code. `Awaken.Dialogue.Start` now iterates every `ANPC_Base` (Doc R11 guide, Step 13.2, note). Step 11's deletion of the stand-in is done.
+> 3. **The Debug switches.** `Awaken.Debug.Streaming` is read by `NPCDebugDraw` but registered by `AIDebugDraw.cpp` (Doc B12) beside `Awaken.Debug.Navigation`; the NPC guide does not name them.
+> 4. **Not changed:** the NPC base, the talk lock, the scene hand-off, the barks, the ambient voice, saving.
 
 ## 1. How to use this guide
 
@@ -80,7 +85,7 @@ I read R16 together with Doc00, Doc02, the Tag Registry, the B12 and R14 guides 
 | UDifficultyProfile::questsEnabled | Built by B13 | The Peaceful story rule (Step 3) |
 | From the B12 guide (build first) | ABaseAICharacter (npcId, profile, the AI components, AI.State.\* mirror tags, findByNpcId), UGoalComponent::suspendForScene / resumeAfterScene, UDA\_NPCProfile bark fields, the TEMPORARY scene listener | ANPC\_Base derives from it and replaces the listener |
 | From the R14 guide | Roster rows for friendly NPCs, respawn by npcId, despawn refused while locked | ANPC\_Base is the class R14 spawns for friendly units |
-| Not built | Interaction.Talk (problem 6), the NPC-facing aim offset in R07 (problem 19), the area limit fields in UDA\_AudioTuning (problem 16) | PROPOSED edits (7.1) |
+| ~~Not built~~ **Built since (Dec 18, 2026, from the code)** | `Interaction.Talk` (problem 6: `T_Interaction_Talk` in B11's tag files, returned by `ANPC_Base::getInteractionTag`), the NPC-facing aim offset in R07 (problem 19: `AwakenAnimInstance` has `lookTargetYaw`, `lookTargetPitch`, `lookTargetAlpha`, and `ANPC_Base::getLookTarget`), the area limit fields in `UDA_AudioTuning` (problem 16: `barkAreaRadiusCm` 2000 and `maxBarksInArea` 2, marked PLACEHOLDER grey-box) | The PROPOSED edits of 7.1 are done for these three |
 
 ## 3. Architecture at a glance
 

@@ -1,5 +1,7 @@
 # Save Framework — UE 5.8 Implementation Guide
 
+> **AMENDED Dec 2026 for the field tablet (Doc B17 v5).** Start Again is removed from the game's menus. `USaveSubsystem::startAgain()` and the `worldID` rule **stay as written** (built, tested, now with no caller in the UI): do not delete them, so a later reset button needs no rewrite. The "Start Again screen" in the left-to-build list is **no longer wanted**. A restart that keeps the bag but only the items of the last save (the dropped Restart Checkpoint idea) was **not** built; nothing in this guide changes for it.
+
 Oct 18, 2026 · @silver · v5.1 (compiled, linked and tested on UE 5.8: smoke test and 8 automation tests pass; the rest of the test plan is still open, see the test status below)
 
 ## Fix pass 2026-12 (DECISIONS D1 to D12): read before the steps
@@ -18,6 +20,19 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | World participants | New key `Carry` (B07, K23): what players carried at the save. | K23 |
 
 ---
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** Optimization card FIX-14 (OPT-SAV-001, OPT-SAV-002) and findings SIM-SAVE-001 to SIM-SAVE-004 changed this framework. What changed in this guide, and nothing else:
+> 1. **A save is serialized off the capture frame (FIX-14).** The capture frame only copies each participant's snapshot into a save object (plain copies). Then:
+>    - a file whose snapshots hold **only plain data** (`FSaveFileIO::holdsOnlyPlainData`, game thread only, it keeps a type cache) is serialized (`SaveGameToMemory`), checksummed and written **on the worker thread**;
+>    - a file whose snapshots hold a hard, weak or lazy **object reference** (a participant that broke the "ids only" rule of 3.11), an interface or a delegate is serialized on the **game thread**, from the next frame on, under `serializeBudgetMsPerFrame` (2 ms, at least one file per frame; 0 means all in the capture frame, the old one-frame save);
+>    - a level change (`PreLoadMap`) serializes the rest at once (`flushGameThreadSerialize`), while every object the snapshots name is still alive. `isSerializingOnGameThread()` is true meanwhile, and `hasPendingSaves()` stays true.
+> 2. **New settings in `UAwakenSaveSettings`:** `serializeOnWorker` (true; off = every file on the game thread, spread over frames) and `serializeBudgetMsPerFrame` (2.0). `writeAsync` (true) still turns the worker off for fast tests.
+> 3. **A failed commit is settled before the next save (SIM-SAVE-003).** A write that failed after it touched the disk may have left `Current` renamed away and `Staging_N` behind. `slotNeedsRecovery` is set, and the next save settles the folders first (`recoverSlot`). If they cannot be settled, the save is refused, so no character can be dropped from the slot.
+> 4. **One slot-name rule (SIM-SAVE-002):** the store's `isUsableSlotName` (no trailing dot or space, at most 64 characters, not `.` or `..`, no Windows device names such as CON, NUL, COM1).
+> 5. **`SaveSmokeTest` is never registered in Shipping (SIM-SAVE-001);** it deletes the SmokeTest slot and damages a file on purpose.
+> 6. **`SavePoint` goes network dormant** (FIX-4, OPT-SAV-002); the interaction lock wakes it before it writes (FIX-5).
+> 7. **A dev query:** `USaveSubsystem::getRegisteredKeys(scope, owner)` lists the keys of every registered participant of a scope (SIM-SAVE-004). Game Flow's `Awaken.GameFlow.CheckParticipants` uses it to prove that every saved key is restored.
+> 8. **Not changed:** the file layout, the manifest, the backup, the schema versions, the participants' contract.
+> 9. New tests: `SaveSpreadTests` (run `Automation RunTests Awaken.Save.Spread`; it prints the measured capture-frame time for the old and the new path) and `SaveHandoverTests` (the file side of the host handover copy, B20 Step 18.1). Appendix X has the new settings and members.
 
 ## Overview
 
@@ -3773,7 +3788,7 @@ These are the points this guide could not settle from the spec set alone. None o
 6. **Engine behaviour on 5.8.** *Confirmed:* every compile question in the list below compiles; the Override list of a Blueprint child of `USaveParticipantComponent` was confirmed in the editor; an `FInstancedStruct` inside a `SaveGame` property goes through `SaveGameToMemory` and back (smoke test), but a field without `SaveGame` inside it is still written (mark such a field `Transient`); renaming a directory with `IFileManager::Move` and `CopyDirectoryTree` work, including under injected failures (`Awaken.Save.Recovery`, `BothOrNeither`, `CommitFaults`, `IoFaults`); a truncated manifest is caught by the read-back; `FPaths::MakeValidFileName` does not refuse `.` or `..` (item 19). *Still open:* interface defaults with `BlueprintNativeEvent` (Step 15, gap 2; test 18), the exact names of the Make and Get Instanced Struct nodes, and that `IFileHandle::Flush(true)` is a full flush to disk (a power cut cannot be tested here). The code avoids calling `UGameplayMessageSubsystem` without a world.
 7. **Migration gaps show up late.** A missing migration step is found when that key is restored, after earlier keys were applied. B06 treats a failed World restore primitive as a failed load and calls unloadSlot, and passes succeeded = false to finishCharacterRestore for a player, so nothing half-restored is ever saved.
 8. **Size and write time.** Doc R13 F31 asks for measured numbers. Nothing here has been measured.
-9. **Left to build:** the host handover copy, the Start Again screen and the dev commands (end of Step 14).
+9. **Left to build:** the host handover copy and the dev commands (end of Step 14). The Start Again screen is no longer wanted (Dec 2026); `startAgain()` stays unused.
 10. **A Character file that fails its check** is judged alone, not with the whole set. Doc R13 3.11 says a refused file falls back to the backup set as a whole; this is a deliberate exception chosen by the project owner. At join the host chooses: start a new character for that player, or leave them out. The bad file is kept in refusedCharacters either way. Restoring that file from the backup set is not built. The designer should confirm the exception and the two choices. A file that only fails on version (a newer game build wrote it) is not damaged: it is never set aside, that player cannot join until the game is updated, and the file is carried untouched.
 11. **Bag rule wording.** The duplicate is the world bag whose bagID equals the file's heldBagID, and a character may own several bags. Doc R13 3.6 words the rule by owner. Confirm that several bags per character is allowed. The rule matches by bagID alone in both rows. It differs from the owner wording only for a character that holds a different bag from one it dropped earlier. Confirm that a dropped bag keeps its bagID, with B02 and R01.
 12. **Held state versus the world.** A returning player's live state counts as newer than the world for the bag rule (the project owner's answer). Confirm with the designer and B20.
@@ -3918,3 +3933,52 @@ void USaveSubsystem::listSlotHeaders(TArray<FS_SaveSlotHeader>& headers) const{
 ```
 
 The stubs are only for compiling. If you build after Step 8 and skip them, the link fails with `LNK2019 unresolved external symbol` for these functions.
+
+# Appendix X — As built, Dec 18, 2026: serialization off the capture frame (FIX-14)
+
+### X.1 `UAwakenSaveSettings` additions
+
+```cpp
+	/** FIX-14: serialize the captured files (SaveGameToMemory) on the worker thread, with the CRC and the write. A file whose snapshots hold
+	 *  object references is always serialized on the game thread. Off = every file is serialized on the game thread, spread over frames. */
+	UPROPERTY(Config, EditAnywhere, Category = "Files") bool serializeOnWorker = true;
+
+	/** FIX-14: game-thread time per frame for the files serialized on the game thread, after the one capture step (Doc R13 3.11). At least
+	 *  one file is serialized per frame. 0 = all of them in the capture frame (the old one-frame save). Used only when writeAsync is on. */
+	UPROPERTY(Config, EditAnywhere, Category = "Files", meta = (ClampMin = "0", Units = "ms")) float serializeBudgetMsPerFrame = 2.0f;
+```
+
+### X.2 `USaveSubsystem` additions
+
+```cpp
+    /** FIX-14: a save is captured and some of its files (ones whose snapshots hold object references) are still being serialized on the game
+     *  thread, a few each frame. Nothing is on disk yet. hasPendingSaves() is true meanwhile. */
+    bool isSerializingOnGameThread() const{
+        return serializingOnGameThread;
+    }
+    /** FIX-14: serialize the rest of those files now and start the write. Called on every level change (PreLoadMap), while every object the
+     *  files name is still loaded. Does nothing when no save is serializing. */
+    void flushGameThreadSerialize();
+
+    // ---- Automation hooks (FIX-14). A simple automation test runs inside one frame: it drives the frames itself. ----
+    /** One frame of the game-thread serialization, as the ticker runs it. */
+    void stepSerializeForTests();
+    /** Waits for the worker, then finishes the save on this thread now (the worker's own game-thread callback then does nothing). */
+    void finishWriteForTests();
+    /** QUERY (dev check, SIM-SAVE-004): the keys of every registered participant of this scope. For Character scope, only the participants owned by owner. */
+    TArray<FName> getRegisteredKeys(E_SaveScope scope, const APlayerState* owner = nullptr) const;
+```
+
+### X.3 `FSaveFileIO`
+
+```cpp
+	/** SaveGameToMemory. On the game thread, or (FIX-14) on a worker for a save that holdsOnlyPlainData said yes to: the worker blocks the
+	 *  garbage collector while it runs (FGCScopeGuard), and the save object must not change and must be kept alive by its owner meanwhile. */
+	static bool serializeSave(USaveGame* save, TArray<uint8>& payload);
+
+	/** FIX-14. Game thread only (it keeps a type cache). True when nothing the save would serialize is a hard, weak or lazy object reference,
+	 *  an interface or a delegate, looking inside every FInstancedStruct by its value. Soft references are paths: plain. Doc R13 3.11 asks
+	 *  for plain data only (ids, never actor references), so a false here means a participant breaks that rule; its file is then
+	 *  serialized on the game thread, where the references are safe to read. */
+	static bool holdsOnlyPlainData(const UObject* save);
+```

@@ -95,6 +95,19 @@ void UNullSessionTransport::sendInvite(const FString& peerId){
     UE_LOG(LogTemp, Log, TEXT("NullSessionTransport: invite to %s (nothing is sent)"), *peerId);
 }
 
+void UNullSessionTransport::getOnlineFriends(TArray<FS_FriendEntry>& out) const{
+    out.Reset();
+    TArray<FString> ids = devFriendIds.Array();
+    ids.Sort();   // a TSet has no order; the UI list should not jump around
+    for(const FString& id : ids){
+        FS_FriendEntry entry;
+        entry.peerId = id;
+        entry.displayName = id;   // the Null transport has no names: the id is the name
+        entry.status = E_FriendStatus::Online;
+        out.Add(entry);
+    }
+}
+
 FString UNullSessionTransport::getHostConnectAddress() const{
     return cvarDevAddress.GetValueOnGameThread();
 }

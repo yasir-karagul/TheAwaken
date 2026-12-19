@@ -56,6 +56,9 @@ EDataValidationResult UDA_BuildingPieceDefinition::IsDataValid(FDataValidationCo
     if(pieceId.IsNone()){
         fail(TEXT("pieceId is empty (Doc02 19.8)."));
     }
+    if(tierNumber < 1){
+        fail(TEXT("tierNumber must be 1 or higher (tablet tiers, T-1)."));
+    }
     if(mesh.IsNull()){
         fail(TEXT("mesh is empty."));
     }

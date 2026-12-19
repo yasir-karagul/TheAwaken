@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "UIHUDSettingsFramework/ScreenBaseWidget.h"
@@ -35,11 +35,16 @@ public:
     UFUNCTION(BlueprintCallable, Category="NewGameSetup")
     void applyChoices(int32 modeIndex, int32 difficultyIndex);
 
-    // The Start button. Offline: startNewGame on the selected slot. Co-op: keeps the choices for the lobby,
+    // The Start button. The slot of the new game is chosen here (D-131): the first free "Slot N", selected before anything starts.
+    // Offline: startNewGame on that slot. Co-op: keeps the choices for the lobby,
     // calls createServer (password read from Et_Password), and opens UI.Screen.ServerLobby when the server exists.
     // A refusal is shown with showRefusal. Returns false when nothing was started.
     UFUNCTION(BlueprintCallable, Category="NewGameSetup")
     bool startFromSetup(int32 modeIndex, int32 difficultyIndex, int32 visibilityIndex, bool hunger, bool thirst, bool tiredness, bool illness);
+
+    // D-131 (PROPOSED, D-122): the first "Slot N" (N = 1, 2, ...) that is not in takenNames, compared without regard to case (Windows folders).
+    // Pure, so a test needs no disk. Empty only if "Slot 1" to "Slot 999" are all taken.
+    static FString findFreeSlotName(const TArray<FString>& takenNames);
 
 protected:
     virtual void NativeDestruct() override;

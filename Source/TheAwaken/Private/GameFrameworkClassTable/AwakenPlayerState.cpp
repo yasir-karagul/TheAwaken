@@ -40,6 +40,7 @@
 #include "AbilitySystemComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "CheckpointRespawnFramework/PlayerLifeComponent.h"
+#include "UIHUDSettingsFramework/PlayerMapPositionComponent.h"
 
 AAwakenPlayerState::AAwakenPlayerState(){
     abilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystem"));
@@ -54,6 +55,7 @@ AAwakenPlayerState::AAwakenPlayerState(){
     cinematicSave = CreateDefaultSubobject<UCinematicSaveParticipant>(TEXT("CinematicSave"));
     positionSave = CreateDefaultSubobject<UGameFlowPositionSaveParticipant>(TEXT("PositionSave"));   // Doc B06: saves where the player stands
     playerIdentity = CreateDefaultSubobject<UPlayerIdentityComponent>(TEXT("IdentityComponent"));
+    mapPosition = CreateDefaultSubobject<UPlayerMapPositionComponent>(TEXT("MapPosition"));   // Step 7.13: the minimap's friend rings
     life = CreateDefaultSubobject<UPlayerLifeComponent>(TEXT("Life"));   // Doc B02 CP4.2
     inventory = CreateDefaultSubobject<UPlayerInventoryComponent>(TEXT("Inventory"));
     inventoryRequests = CreateDefaultSubobject<UInventoryRequestComponent>(TEXT("InventoryRequests"));

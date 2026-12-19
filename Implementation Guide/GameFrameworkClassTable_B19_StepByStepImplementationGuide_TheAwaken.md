@@ -24,6 +24,13 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `UAwakenNetSettings::playerCharacterCullDistanceCm` | Default 30000 (300 m, the D3 test value) instead of 0 (engine 150 m). Test with 8 players. | D3 |
 
 ---
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** This guide was last revised on Nov 7 (revision 4.4). Since then the Class Table grew a shared optimization layer and several classes grew new duties. What changed in this guide, and nothing else:
+> 1. **New Step 11 (at the end of the steps)** describes the layer as built: `URelevanceSubsystem` and `URelevanceSettings` (D6), `UMessageFanOutSubsystem` (FIX-9), `AwakenNet::wakeForWrite` (FIX-5), `UAwakenNetRestComponent` (FIX-4, D2), `UAwakenNetSettings` (D5, D3), and the fast-array `UCutTreesCarrierComponent` (FIX-17). Every one of those files is shown as it is in the project.
+> 2. **Test code removed.** `debugRespawn`, `serverDebugRespawn` and `UAwakenServerProbeSubsystem` are **gone** from the code (SIM-GFC-001, K69). The sections that declared them are replaced by a note. To test a respawn, use the B02 dev command `Awaken.Death.Force` and let the normal respawn run.
+> 3. **Names in the code blocks.** The project folder is `GameFrameworkClassTable/` and the export macro is `THEAWAKEN_API`. Where a block below says `ClassTable/` or `AWAKEN_API`, read those.
+> 4. **The five classes hold more than Steps 3 to 7 show.** Step 11.9 lists what each one has now (the PlayerState grants the ability loadout, picks the mesh, listens for Progression unlocks and forwards life state; the PlayerController holds the comfort settings, the kick handling and the relays; the GameMode's door and leave pipeline; the GameState's carriers and save participants).
+> 5. **Not changed:** the placement rules, the carriers' homes, the start-up order, and the listen-server tests 1 to 10 (except 3 and 5, whose helper code is gone).
+> 6. Not yet written into this guide: `UPlayerMapPositionComponent` on the PlayerState (Doc B17 D-93, one quantized position per player for the map). It lives in the UI/HUD folder and is covered by the UI guide.
 
 ## Project status (revision 4.4, 7 Nov 2026)
 
@@ -37,7 +44,7 @@ Revision 4.4 records where the TheAwaken project stands against this guide. It a
 | Step 3 GameState and carriers | DONE | Six carriers plus one save participant (see "Count of GameState components"). |
 | Step 4 PlayerState | DONE, extended | Adds `IBPI_SavePlayerSubject`, `IBPI_SleepEligibility`, `UPlayerIdentityComponent` and `characterId` (see "Changes made while wiring the other frameworks"). |
 | Step 5 Character | DONE, extended | Adds `UShelterComponent` (Weather guide Step 14; see "Changes made while wiring the other frameworks"). |
-| Step 6 PlayerController | DONE, extended | Adds input tracking for away detection. The test helper `debugRespawn` has its bodies guarded with `#if !UE_BUILD_SHIPPING`. |
+| Step 6 PlayerController | DONE, extended | Adds input tracking for away detection. The test helper `debugRespawn` was removed (SIM-GFC-001). |
 | Step 7 GameMode | DONE, extended | Adds the handshake door and a dev door. Still holds the temporary restore gate. |
 | Step 8 Subsystems | DONE | No server-only subsystem exists yet except the probe. `UTimeSubsystem` derives from `UWorldSubsystem`, as 8c says. |
 | Step 9 Register the classes | DONE | Blueprints `BP_AwakenCharacter`, `BP_AwakenPlayerController`, `BP_AwakenPlayerState`, `GS_AwakenGameState`, `GM_AwakenGameMode` exist. The GameMode Blueprint points at the four Blueprint classes. `PlayerStart` is in `TestMap`. The GameState Blueprint shows all six carriers and Time Save. |
@@ -94,7 +101,7 @@ Two other counts in this guide mean something else: the table "Assumed names" li
 | 2 | Client window: no GameMode | Passed. The client world has no GameMode |
 | 3 | Listen server, two players: `ServerProbe created` lines | Passed. The host world logged `netMode=2`. No line came from a client world |
 | 4 | Client window: GameState components | Passed. All six carriers exist with Component Replicates ticked. `Time Save` exists too and is not a carrier, so it does not need Component Replicates |
-| 5 | `debugRespawn` on the host and on the client | Passed. The PlayerState kept the same name, the pawn was replaced. The attribute part waits for R04 and R08 |
+| 5 | `debugRespawn` on the host and on the client | Passed when it existed. The helper is removed; repeat the check with `Awaken.Death.Force` (B02) |
 | 6 | `showdebug abilitysystem` on the host and the client | Passed. The avatar is the current Character on both, also after the respawn |
 | 7 | Restore gate order | Passed. `player held`, `onWorldRestoreFinished`, `beginPlayerRestore`, in that order, once for each of the two players |
 | 8 | Shipping build | Passed. `Result: Succeeded`, 172 actions, about 102 seconds, output `TheAwaken-Win64-Shipping.exe` |
@@ -115,8 +122,8 @@ All tests have passed, so the code added only for tests is now optional. The not
 | --- | --- |
 | Stubs in `ClassTable/Stubs/` | Gone: every stub was replaced by its real class |
 | `Restore gate` log lines | Optional test code. No effect on the game. May stay or go |
-| `debugRespawn`, `serverDebugRespawn` | Optional test code. The declarations stay unguarded (Unreal Header Tool needs them), and both bodies are wrapped in `#if !UE_BUILD_SHIPPING`, so Shipping builds contain no respawn. May stay or go |
-| `UAwakenServerProbeSubsystem` | Optional test code. One log line per world, no effect on the game. May stay or go |
+| `debugRespawn`, `serverDebugRespawn` | **Removed** from the code (SIM-GFC-001). Do not add them back |
+| `UAwakenServerProbeSubsystem` | **Removed** from the code (K69) |
 | `testValue` on the Time carrier | Never added (retired test) |
 | `StartPlay` auto-release and `RestartPlayer` in `beginPlayerRestore` | Not test code. Must stay until B06 |
 | `StartPlay` clock start (`initializeNewWorld` when the clock is not ready) | Not test code. Must stay until B06 |
@@ -148,7 +155,7 @@ All tests have passed, so the code added only for tests is now optional. The not
 | Unlocked set carrier | `UProgressionComponent` | Named in B19 3.1 and R06 |
 | Module API macro | `AWAKEN_API` | Placeholder: no document names the module |
 | Stub classes | Folder `ClassTable/Stubs/` | PROPOSED, TEMPORARY: each stub is deleted when its owning document builds the real class |
-| Probe subsystem | `UAwakenServerProbeSubsystem` | Optional test code: used by test 3 only; may stay |
+| Probe subsystem | `UAwakenServerProbeSubsystem` | Removed from the code (K69) |
 
 **Decisions applied.** The five PROPOSED placements in B19 section 5 are kept as recommended. You confirmed them on 18 Oct 2026, and Doc00 7.3 says to log them in the Index in the same pass. Amendment 1 below removes the PROPOSED markers from B19.
 
@@ -206,7 +213,6 @@ Source/<Module>/Public/ClassTable/
     AwakenCharacter.h
     AwakenMovementComponent.h              (empty shell; Doc R07 fills it)
     AwakenServerWorldSubsystem.h
-    AwakenServerProbeSubsystem.h           (optional test code, test 3)
     Carriers/
         TimeCarrierComponent.h
         WeatherCarrierComponent.h
@@ -725,12 +731,7 @@ public:
 
     virtual void BeginPlay() override;
 
-    // Optional removable test code (non-shipping): destroys this player's pawn and respawns it.
-    UFUNCTION(Exec)
-    void debugRespawn();
-
-    UFUNCTION(Server, Reliable)
-    void serverDebugRespawn();
+    // (debugRespawn and serverDebugRespawn were here. Removed, SIM-GFC-001.)
 
 private:
     void addInputMappings();
@@ -792,34 +793,9 @@ void AAwakenPlayerController::addInputMappings(){
     }
 }
 
-// Optional removable test code. The UFUNCTION declarations stay unguarded for UHT; only the bodies are compiled out of Shipping.
-void AAwakenPlayerController::debugRespawn(){
-#if !UE_BUILD_SHIPPING
-    serverDebugRespawn();
-#endif
-}
-
-void AAwakenPlayerController::serverDebugRespawn_Implementation(){
-#if !UE_BUILD_SHIPPING
-    UWorld* world = GetWorld();
-    if(world == nullptr){
-        return;
-    }
-    AAwakenGameMode* gameMode = world->GetAuthGameMode<AAwakenGameMode>();
-    if(gameMode == nullptr){
-        return;
-    }
-    APawn* oldPawn = GetPawn();
-    if(oldPawn != nullptr){
-        UnPossess();
-        oldPawn->Destroy();
-    }
-    gameMode->RestartPlayer(this);
-#endif
-}
 ```
 
-`CheatClass`, `BeginPlay` and `UE_WITH_CHEAT_MANAGER` are Unreal names and stay as defined (Doc02 20.5). The cheat-manager lines compile against the stub from Step 2b until B22 replaces it. `debugRespawn` and `serverDebugRespawn` are an optional test helper for test 5: type `debugRespawn` in the console and the pawn is destroyed and created again by the engine's `RestartPlayer`. A server call exists in every build, so both bodies are wrapped in `#if !UE_BUILD_SHIPPING`; without that, a Shipping client could ask the server to destroy its pawn. Guard only the bodies, never the `UFUNCTION` declarations in the header. `serverDebugRespawn_Implementation` is the name Unreal requires for the body of a server call, like `OnRep_`; confirm that Doc02 20.5 covers it.
+`CheatClass`, `BeginPlay` and `UE_WITH_CHEAT_MANAGER` are Unreal names and stay as defined (Doc02 20.5). The cheat-manager lines compile against the stub from Step 2b until B22 replaces it. (`debugRespawn` and `serverDebugRespawn` were an optional test helper. They are removed from the code, SIM-GFC-001: a server call exists in every build, and a Shipping client could have asked the server to destroy its pawn.)
 
 **6b. Keep input on the controller, actions on the Character.** The mapping contexts bind input to Gameplay Abilities and to the Character's components. A mapping asset stays a data asset, so a new binding needs no C++ (Constitution 2.3). R04 and B17 supply the actual mapping assets and settings screen.
 
@@ -1005,33 +981,7 @@ bool UAwakenDevSubsystem::ShouldCreateSubsystem(UObject* outer) const{
 
 **8d. Level actors** (B19 3.7) are placed objects or are created from records as an area streams in: `ACheckpointActor`, `ASpawnPoint`, `AEnemyZoneActor`, `ASavePoint`, trigger volumes, `ABuildingPieceActor`, `ABlueprintSiteActor`, `ATransportLinkActor`, `ADeathBagActor`, `AHarvestableCorpseActor`, `AWaterBody` (Doc B21 Part C) and `AEnvironmentZoneVolume` (Doc B21 B.7; client-local, not replicated, PROPOSED). Each holds no state that is not also in a record, so streaming an area out loses nothing (Doc02 18.1).
 
-**8e. An optional probe for test 3.** None of the server-only subsystems exist yet, because each owning framework builds its own, so there is nothing to look for on a client. This probe is a server-only subsystem that only logs when it is created. Test 3 reads its log lines. Test 3 has passed. The two files change nothing in the game, so they may stay or be deleted.
-
-```cpp
-// Public/ClassTable/AwakenServerProbeSubsystem.h (optional test code)
-#pragma once
-#include "ClassTable/AwakenServerWorldSubsystem.h"
-#include "AwakenServerProbeSubsystem.generated.h"
-
-UCLASS()
-class AWAKEN_API UAwakenServerProbeSubsystem : public UAwakenServerWorldSubsystem{
-    GENERATED_BODY()
-public:
-    virtual void Initialize(FSubsystemCollectionBase& collection) override;
-};
-```
-
-```cpp
-// Private/ClassTable/AwakenServerProbeSubsystem.cpp (optional test code)
-#include "ClassTable/AwakenServerProbeSubsystem.h"
-#include "Engine/World.h"
-
-void UAwakenServerProbeSubsystem::Initialize(FSubsystemCollectionBase& collection){
-    Super::Initialize(collection);
-    const UWorld* world = GetWorld();
-    UE_LOG(LogTemp, Warning, TEXT("ServerProbe created: world=%s netMode=%d"), *world->GetName(), static_cast<int32>(world->GetNetMode()));
-}
-```
+**8e. The probe for test 3 was removed (K69).** `UAwakenServerProbeSubsystem` is no longer in the code. Test 3 is checked with the log lines of the real server-only subsystems that now exist.
 
 The net mode numbers are 0 Standalone, 1 dedicated server, 2 listen server and 3 client.
 
@@ -1054,7 +1004,7 @@ Place a `PlayerStart` in the map first (Step 9). Run in the editor with Play as 
 | 2 | Client window: check the GameMode | It does not exist on the client |
 | 3 | Listen server, two players: read the Output Log for `ServerProbe created` lines (Step 8e) | At least one line with `netMode=2` for the host's world, and no line with `netMode=3` (a client world). A client world name has a different `UEDPIE_<number>_` prefix. A line for the editor's own map when the editor starts can be ignored |
 | 4 | Client window: select the GameState in the World Outliner and read its components in the Details panel | All six carriers exist and each has Component Replicates ticked. `Time Save` also exists (a save participant, not a carrier) |
-| 5 | Type `debugRespawn` in the console of the host window, then again in the client window | The PlayerState is the same object before and after (same name in the Outliner), and the pawn is a new one. The Ability System keeping its attributes can only be checked once R04 and R08 add attributes |
+| 5 | (Amended Dec 18: `debugRespawn` is removed.) Kill a player with `Awaken.Death.Force` and let the normal respawn run, on the host and then on the client | The PlayerState is the same object before and after (same name in the Outliner), and the pawn is a new one |
 | 6 | `showdebug abilitysystem` on the host and on the owning client | The avatar is the current pawn on both, after possession and after every respawn |
 | 7 | In a listen-server run, read the three `Restore gate` lines in the Output Log | The first line is `player held` for the host's own player, then `onWorldRestoreFinished`, then `beginPlayerRestore` for each player. `beginPlayerRestore` never comes first. The GameState exists before the first player logs in, so the first line also proves it |
 | 8 | Close the editor, then build the Shipping game target from a Command Prompt: `Build.bat TheAwaken Win64 Shipping -Project="<project folder>\TheAwaken.uproject" -WaitMutex`. Also compile the Development Editor target | Both end with `Result: Succeeded`. The cheat manager itself can only be checked once B22 builds the real one: it must exist on the controller in Development and not in Shipping |
@@ -1069,6 +1019,491 @@ All eight passed on 21 Oct 2026 (see "Test results"). The old test 5 (late join 
 - Format-on-save is off, or configured to reproduce 20.4 exactly (Doc02 20.6).
 - Every item in "Temporary code to remove" is either removed or still listed there with the document that will replace it.
 
+## Step 11: The optimization layer, as built (added Dec 18, 2026)
+
+This step was written from the code after the optimization pass (cards FIX-3 to FIX-23 and decisions D2 to D10). Every block is the file as it is in the project. The other frameworks call these; none of them is optional. The numbers in them are **starting values to be tested** (D3, D5), not final.
+
+### 11.1 The rule every writer follows
+
+A replicated value on an actor that may be network dormant is **never sent** unless the actor is woken first. So every function that writes such a value calls `AwakenNet::wakeForWrite(actor, ...)` before the write (FIX-5). Placed pieces, lines, blueprint sites, Save Points, climb points, loose items, corpses, death bags, crafting and processing stations, transport lines and interaction locks all follow it.
+
+### 11.2 `AwakenNetWake.h` (FIX-5, FIX-4)
+
+`Public/GameFrameworkClassTable/AwakenNetWake.h`
+
+```cpp
+// Public/GameFrameworkClassTable/AwakenNetWake.h
+// FIX-5 (wake before write). One helper for every write to a replicated value on an actor that may be network dormant (placed pieces, loose
+// items, corpses, bags, lines, Save Points). A write while the channel sleeps is never sent, so other players keep the old value. Call it
+// FIRST, then change the value. FlushNetDormancy sends the actor once and leaves its dormancy as it was, so it goes back to sleep by itself.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Components/ActorComponent.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+
+namespace AwakenNet{
+    /** Host only. Wakes a dormant actor for one update before a replicated value changes. sendNow also asks for the update this frame. */
+    inline void wakeForWrite(AActor* actor, bool sendNow = false){
+        if(actor == nullptr || !actor->HasAuthority()){
+            return;
+        }
+        if(actor->NetDormancy > DORM_Awake){
+            actor->FlushNetDormancy();
+        }
+        if(sendNow){
+            actor->ForceNetUpdate();
+        }
+    }
+
+    /** FIX-4: a placed, rarely changing actor (a line, a Save Point, a climb point, a blueprint site) goes network dormant a moment after it
+     *  spawns, as a placed piece does (B01-07). Every later write must use wakeForWrite first. cullDistanceCm 0 = keep the actor's. */
+    inline void goDormantSoon(AActor* actor, float cullDistanceCm = 0.0f, float delaySeconds = 2.0f){
+        if(actor == nullptr || !actor->HasAuthority() || actor->GetWorld() == nullptr){
+            return;
+        }
+        if(cullDistanceCm > 0.0f){
+            actor->SetNetCullDistanceSquared(FMath::Square(cullDistanceCm));
+        }
+        FTimerHandle handle;
+        actor->GetWorld()->GetTimerManager().SetTimer(handle, FTimerDelegate::CreateWeakLambda(actor, [actor](){
+            actor->SetNetDormancy(DORM_DormantAll);
+        }), delaySeconds, false);
+    }
+
+    /** The same for a replicated value on a component: its owner's channel is the one that sleeps. */
+    inline void wakeForWrite(UActorComponent* component, bool sendNow = false){
+        wakeForWrite(component != nullptr ? component->GetOwner() : nullptr, sendNow);
+    }
+}
+```
+
+### 11.3 `UAwakenNetRestComponent` (FIX-4, D2, D3)
+
+How a numerous world object replicates once it comes to rest. Loose items, corpses and death bags create one in their constructor and configure it from their own settings class. `Sleep` is network dormant once at rest; `LowRate` is never dormant, with a low update rate while at rest (the per-class fallback of D2). Host only.
+
+`Public/GameFrameworkClassTable/AwakenNetRestComponent.h`
+
+```cpp
+// Public/GameFrameworkClassTable/AwakenNetRestComponent.h
+// FIX-4 (D2, D3): how a numerous world object replicates once it comes to rest. Loose items, corpses and death bags create one in their
+// constructor and configure it from their settings class. Sleep = network dormant once the body rests, woken by any write (FIX-5) or a
+// physics wake. LowRate = never dormant, a low update rate while at rest (the per-class fallback of D2). The host only.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "AwakenNetRestComponent.generated.h"
+
+class UPrimitiveComponent;
+
+UENUM(BlueprintType)
+enum class E_NetRestMode : uint8{
+    Sleep,     // dormant once at rest (D2 default)
+    LowRate    // never dormant: a low rate at rest
+};
+
+UCLASS(ClassGroup = (Net), meta = (BlueprintSpawnableComponent))
+class THEAWAKEN_API UAwakenNetRestComponent : public UActorComponent{
+    GENERATED_BODY()
+public:
+    UAwakenNetRestComponent();
+
+    /** Call once on the host (BeginPlay). movingHz: rate while moving. restHz: rate at rest in LowRate mode. cullDistanceCm: 0 = keep the actor's.
+     *  watchPhysics: follow the root body's sleep and wake events (loose items); false = the owner reports rest itself (corpses, bags). */
+    void configure(E_NetRestMode inMode, float movingHz, float restHz, float cullDistanceCm, bool watchPhysics);
+
+    /** The owner came to rest (or was placed and does not move). */
+    void notifyRested();
+    /** The owner moves again, or is about to change a replicated value. */
+    void notifyMoving();
+
+    E_NetRestMode getMode() const{
+        return mode;
+    }
+
+protected:
+    virtual void EndPlay(const EEndPlayReason::Type endPlayReason) override;
+
+private:
+    UFUNCTION()
+    void onBodySleep(UPrimitiveComponent* sleepingComponent, FName boneName);
+    UFUNCTION()
+    void onBodyWake(UPrimitiveComponent* wakingComponent, FName boneName);
+
+    E_NetRestMode mode = E_NetRestMode::Sleep;
+    float movingRate = 10.0f;
+    float restRate = 2.0f;
+    bool isResting = false;
+    FTimerHandle restTimer;
+    TWeakObjectPtr<UPrimitiveComponent> watchedBody;
+};
+```
+
+### 11.4 `UAwakenNetSettings` (D5, D3, FIX-16)
+
+Project Settings, network numbers of the class-table actors that have no settings class of their own: the PlayerState rate (was 100 Hz, above the frame rate; now a data value, 30 to start, never below a floor) and the player character's net cull distance (300 m to start; the engine default was 150 m).
+
+`Public/GameFrameworkClassTable/AwakenNetSettings.h`
+
+```cpp
+// Public/GameFrameworkClassTable/AwakenNetSettings.h
+// D5 and D3 (FIX-16, FIX-4): network numbers of the B19 class-table actors that have no settings class of their own. Project Settings ->
+// Game -> Awaken Net, saved in DefaultGame.ini. Every value is a starting value, to be tested.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DeveloperSettings.h"
+#include "AwakenNetSettings.generated.h"
+
+UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Awaken Net"))
+class THEAWAKEN_API UAwakenNetSettings : public UDeveloperSettings{
+    GENERATED_BODY()
+public:
+    UAwakenNetSettings(){
+        CategoryName = TEXT("Game");
+    }
+
+    /** D5 (OPT-CLS-001): how often each PlayerState is considered for every guest. Was 100 Hz (above the frame rate). Start at 30, lower toward
+     *  10 after testing. Discrete changes (a hit, equip, life state) call ForceNetUpdate and stay immediate. */
+    UPROPERTY(Config, EditAnywhere, Category = "PlayerState", meta = (ClampMin = "2", Units = "Hz")) float playerStateNetRate = 30.0f;
+    /** D5: never lower than this, so nothing goes stale. */
+    UPROPERTY(Config, EditAnywhere, Category = "PlayerState", meta = (ClampMin = "1", Units = "Hz")) float playerStateMinNetRate = 2.0f;
+
+    /** D3: the net cull distance of a player character. Starting value 300 m (the D3 test value; the engine default was 150 m).
+     *  0 = the engine default. Players never sleep, so a longer distance costs the host movement updates for every player to every
+     *  guest: test it with 8 players before release. */
+    UPROPERTY(Config, EditAnywhere, Category = "Player Character", meta = (ClampMin = "0", Units = "cm")) float playerCharacterCullDistanceCm = 30000.0f;
+
+    static const UAwakenNetSettings* get(){
+        return GetDefault<UAwakenNetSettings>();
+    }
+};
+```
+
+### 11.5 Relevance: `URelevanceSettings` and `URelevanceSubsystem` (D6, FIX-3, FIX-10, FIX-21)
+
+One owner of "how relevant is this character to the players". Every game world has one. A timer assigns each player, AI and corpse a tier and broadcasts changes. On the host every player's pawn counts as a viewer; on a client only the local players count. AI rows are applied by the AI simulation (Doc B12); pose rows for players and corpses are applied here. A tier is applied at registration (FIX-3). A remote player's pose slows with distance and never stops; the local player's own body always animates. `areFootstepsAllowed` is the gate for footstep sound and traces (FIX-21).
+
+`Public/GameFrameworkClassTable/RelevanceSettings.h`
+
+```cpp
+// Public/GameFrameworkClassTable/RelevanceSettings.h
+// D6 (FIX-10): the project-wide relevance table. Project Settings -> Game -> Awaken Relevance, saved in DefaultGame.ini. The AI rows stay in
+// UAINPCSettings (hostileTierSettings, friendlyTierSettings); this class holds the update rate and the rows of players and corpses. Every
+// value is a starting value, to be tested.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DeveloperSettings.h"
+#include "AINPCFramework/00Enums/E_AINPCFramework.h"
+#include "AINPCFramework/01Structs/S_AINPCFramework.h"
+#include "RelevanceSettings.generated.h"
+
+UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Awaken Relevance"))
+class THEAWAKEN_API URelevanceSettings : public UDeveloperSettings{
+    GENERATED_BODY()
+
+public:
+    URelevanceSettings();
+
+    static const URelevanceSettings* get(){
+        return GetDefault<URelevanceSettings>();
+    }
+
+    /** How often URelevanceSubsystem assigns every registered character a tier. One timer per world, on the host and on every client. */
+    UPROPERTY(Config, EditAnywhere, Category = "Relevance", meta = (ClampMin = "0.05", Units = "s")) float updateIntervalSeconds = 0.25f;
+
+    /** Rows of a player character that is not controlled on this machine (the local player's own body always runs at full rate). Only the
+     *  pose columns (poseTickEnabled, poseTickInterval, skipPoseWhenNotRendered) and footstepsEnabled are used: a remote player's movement
+     *  is driven by its own machine, and no player is ever frozen at a distance. The AI-only columns are ignored. */
+    UPROPERTY(Config, EditAnywhere, Category = "Relevance") TMap<E_SimulationTier, FS_TierSettings> playerTierSettings;
+
+    /** Rows of a harvestable corpse (B08). Only the pose columns are used (the corpse body is a ragdoll with no animation). */
+    UPROPERTY(Config, EditAnywhere, Category = "Relevance") TMap<E_SimulationTier, FS_TierSettings> corpseTierSettings;
+
+    // A tier applies up to its maxDistanceCm (inclusive); Dormant beyond Far. Same rule as UAINPCSettings::pickTier.
+    static E_SimulationTier pickTierFromRows(const TMap<E_SimulationTier, FS_TierSettings>& rows, float distanceCm);
+    static const FS_TierSettings& getRow(const TMap<E_SimulationTier, FS_TierSettings>& rows, E_SimulationTier tier);
+};
+```
+
+`Public/GameFrameworkClassTable/RelevanceSubsystem.h`
+
+```cpp
+// Public/GameFrameworkClassTable/RelevanceSubsystem.h
+// D6 (FIX-10, OPT-ALL-002, OPT-AI-005, OPT-ANI-001): the one owner of "how relevant is this character to the players". Every game world has
+// one, on the host and on every client. Players, AI and corpses register; one timer at URelevanceSettings::updateIntervalSeconds assigns each
+// a tier (E_SimulationTier) from its distance to the nearest player, and broadcasts the changes. Readers (the AI simulation, the footstep
+// gate) ask this subsystem instead of measuring distances themselves.
+//
+// Which players count:
+// - host (and standalone): every player's pawn. The AI rows decide gameplay cost (perception, think rate), so an AI near any guest stays Near.
+// - client: only this machine's own players. A client applies presentation only (the pose and footsteps), so what matters is its own view.
+//
+// Who applies a tier:
+// - AI on the host: UAISimulationSubsystem (it listens to onTierChanged and applies the whole AI row: perception, think rate, movement,
+//   net rate, pose).
+// - Everything else (players, corpses, AI on a client): this subsystem, the pose columns of the row (applyPoseRow).
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "AINPCFramework/00Enums/E_AINPCFramework.h"
+#include "AINPCFramework/01Structs/S_AINPCFramework.h"
+#include "RelevanceSubsystem.generated.h"
+
+class USkeletalMeshComponent;
+
+DECLARE_LOG_CATEGORY_EXTERN(LogAwakenRelevance, Log, All);
+
+// Which table a registered actor reads its rows from.
+UENUM(BlueprintType)
+enum class E_RelevanceKind : uint8{
+    Player,   // URelevanceSettings::playerTierSettings
+    AI,       // UAINPCSettings hostile or friendly rows (hostility read at every pass)
+    Corpse    // URelevanceSettings::corpseTierSettings
+};
+
+// actor, previous tier, new tier
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FD_RelevanceTierChanged, AActor*, E_SimulationTier, E_SimulationTier);
+
+UCLASS()
+class THEAWAKEN_API URelevanceSubsystem : public UWorldSubsystem{
+    GENERATED_BODY()
+
+public:
+    virtual bool ShouldCreateSubsystem(UObject* outer) const override;
+    virtual void OnWorldBeginPlay(UWorld& inWorld) override;
+    virtual void Deinitialize() override;
+
+    static URelevanceSubsystem* get(const UObject* worldContext);
+
+    // Picks the tier now and applies it (except AI on the host, which UAISimulationSubsystem applies). Returns the tier. No broadcast.
+    E_SimulationTier registerActor(AActor* actor, E_RelevanceKind kind);
+    void unregisterActor(const AActor* actor);
+    bool isRegistered(const AActor* actor) const;
+    // Near for an actor that is not registered: nothing unknown is ever skipped.
+    E_SimulationTier getTier(const AActor* actor) const;
+    // The row of the actor's current tier (a default row, everything on, when not registered).
+    const FS_TierSettings& getTierSettings(const AActor* actor) const;
+    int32 getRegisteredCount() const{
+        return entries.Num();
+    }
+
+    // FIX-21 / D6: may this walker's footstep notify play a sound and trace? True when nothing says otherwise.
+    static bool areFootstepsAllowed(const AActor* walker);
+
+    // One pass over every registered actor (the timer; public for tests and Awaken.AI.Tiers).
+    void updateTiers();
+    // Re-applies the actor's current tier, for example after its controller changed (the local player's own body runs at full rate).
+    void reapply(AActor* actor);
+
+    // The pose columns of a row on one mesh: tick on or off, tick interval, skip the pose when not drawn.
+    static void applyPoseRow(USkeletalMeshComponent* mesh, const FS_TierSettings& row);
+    // The full-rate pose of the local player's own body.
+    static void applyFullRatePose(USkeletalMeshComponent* mesh);
+
+    // Tests: the player locations a pass uses instead of the player pawns.
+    void setPlayerLocationsOverrideForTest(const TArray<FVector>& locations){
+        playerLocationsOverride = locations;
+        hasPlayerLocationsOverride = true;
+    }
+    void clearPlayerLocationsOverrideForTest(){
+        playerLocationsOverride.Reset();
+        hasPlayerLocationsOverride = false;
+    }
+
+    FD_RelevanceTierChanged onTierChanged;
+
+private:
+    struct FRelevanceEntry{
+        E_RelevanceKind kind = E_RelevanceKind::Player;
+        E_SimulationTier tier = E_SimulationTier::Near;
+    };
+    struct FPlayerPoint{
+        FVector location = FVector::ZeroVector;
+        const AActor* pawn = nullptr;   // the player's own pawn: never measured against itself
+    };
+
+    TArray<FPlayerPoint> getPlayerPoints() const;
+    float distanceToNearestPlayer(const AActor& actor, const TArray<FPlayerPoint>& players) const;
+    E_SimulationTier pickTier(const AActor& actor, E_RelevanceKind kind, const TArray<FPlayerPoint>& players) const;
+    static const FS_TierSettings& rowFor(const AActor& actor, E_RelevanceKind kind, E_SimulationTier tier);
+    static bool isLocalPlayerBody(const AActor& actor, E_RelevanceKind kind);
+    // What this subsystem applies itself (see the header comment).
+    void applyLocal(AActor& actor, E_RelevanceKind kind, E_SimulationTier tier) const;
+
+    TMap<TWeakObjectPtr<AActor>, FRelevanceEntry> entries;
+    TArray<FVector> playerLocationsOverride;
+    bool hasPlayerLocationsOverride = false;
+    FTimerHandle updateTimer;
+};
+```
+
+### 11.6 `UMessageFanOutSubsystem` (FIX-9, OPT-ALL-001)
+
+One listener per channel per world instead of one per character. It computes the key of each message (the victim, the player's pawn, a building piece id) and calls only the entries waiting for that key. A hit on one character no longer runs a call on every character. The handles unregister through the game instance's router and are safe after the world is gone (SIM-CARRY-001, SIM-AI-001).
+
+`Public/GameFrameworkClassTable/MessageFanOutSubsystem.h`
+
+```cpp
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "UObject/ObjectKey.h"
+#include "GameFramework/GameplayMessageSubsystem.h"
+#include "MessageFanOutSubsystem.generated.h"
+
+class UMessageFanOutSubsystem;
+
+// FIX-9 (OPT-ALL-001): what a fan-out entry waits for. An actor (the victim, the player's pawn) or an id (a building piece).
+struct THEAWAKEN_API FS_FanOutKey{
+    FObjectKey object;
+    FGuid id;
+
+    static FS_FanOutKey ofObject(const UObject* object){
+        FS_FanOutKey key;
+        key.object = FObjectKey(object);
+        return key;
+    }
+    static FS_FanOutKey ofId(const FGuid& id){
+        FS_FanOutKey key;
+        key.id = id;
+        return key;
+    }
+    bool isSet() const{
+        return id.IsValid() || object != FObjectKey();
+    }
+    friend bool operator==(const FS_FanOutKey& a, const FS_FanOutKey& b){
+        return a.object == b.object && a.id == b.id;
+    }
+    friend uint32 GetTypeHash(const FS_FanOutKey& key){
+        return HashCombine(GetTypeHash(key.object), GetTypeHash(key.id));
+    }
+};
+
+// Returned by UMessageFanOutSubsystem::listen. Used like FGameplayMessageListenerHandle: Unregister in EndPlay.
+struct THEAWAKEN_API FAwakenFanOutHandle{
+    FGameplayTag channel;
+    FS_FanOutKey key;
+    int32 entryId = 0;
+    TWeakObjectPtr<UMessageFanOutSubsystem> router;
+
+    bool IsValid() const{
+        return entryId != 0;
+    }
+    // Safe after the world is gone (the router is a weak pointer, SIM-CARRY-001).
+    void Unregister();
+};
+
+// FIX-9: one listener per channel per world instead of one per character. The router registers ONCE with the Gameplay Message
+// router, works out the key of each message (its victim, its player's pawn, its piece id) and calls only the entries waiting for
+// that key, in the order they registered. A message about one character no longer runs a call on every character.
+// One key rule per channel: every caller of a channel passes the same keyOf (the first one wins; see the call sites).
+// Local messages only (Doc02 19.2): nothing here replicates.
+UCLASS()
+class THEAWAKEN_API UMessageFanOutSubsystem : public UWorldSubsystem{
+    GENERATED_BODY()
+
+public:
+    static UMessageFanOutSubsystem* get(const UObject* worldContext);
+
+    virtual void Deinitialize() override;
+
+    template<typename TPayload, typename TOwner>
+    FAwakenFanOutHandle listen(FGameplayTag channel, const FS_FanOutKey& key, TOwner* owner, void (TOwner::*function)(FGameplayTag, const TPayload&),
+        TFunction<FS_FanOutKey(const TPayload&)> keyOf){
+        FAwakenFanOutHandle handle;
+        if(owner == nullptr || !key.isSet() || !channel.IsValid()){
+            return handle;
+        }
+        FS_FanOutChannel* channelData = channels.Find(channel);
+        if(channelData == nullptr){
+            if(!UGameplayMessageSubsystem::HasInstance(this)){
+                return handle;
+            }
+            channelData = &channels.Add(channel);
+            TWeakObjectPtr<UMessageFanOutSubsystem> weakThis(this);
+            channelData->routerHandle = UGameplayMessageSubsystem::Get(this).RegisterListener<TPayload>(channel,
+                [weakThis, keyOf](FGameplayTag tag, const TPayload& payload){
+                    if(UMessageFanOutSubsystem* self = weakThis.Get()){
+                        self->dispatch(tag, keyOf(payload), &payload);
+                    }
+                });
+        }
+        TWeakObjectPtr<TOwner> weakOwner(owner);
+        TSharedRef<FS_FanOutEntry> entry = MakeShared<FS_FanOutEntry>();
+        entry->entryId = ++lastEntryId;
+        entry->owner = owner;
+        entry->call = [weakOwner, function](FGameplayTag tag, const void* payload){
+            if(TOwner* strongOwner = weakOwner.Get()){
+                (strongOwner->*function)(tag, *static_cast<const TPayload*>(payload));
+            }
+        };
+        channelData->entries.FindOrAdd(key).Add(entry);
+        handle.channel = channel;
+        handle.key = key;
+        handle.entryId = lastEntryId;
+        handle.router = this;
+        return handle;
+    }
+
+    void unlisten(const FAwakenFanOutHandle& handle);
+
+    // Tests and the dev counter: how many entries wait on a channel (all keys), and how many calls were made since start.
+    int32 countEntries(FGameplayTag channel) const;
+    int64 getDeliveredCalls() const{
+        return deliveredCalls;
+    }
+
+private:
+    struct FS_FanOutEntry{
+        int32 entryId = 0;
+        bool isRemoved = false;   // set by unlisten, so a dispatch already under way skips it
+        TWeakObjectPtr<UObject> owner;
+        TFunction<void(FGameplayTag, const void*)> call;
+    };
+    struct FS_FanOutChannel{
+        FGameplayMessageListenerHandle routerHandle;
+        TMap<FS_FanOutKey, TArray<TSharedRef<FS_FanOutEntry>>> entries;
+    };
+
+    void dispatch(FGameplayTag channel, const FS_FanOutKey& key, const void* payload);
+
+    TMap<FGameplayTag, FS_FanOutChannel> channels;
+    int32 lastEntryId = 0;
+    int64 deliveredCalls = 0;
+};
+```
+
+### 11.7 The cut-tree carrier (FIX-17, OPT-CLS-003)
+
+`UCutTreesCarrierComponent` on the GameState holds the cut trees as a fast array: a cut or a regrowth stage replicates only the trees that changed. The two files are in the Harvest guide (Doc B08), step HV10.4. The carrier's home and its `COND_None` rule (a late joiner needs the whole list) are unchanged.
+
+### 11.8 Verify
+
+| Test | Expect |
+| --- | --- |
+| Run the automation tests `RelevanceTests` and `MessageFanOutTests` | all pass; the relevance test shows a player's pose never stops |
+| Two players, a third machine far away: watch the PlayerState rate with `stat net` | about the data rate (30 Hz to start), not 100 Hz |
+| A loose item at rest, then a pick-up | it goes dormant at rest; the pick-up still replicates (the writer wakes it) |
+| Cut a tree on the host with a client connected, then check the client | only the changed tree is sent (watch the carrier's delta); a late joiner receives all cut trees |
+
+### 11.9 What the five classes hold now
+
+| Class | Holds, beyond Steps 3 to 7 |
+| --- | --- |
+| `AAwakenPlayerState` | A random character mesh (`assignRandomMesh`, `cosmeticMeshIndex`, R07), the ability loadout granted once (`grantLoadoutOnce`, R04) and re-granted on `Progression.UnlockGranted` (`onUnlockGranted`), `devGrantLoadout`, the life component (`life`, `getLifeState` and `setLifeState` forward to it, B02), the identity component, the interfaces `IBPI_SavePlayerSubject`, `IBPI_SleepEligibility` (R12) and `IBPI_OpeningSceneState` (R17), the vitals, regen, survival meters, equipment and inventory components, and the participants `survivalSave` and `vitalsSave` (K9). Its net rate comes from `UAwakenNetSettings` (D5). |
+| `AAwakenPlayerController` | The comfort settings (`readComfortSettings`, `applyComfortSettings`, B04), the interaction setting (`applyInteractionSettings`, B17), the kick text (`ClientWasKicked`, B20), `PawnLeavingGame`, the input heartbeat (`serverInputHeartbeat`, every 5 s), `serverRunDevCommand` (client dev commands run on the host, K62), and the relay components for the cosmetic channel, scenes, the session and the dialogue, the action input component and the screen effects. |
+| `AAwakenGameMode` | The door (`PreLogin`, `PostLogin`, `ChangeName` stay together, B05), `Logout`, `StartPlay` handing the level to Game Flow, `HandleStartingNewPlayer`, `beginPlayerRestore`, `onWorldRestoreFinished` and `isWorldRestored` (B12 waits for it), the `Cinematic.SceneStarted` listener (R17), and the session's leave pipeline (`onSessionPlayerLeft`, `runLeaveCleanups`, `runStandInCleanups`, B20). `Awaken.Handshake.DevAdmitAll` is **off by default** (SIM-HAND-001). |
+| `AAwakenGameState` | Carriers: time, weather, difficulty, building registry, progression, cut trees, enemy zones. World save participants: time, weather, progression, difficulty, session, dialogue, carry (K23) and building. |
+| `AAwakenCharacter` | Message fan-out handles keyed by this character (FIX-9), relevance registration for every body on every machine (FIX-10), the cull distance from `UAwakenNetSettings` (D3), the pose update rate set explicitly (OPT-ANI-001), and the animation graph stopping under the simulating body, with ragdoll bodies put to sleep after a while (FIX-15). |
+
 ## Temporary code to remove
 
 Everything added only to make the steps compile or the tests run. Remove each item when the "Remove when" condition is met, and keep this table up to date.
@@ -1080,8 +1515,8 @@ Everything added only to make the steps compile or the tests run. Remove each it
 | `RestartPlayer(player)` call in `beginPlayerRestore` | `AAwakenGameMode` | B06 Player restore P1 to P6 replace it |
 | `Awaken.Handshake.DevAdmitAll` (dev door) | `AAwakenGameMode` | Doc B20 runs the handshake before the engine connection opens |
 | `Restore gate` log lines | `AAwakenGameMode` | Optional. Test 7 has passed; they have no effect on the game |
-| `debugRespawn` and `serverDebugRespawn` | `AAwakenPlayerController` | Optional. Test 5 has passed; the bodies are compiled out of Shipping. Remove declarations and bodies together |
-| `UAwakenServerProbeSubsystem` (both files) | `ClassTable/` | Optional. Test 3 has passed; it only writes one log line per world |
+| `debugRespawn` and `serverDebugRespawn` | `AAwakenPlayerController` | Already removed from the code (SIM-GFC-001) |
+| `UAwakenServerProbeSubsystem` (both files) | `ClassTable/` | Already removed from the code (K69) |
 
 ## Placement audit
 

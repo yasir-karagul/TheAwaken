@@ -30,6 +30,7 @@ class UDA_AbilityLoadout;
 class UDA_ActionDefinition;
 class UDA_CoreVitalsDefinition;
 class UPlayerLifeComponent;
+class UPlayerMapPositionComponent;
 
 UCLASS()
 class THEAWAKEN_API AAwakenPlayerState : public APlayerState, public IAbilitySystemInterface, public IBPI_SavePlayerSubject, public IBPI_SleepEligibility, public IBPI_OpeningSceneState{
@@ -154,6 +155,10 @@ private:
     // Doc B05 step 7: the platform identity (primary id) is written once by the handshake. It is the key of the Character save, not saved itself.
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UPlayerIdentityComponent> playerIdentity;
+
+    // Step 7.13: where this player stands, replicated to everyone, for the minimap of the other players. Map hint only.
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UPlayerMapPositionComponent> mapPosition;
 
     // Doc R13 3.10: a new unique id per character. Save writes it through setCharacterId (beginCharacterRestore) and stores it in the Character file header.
     UPROPERTY(Replicated)

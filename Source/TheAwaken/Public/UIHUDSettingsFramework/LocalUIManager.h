@@ -92,7 +92,20 @@ public:
     void pauseKeyPressed();
     void bagKeyPressed();
     void mapKeyPressed();
+    void blueprintsKeyPressed();
     void chatKeyPressed();
+
+    // ---- The field tablet (v5, Step 5.5 and 10.10) ----
+    // One screen, UI.Screen.Tablet, with a page kept here. Esc opens Settings, M the Map, B the Blueprints.
+    // Returns false when the page is refused (Downed, Restrained, Arriving or dead: only Settings) or the screen did not open.
+    UFUNCTION(BlueprintCallable, Category="UI")
+    bool openTabletPage(E_TabletPage page);
+
+    UFUNCTION(BlueprintPure, Category="UI")
+    bool isTabletOpen() const;
+
+    UFUNCTION(BlueprintPure, Category="UI")
+    E_TabletPage getTabletPage() const{ return tabletPage; }
 
     // ---- Owner states. Set only from messages and state reads, never by a framework calling in (Step 5.7) ----
     void setSceneActive(bool active);
@@ -143,6 +156,12 @@ public:
     static E_UIInputMode pickInputMode(bool loading, bool scene, bool chatOpen, bool dialogue, bool inputOverlay, bool hasTop, E_UIInputMode topMode, bool build);
     static int32 pickNoticeToDrop(const TArray<E_UINoticeKind>& waiting, const TMap<E_UINoticeKind, int32>& orderByKind);
 
+    // The tablet rules (v5): Downed, Restrained, Arriving and dead allow only the Settings page; only the Settings page pauses;
+    // a page key lowers, switches, opens or does nothing.
+    static bool isTabletPageAllowed(E_TabletPage page, bool incapacitatedNow);
+    static bool isPausePage(bool tabletOpen, E_TabletPage page);
+    static E_TabletKeyAction pickTabletKeyAction(bool tabletOpen, E_TabletPage shownPage, E_TabletPage pressedPage, bool tabletOnTop, bool chatOpen);
+
     // Non-shipping debug view (Awaken.Debug.UI, Step 14.3). Empty text in a shipping build.
     FString describeState() const;
 
@@ -156,11 +175,18 @@ public:
     UPROPERTY(BlueprintAssignable)
     FD_UIInputModeChanged onInputModeChanged;
 
+    // v5, PROPOSED: raised when the tablet opens and on every page change, so the tablet widget can switch its page.
+    UPROPERTY(BlueprintAssignable)
+    FD_UITabletPageChanged onTabletPageChanged;
+
     UPROPERTY(BlueprintAssignable)
     FD_UINoticeShown onNoticeShown;
 
     UPROPERTY(BlueprintAssignable)
     FD_UINoticeCleared onNoticeCleared;
+
+    // The refusal reason of the last join that failed on this machine (set before UI.Screen.JoinFailed opens).
+    FGameplayTag getLastJoinFailReason() const{ return lastJoinFailReason; }
 
 private:
     void registerMessageListeners();
@@ -195,6 +221,9 @@ private:
     void closeScreensForIncapacitation();
     void updatePause();
     void toggleByKey(FGameplayTag screenTag);
+    void toggleTabletByKey(E_TabletPage page);
+    // The one place for a condition on a tablet page (D-107 is open: today none, so it always allows).
+    bool canOpenTabletPage(E_TabletPage page, FGameplayTag& reason) const;
     bool isPauseOpen() const;
     bool isLocalHost() const;
     FString getRoleName() const;
@@ -226,6 +255,7 @@ private:
     TArray<FGameplayTag> inputOverlayOrder;
     TArray<TWeakObjectPtr<UInputMappingContext>> appliedContexts;
     TArray<FGameplayMessageListenerHandle> listenerHandles;
+    FGameplayTag lastJoinFailReason;
 
     // Incapacitated tag follow (onPawnChanged).
     TWeakObjectPtr<UAbilitySystemComponent> followedAbilitySystem;
@@ -246,6 +276,7 @@ private:
     bool incapacitated = false;
     bool sleepSkipActive = false;
     bool singlePlayerPaused = false;
+    E_TabletPage tabletPage = E_TabletPage::Settings;
 
     TArray<FS_UINoticeRequest> noticeQueue;
     FS_UINoticeRequest currentNotice;

@@ -24,6 +24,13 @@ v2 applies an outside review of v1. I re-checked every point against your module
 | F6 | **The prompt check no longer loads the tree on a guest.** A guest uses the tree only if it is already loaded; the host decides HostOnly. | Step 11, G12, Q14 |
 | F7 | Smaller: `canStartDialogue` takes `const AActor*` (no `const_cast` in the test NPC); an invalid client-sent move logs at Verbose; the settings keep `idleSeconds` below `maxConversationSeconds`; T21 wording fixed (a missing target is an **error**); the circular `AddWarning` VERIFY note is gone; Q13 is closed (`restoreWorldParticipant` returns OK for a missing record, checked in `SaveSubsystem.cpp`). | various |
 
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** What changed in this guide, and nothing else:
+> 1. **The seen set is saved and restored (SIM-SAVE-004).** `UDialogueSaveParticipant` (key `DialogueSeen`, on the GameState) saves the granting nodes reached, per NPC (the set is for grants only), and Game Flow restores it in row `12b` (Doc B06). Before, it was saved and never restored.
+> 2. **The test actor of Step 13.1 (`ADialogueTestNpc`) is not in the code.** The automated tests are in `DialogueFrameworkTests.cpp` (`Awaken.Dialogue.StartChecks`, `.Limits`, `.Steps`, `.Validator`, `.EndReasonTags`, `.SeenSet`); the real NPC base is `NPC_Base` (Doc R16). Treat 13.1 as an optional fixture to place in a test level by hand.
+> 3. **The stand-in NPC is deleted and the Talk tag exists.** `Awaken.Dialogue.Start` iterates every `ANPC_Base` (the R11 stand-in is gone), and `Interaction.Talk` is built (Q8 closed). The Step 13.2 command table and the test NPC code of Step 13.1 describe the old stand-in.
+> 4. **UE 5.8 has no `AddReplicatedLooseGameplayTag`.** `startDialogue` and `endConversation` use `AddLooseGameplayTag` with `AddMinimalReplicationGameplayTag` (and the two `Remove` twins). Step 11's code and the note below it are updated.
+> 5. **Not changed:** the tree data, the rules, the screen widget, the messages.
+
 ---
 
 ---
@@ -1755,8 +1762,11 @@ FS_DialogueResult UDialogueComponent::startDialogue(AActor* npc){
         return result;
     }
 
-    // 3. Open the session. The replicated loose tag holds the player still, protects them and gates Talk (R11 3.5, R04-R08-IG23). VERIFY the call name.
-    abilitySystem->AddReplicatedLooseGameplayTag(T_Dialogue_State_Active);
+    // 3. Open the session. The replicated tag holds the player still, protects them and gates Talk (R11 3.5, R04-R08-IG23). Amended Dec 18: the call is the pair below (5.8 has no AddReplicatedLooseGameplayTag).
+    // UE 5.8 has no (Add|Remove)ReplicatedLooseGameplayTag (same pattern as Cinematic setProtection and the low-health tag): the loose tag is the
+    // host's state, the minimal replication tag carries it to the other machines (the PlayerState ASC is in Mixed mode).
+    abilitySystem->AddLooseGameplayTag(T_Dialogue_State_Active);
+    abilitySystem->AddMinimalReplicationGameplayTag(T_Dialogue_State_Active);
     isSessionOpen = true;
     activeNpc = npc;
     npc->OnEndPlay.AddUniqueDynamic(this, &UDialogueComponent::onNpcEndPlay);   // F4: the NPC leaving the world ends the conversation
@@ -1968,7 +1978,8 @@ void UDialogueComponent::endConversation(E_DialogueEndReason reason, bool should
         IBPI_DialogueNpc::Execute_releaseTalkLock(npc, playerState);
     }
     if(UAbilitySystemComponent* abilitySystem = getAbilitySystem()){
-        abilitySystem->RemoveReplicatedLooseGameplayTag(T_Dialogue_State_Active);   // ends the protection and the movement lock
+        abilitySystem->RemoveLooseGameplayTag(T_Dialogue_State_Active);   // ends the protection and the movement lock
+        abilitySystem->RemoveMinimalReplicationGameplayTag(T_Dialogue_State_Active);
     }
     const FGuid npcId = activeNpcId;
     const FGameplayTag reasonTag = endReasonTag(reason);
@@ -2088,10 +2099,10 @@ void UDialogueComponent::raiseCompleted(const FGuid& npcId, const FGameplayTag& 
 **Things to know about this file**
 
 1. **Who raises the messages (G9).** `reachNode` and `endConversation` raise on the host only when the talker is a guest (`!isLocalOwner()`). The talker's own machine raises in `clientShowNode` and `clientEnded`; for the host's own player those RPCs run locally, so the host machine still hears one message. Test T7 (Step 15) counts the messages on both machines.
-2. **`AddReplicatedLooseGameplayTag` / `RemoveReplicatedLooseGameplayTag`** are the names I remember on `UAbilitySystemComponent` (`VERIFY` on 5.8). They are counted, which is why `isSessionOpen` guards every add and remove: one add per conversation, one remove per conversation. The tag reaches other machines because the PlayerState ASC uses Mixed replication (Doc02 D5); if it does not, `isPlayerTalking` is false on clients, so check this in test T9.
+2. **The tag calls (amended Dec 18, 2026).** UE 5.8 has **no** `AddReplicatedLooseGameplayTag` / `RemoveReplicatedLooseGameplayTag`. The component adds `AddLooseGameplayTag` (the host's own gates read it) and `AddMinimalReplicationGameplayTag` (it reaches the clients), and removes both. They are counted, which is why `isSessionOpen` guards every add and remove: one add per conversation, one remove per conversation. The tag reaches other machines because the PlayerState ASC uses Mixed replication (Doc02 D5); if it does not, `isPlayerTalking` is false on clients, so check this in test T9.
 3. **`UCinematicSubsystem::get`** returns a non-const pointer and `isPlayerInScene` takes `const APlayerState*`, which the lambda has.
 4. **No Class Table header is included in a header.** `DialogueComponent.cpp` includes `AwakenPlayerState.h` only to read `getLifeState()`, the same way `AreaTriggerVolume.cpp` does.
-5. **The world timers.** `SetTimer` on the world's timer manager does not advance while the world is paused. That is the behaviour Q-06 wants for the idle timer; test T14 proves it with the single-player pause menu.
+5. **The world timers.** `SetTimer` on the world's timer manager does not advance while the world is paused. That is the behaviour Q-06 wants for the idle timer; test T14 proves it with the single-player pause (since Dec 2026: the Settings page of the field tablet, Doc B17 v5).
 6. **Timers and `EndPlay`.** `endConversation(…, false)` in `EndPlay` clears the timers but raises nothing. The controller is destroyed on a level change and on logout, after `Logout` already ended the conversation with `PlayerLeft` (Step 12).
 7. **The NPC leaving the world (F4).** `startDialogue` binds `OnEndPlay` of the NPC; `endConversation` unbinds it. If the NPC is destroyed or streamed out while the conversation is open, the component ends it at once (`NPCDied`; `SessionEnded` for a level change or the end of PIE) and logs a Warning naming the NPC. `advanceDialogue` and `selectResponse` also check the weak pointer (`endIfNpcGone`) as a backstop, so a stale pointer can never leave the player held and invulnerable until the maximum time. `VERIFY`: `AddUniqueDynamic` / `RemoveDynamic` on `AActor::OnEndPlay` with a `UFUNCTION()` taking `EEndPlayReason::Type` is the usual pattern. Removing the binding inside the broadcast (the unbind in `endConversation` runs inside `onNpcEndPlay`) should be safe because the multicast delegate iterates a copy; if your build disagrees, call `endConversation` through `SetTimerForNextTick` from `onNpcEndPlay`.
 8. **The guest prompt (F6).** On a guest, `canStartDialogue` does not load the tree. Without it the guest cannot know HostOnly, so a guest may see the prompt at a HostOnly NPC and gets the refusal line when it presses (Q14).
@@ -3091,7 +3102,7 @@ Setup: Step 14.6 map, play as **listen server with 1 client** (the host is playe
 | T11 | After T10 save, quit to the menu, load that slot. `Awaken.Dialogue.Seen`. Also load a slot saved **before** this guide. | Count is the same as before the save. The old slot loads with no `World restore step 12b FAILED` line. |
 | T12 | The client talks; kill the client application. | Host log: `conversation ended: Dialogue.EndReason.PlayerLeft`. The host can talk to that NPC immediately. |
 | T13 | Set `idleSeconds` to 10. Open a conversation and do nothing. | After 10 s the conversation ends (`Idle`). Each press restarts the clock: pressing every 8 s keeps it open. |
-| T14 | Single player. Set `idleSeconds` to 20, open a conversation, open the pause menu for 40 s, close it. | The conversation is still open (the pause froze the idle clock). Then wait 20 s: it ends. |
+| T14 | Single player. Set `idleSeconds` to 20, open a conversation, open the Settings page of the tablet (the pause) for 40 s, close it. | The conversation is still open (the pause froze the idle clock). Then wait 20 s: it ends. |
 | T15 | Set `maxConversationSeconds` to 15 and `idleSeconds` to 100. Keep pressing. | Ends with `TimedOut` at 15 s whatever the presses. |
 | T16 | Open a conversation, then call `killForTest` on the NPC (Blueprint or a button). | Ends with `NPCDied`; nothing is granted for steps not reached. |
 | T17 | Finish a conversation, press interact again within 5 s, then after 5 s. | Cooldown line first; works after. (Cooldown is real time: it also runs while the pause menu is open.) |
@@ -3144,7 +3155,7 @@ Paste these into the guide of each owner. They are the exact contracts this guid
 | Q5 | **A player who becomes Downed, Restrained or Dead while talking has no end cause.** 3.5 says health loss is refused with no exceptions, but a kill volume, a void fall or a dev kill can still remove the pawn. The conversation would stay open until Idle. | Add a tenth end cause (for example `PlayerStateChanged`) and end the conversation when the PlayerState life state leaves Healthy. Needs a decision because the enum is closed. |
 | Q6 | **The NPCVoice cosmetic event cannot carry the voice tag.** `FS_CosmeticEvent` has four fields (tag, location, instigator GUID, magnitude); R11 3.9 says the event carries "the NPC and the voice line tag". | Either amend Doc02 19.2 (a fifth field, gap G4 of B21), or send the NPC id only and let the receiving machine ask the NPC for its current voice tag. Dormant until voice ships. |
 | Q7 | **R11 4 lists two enums; the node needs a speaker type** (G10) and the missing items of section 9 (rules, validator, settings, seams, participant, screen base). | Approve and amend R11 section 4 and section 9. |
-| Q8 | **No Talk interaction tag exists** in the Tag Registry or in code (`Interaction.Door`, `Container`, … but no `Talk`). The test NPC borrows `Interaction.WorldObject`. | Add `Interaction.Talk` (owner B18/R16). |
+| Q8 | ~~No Talk interaction tag exists.~~ **Closed Dec 18, 2026 (code):** `Interaction.Talk` (`T_Interaction_Talk`) is declared in B11's `T_InteractionFrameworkExtension`, and `ANPC_Base` returns it. | |
 | Q9 | **Nothing in code stops a talking player from walking away except the UI input mode.** `AwakenMovementComponent` and `AwakenCharacterMovementComponent` do not read `Dialogue.State.Active`; R07 owns the lock (R11 3.5). A modified client could still move. | R07 reads the replicated tag and zeroes movement on the host. Until then the Dialogue input-mode mapping context must contain no movement action (Step 14.4). |
 | Q10 | **Group sleep.** R11 3.5 says a talking player counts as awake and cannot register for sleep because interaction input is not read. `canRegisterToSleep` has a comment about it but does not read the tag. | One line: return false while `UDialogueComponent::isPlayerTalking(this)`. Not my framework, so not changed. |
 | Q11 | **The PROPOSED part of D5** (refuse a conversation while the player is burning or submerged, `NotAllowedInState`) is not implemented: no burning or submerged player state exists in code yet. | Add the check to `playerStateAllows` when B03/B14 expose the states. |
@@ -3197,4 +3208,4 @@ DESIGNER DECISIONS NEEDED: G1-G12 (section 0.4) and Q1-Q12, Q14 (Q13 and Q15 are
 - [x] Files To Create follows the `00Enums`–`03Interfaces` layout, one file per category.
 - [x] Braces follow 20.4 (`){`, `}` alone, `}else{`, always present).
 - [x] Names Unreal forces, used as defined (20.5): `BeginPlay`, `EndPlay`, `PostActorCreated`, `PostEditImport`, `IsDataValid`, `GetPrimaryAssetId`, `NativeOnActivated`, `NativeOnDeactivated`, `NativeOnHandleBackAction`, `_Implementation` functions, `Execute_…`, `OutLifetimeProps` (not used: the component has no replicated properties).
-- [ ] **Compiled.** No. First compile will show the `VERIFY` lines: `APlayerState::GetOwningController`, `AddReplicatedLooseGameplayTag` / `RemoveReplicatedLooseGameplayTag`, `AActor::OnEndPlay` binding and unbinding, the second parameter of `TSet::Add`, and the console command in T23.
+- [ ] **Compiled.** No. First compile will show the `VERIFY` lines: `APlayerState::GetOwningController`, `AActor::OnEndPlay` binding and unbinding, the second parameter of `TSet::Add`, and the console command in T23.

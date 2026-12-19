@@ -40,6 +40,8 @@ FGameplayTag UCombatComponent::requestAttack(const FS_HitReport& report){
     if(!consumeAttackWindow(*weapon)){
         return T_Combat_FailReason_NotReady.GetTag();
     }
+    // R03 v1.4: other machines play the swing from this (the owner already played its own from onAttackStarted).
+    UCombatLibrary::raiseCosmetic(this, T_Cosmetic_Event_Combat_Swing.GetTag(), report.aimOrigin, GetOwner(), 1.0f, GetOwner());
     FGuid instanceId;
     FS_ItemInstanceState state;
     getWieldedInstance(instanceId, state);

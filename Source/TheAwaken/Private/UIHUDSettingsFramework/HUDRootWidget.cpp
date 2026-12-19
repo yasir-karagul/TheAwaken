@@ -30,6 +30,9 @@
 #include "InteractionCoreFramework/01Structs/S_InteractionCoreFramework.h"
 #include "InteractionCoreFramework/02Tags/T_InteractionCoreFramework.h"
 #include "InteractionCoreFramework/InteractionComponent.h"
+#include "SurvivalTickFramework/SurvivalMeterComponent.h"
+#include "SurvivalTickFramework/SurvivalServices.h"
+#include "SurvivalTickFramework/DA_SurvivalMeterDefinition.h"
 
 static const UDA_UIConfig* loadUIConfig(){
     const UAwakenUISettings* settings = GetDefault<UAwakenUISettings>();
@@ -45,18 +48,27 @@ void UHUDRootWidget::NativeOnActivated(){
 
     // Wired: Stats.HPChanged / StaminaChanged, Equipment.Armor*, Interaction.FocusChanged / HoldCancelled.
     // STILL OWNER WIRING (no tag or message struct exists in the project yet):
-    //   Survival.Meter.TierChanged               -> feedTier(T_UI_HUD_Hunger or T_UI_HUD_Thirst, newTier)   (Doc B09)
+    //   (Hunger and Thirst: wired by pollSurvival below. The survival code announces only tier changes.)
     //   Interaction.HoldStarted                  -> startHold(durationSeconds): FS_InteractionHoldMessage carries
     //                                               no duration yet; ask Doc B18 for one before wiring it
     //   (Session.Chat.Message and Session.PlayerJoined / PlayerLeft are wired now, by Doc B20.)
     registerMessageListeners();
     refreshArmor();
     updateNameTracking();
+
+    lastMeterValue.Reset();
+    lastMeterTier.Reset();
+    UGameInstance* pollInstance = getUIGameInstance(this);
+    if(pollInstance != nullptr){
+        pollInstance->GetTimerManager().SetTimer(survivalPollHandle, this, &UHUDRootWidget::pollSurvival, getSurvivalPollSeconds(), true);
+    }
+    pollSurvival();
 }
 
 void UHUDRootWidget::NativeOnDeactivated(){
     UGameInstance* gameInstance = getUIGameInstance(this);
     if(gameInstance != nullptr){
+        gameInstance->GetTimerManager().ClearTimer(survivalPollHandle);
         gameInstance->GetTimerManager().ClearTimer(chatFadeHandle);
     }
     unregisterMessageListeners();
@@ -183,6 +195,52 @@ float UHUDRootWidget::getChatFadeSeconds() const{
     return (config != nullptr) ? config->chatBoxFadeSeconds : 6.0f;
 }
 
+float UHUDRootWidget::getSurvivalPollSeconds() const{
+    const UDA_UIConfig* config = loadUIConfig();
+    return (config != nullptr) ? config->survivalPollSeconds : 0.5f;
+}
+
+// Hunger and Thirst (Step 7.11). The survival code announces only tier changes, but the two meter rings follow the value
+// one point at a time, so the HUD reads the two values on a short timer. A feed is made only when the value or the
+// tier changed, so the Blueprint is not called twice a second for nothing.
+void UHUDRootWidget::pollSurvival(){
+    const APlayerController* controller = GetOwningPlayer();
+    const APlayerState* playerState = controller != nullptr ? controller->PlayerState : nullptr;
+    const USurvivalMeterComponent* meters = playerState != nullptr ? playerState->FindComponentByClass<USurvivalMeterComponent>() : nullptr;
+    const USurvivalServices* services = USurvivalServices::get(this);
+    if(meters == nullptr || services == nullptr){
+        return;
+    }
+
+    const E_SurvivalMeterType types[2] = { E_SurvivalMeterType::Hunger, E_SurvivalMeterType::Thirst };
+    const FGameplayTag tags[2] = { T_UI_HUD_Hunger.GetTag(), T_UI_HUD_Thirst.GetTag() };
+    for(int32 index = 0; index < 2; index++){
+        const UDA_SurvivalMeterDefinition* definition = services->findDefinition(types[index]);
+        if(definition == nullptr){
+            continue;
+        }
+        const FS_SurvivalMeterState state = meters->getMeterState(types[index]);
+
+        const float* lastValue = lastMeterValue.Find(tags[index]);
+        if(lastValue == nullptr || !FMath::IsNearlyEqual(*lastValue, state.currentValue)){
+            lastMeterValue.Add(tags[index], state.currentValue);
+            feedNumbers(tags[index], state.currentValue, definition->maxValue);
+        }
+        const int32* lastTier = lastMeterTier.Find(tags[index]);
+        if(lastTier == nullptr || *lastTier != state.currentTierIndex){
+            lastMeterTier.Add(tags[index], state.currentTierIndex);
+            feedTier(tags[index], state.currentTierIndex);
+        }
+    }
+}
+
+// An element warns by one rule: a fraction (health, stamina, armor wear) or, when it has only a tier limit, a tier (hunger, thirst).
+// Each feed drives only its own rule, so the other feed cannot switch the warning off again. The survival poll feeds the value
+// every time it changes but the tier only when it changes, so without this the hunger and thirst warning went out at the next drop.
+static bool warnsByTier(const UDA_HUDElement* definition){
+    return definition->warningTier >= 0 && definition->warningFraction <= 0.0f;
+}
+
 // ---------------------------------------------------------------------------
 // Elements (Step 7.2)
 // ---------------------------------------------------------------------------
@@ -252,7 +310,7 @@ void UHUDRootWidget::feedNumbers(const FGameplayTag& elementTag, float current, 
     if(definition != nullptr && definition->Get()->visibilityRule == E_HUDVisibilityRule::WhenBelowFull){
         ruleStateByElement.Add(elementTag, current < maximum);
     }
-    if(definition != nullptr){
+    if(definition != nullptr && !warnsByTier(definition->Get())){
         updateWarning(elementTag, definition->Get()->warnsAtFraction(current, maximum));
     }
     refreshElement(elementTag);
@@ -266,7 +324,7 @@ void UHUDRootWidget::feedTier(const FGameplayTag& elementTag, int32 tier){
     element->onTierChanged(tier);
 
     const TObjectPtr<UDA_HUDElement>* definition = definitions.Find(elementTag);
-    if(definition != nullptr){
+    if(definition != nullptr && warnsByTier(definition->Get())){
         updateWarning(elementTag, definition->Get()->warnsAtTier(tier));
     }
 }

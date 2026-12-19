@@ -68,6 +68,11 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Firearm", meta = (ClampMin = "0")) float bulletLongestRange = 0.0f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Firearm") float recoilPitch = 0.0f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Firearm") float recoilYaw = 0.0f;
+    // Thrown bomb (R03 v1.4, names PROPOSED). 0 = not a bomb. Above 0 = the blast radius in cm: on impact Doc R03 runs
+    // UCombatLibrary::applyExplosion there (flat damage, no falloff) and the thrown item is spent (it does not land as a loose item).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Thrown", meta = (ClampMin = "0")) float explosionRadius = 0.0f;
+    // Damage of the blast to every character inside explosionRadius. Only read when explosionRadius is above 0.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Thrown", meta = (ClampMin = "0", EditCondition = "explosionRadius > 0")) float explosionDamage = 0.0f;
     // -1 = unbreakable (the starter Axe only), 0 = no durability, above 0 = how much the item has when new.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Durability") float durabilityMax = 0.0f;
     // Weapon wear is a flat amount per use (Index A112). Doc R03 applies it.

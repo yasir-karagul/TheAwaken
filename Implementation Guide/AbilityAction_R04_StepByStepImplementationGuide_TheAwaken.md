@@ -10,6 +10,12 @@ Oct 21, 2026 · Framework v4 · Target engine: Unreal Engine 5.8
 
 **IMPLEMENTATION STATUS (Oct 25, 2026):** the code of both guides is in the project, builds in Unreal Engine 5.8 and ran on a listen server with one client. Joint checkpoints J1 and J2 passed (J2 from the console); J3 has not been run. The section "Implementation status" below lists every step, and the open work is in `TODO_Readme.md`.
 
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** This guide's status table is dated Oct 25. Since then:
+> 1. **Rows corrected in the table below** (A3, A5, A11, S9, S10): the Progression listener is bound, B02 calls `clearTimedEffects()`, vitals are saved (`UVitalsSaveParticipant`, K9), and the HUD listens to the stats messages. Anything else in the table is still true as far as I could tell from the code: the Block, Weapon Charge and Reload checks, the debug views (`Awaken.Debug.Abilities`, `Awaken.Debug.Stats`), the `ActionRace` and `RegenCorner` scenarios and the automated tests 1 to 8 are **still not written** (no file in the code names them).
+> 2. **Replication of the tag the abilities read.** UE 5.8 has no `AddReplicatedLooseGameplayTag` (error C2039). The frameworks that own a state tag use `AddLooseGameplayTag` with `AddMinimalReplicationGameplayTag`, or `SetLooseGameplayTagCount(tag, n, EGameplayTagReplicationState::TagOnly)` (Carry, Dialogue, Cinematic, Stats, Character Animation). Open item 3 below already says so.
+> 3. **Not changed:** the abilities (Sprint, Crouch, Weapon Charge, Reload, Dodge, Block), the cost and cooldown effects, the gates, the loadouts, the cheat commands. The code has two `GE_` cost classes and `MMC_StaminaCost` as the guide says.
+> 4. Not yet written into this guide (read the files): the preload entry (OPT-ABL-001).
+
 ## Implementation status (Oct 25, 2026)
 
 This section is the same in both guide files. It records what is built and checked in the project. What is still open is in `TODO_Readme.md`.
@@ -24,15 +30,15 @@ This section is the same in both guide files. It records what is built and check
 | --- | --- | --- |
 | A1 Module skeleton, tags, log categories | Done | The project builds with it |
 | A2 Action data assets | Done | Six `DA_Action_*` assets (Sprint, Crouch, Weapon Charge, Reload, Dodge, Block) and two loadouts: the player's (Sprint, Crouch, Weapon Charge, Reload) and one with Dodge and Block, used as `devGrantLoadout` and later for enemies. The data check on an empty `actionTag` has not been confirmed |
-| A3 ASC on the PlayerState and the NPC pawn | Done for the PlayerState | Steps 6 and 7 done (loadouts set on the PlayerState Blueprint, replication of activation-owned tags on). J1 passed. The NPC pawn part is Not written yet (`NPC_Base` is empty) |
+| A3 ASC on the PlayerState and the NPC pawn | Done for the PlayerState | Steps 6 and 7 done (loadouts set on the PlayerState Blueprint, replication of activation-owned tags on). J1 passed. The NPC pawn part is still not written: `NPC_Base` exists now (Doc R16) but has no Ability System Component (checked in the code, Dec 18) |
 | A4 Base ability class | Done | Failure callback logs `activation refused: <ability>, reason <tag>`; failure tags set (A4 step 5) |
-| A5 Grant abilities and bind input by tag | Granting Done, input Editor pending | Granting from data and `Awaken.Action.Grant` work. The Enhanced Input Actions, `DA_ActionInputMap` and `inputMap` on the controller Blueprint are not created. `onUnlockGranted` is not bound to `Progression.UnlockGranted` (Doc R06) |
+| A5 Grant abilities and bind input by tag | Granting Done, input Editor pending | Granting from data and `Awaken.Action.Grant` work. The Enhanced Input Actions, `DA_ActionInputMap` and `inputMap` on the controller Blueprint are not created. `onUnlockGranted` **is bound** to `Progression.UnlockGranted` now, on `AAwakenPlayerState` (code, Dec 18; it re-grants the loadout, Doc R06) |
 | A6 Gating table | Written | The Sprint exhaustion latch refusal was checked (`Ability.ActivateFail.TagsBlocked`). The other gates (dialogue, carrying, incapacitated, held item) have not been exercised |
 | A7 Dodge | Done (console) | Cost refusal, cost taken and cooldown refusal checked. The dash movement and the invulnerability window against attack damage are not checked (the second needs Combat) |
 | A8 Sprint | Done on the server's own player | Drain, exhaustion latch, refusal while latched and clearing above the restart threshold checked. With a real key press on a client: waits for A5 |
 | A9 Crouch and Block | Crouch Done, Block Written | Crouch activates and its `Action.Crouch` tag reaches the client. Block has not been exercised |
 | A10 Weapon Charge and Reload | Written | Not exercised. They call TEMPORARY Combat and Held Item placeholders |
-| A11 Timed effects, tier debuffs, temporary modifiers | Written | Not exercised. `advanceTo` is not bound to `Time.SkipAnnounced`; Doc B02 does not call `clearTimedEffects()` yet |
+| A11 Timed effects, tier debuffs, temporary modifiers | Written | Not exercised. `advanceTo` is still not bound to `Time.SkipAnnounced` (no file of this framework listens to it); `clearTimedEffects()` **is called now** by Doc B02 (`CheckpointSubsystemDeath`, `DownedComponent`) |
 | A12 GameplayCues | Written | Not exercised |
 | A13 NPCs reuse the same abilities | Not written yet | Blocked by `NPC_Base` (Doc B12) |
 | Dev Tools and Testing | Cheat commands Done | `Awaken.Action.Grant`, `.Activate`, `.Cancel`, `.List` work. The debug view `Awaken.Debug.Abilities`, the `ActionRace` scenario and the automated tests 1 to 8 are Not written yet |
@@ -49,8 +55,8 @@ This section is the same in both guide files. It records what is built and check
 | S6 Contracts with the other frameworks | Placeholders in place | Combat, Survival Tick, Equipment and Items are TEMPORARY files |
 | S7 NPC stats | Not written yet | Blocked by `NPC_Base` (Doc B12) |
 | S8 Networking | Done for the J1 values | HP and stamina read the same on host and client; activation-owned tags replicate |
-| S9 Save, sleep and respawn | Respawn Done, Save and sleep Not written yet | After `debugRespawn` the new pawn has no `Action.*` tag (J1). Nothing calls `getSnapshotForSave`, `restoreFromSnapshot` or `regenerateToCap` yet; the Save participant and the `OnSuccessfulSleep` call are missing |
-| S10 Messages and tags | Written | Not exercised: no listener (HUD) exists yet |
+| S9 Save, sleep and respawn | Respawn Done, Save and sleep Not written yet | After `debugRespawn` the new pawn has no `Action.*` tag (J1). **Built since (Dec 18):** `UVitalsSaveParticipant` saves health, stamina and stats (restore row `P5b`, K9), and `regenerateToCap` is called by `SurvivalMeterComponent` and `VitalsRegenComponent` (sleep) |
+| S10 Messages and tags | Written | Not exercised in this table's run. A listener exists now: `UHUDRootWidget` handles the HP, stamina and armor messages (Doc B17) |
 | Dev Tools and Testing | Cheat commands Done | `Awaken.Stats.Dump` and `Awaken.Player.SetStamina` work. The debug view `Awaken.Debug.Stats`, the `RegenCorner` scenario and the automated tests 1 to 8 are Not written yet |
 
 ### Joint checkpoints

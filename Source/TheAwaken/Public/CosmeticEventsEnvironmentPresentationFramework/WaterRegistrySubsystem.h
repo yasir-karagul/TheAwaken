@@ -70,6 +70,12 @@ public:
     UFUNCTION(BlueprintPure, Category="Water")
     FGameplayTag getGroundTypeAt(const FVector& location) const;
 
+    // The bulk call B21 announced for the B17 map (Step 7.13). Fills out with resolution x resolution ground tags for the square of side
+    // 2 x halfExtentCm around center, row by row from the top. Row 0 is the top of the picture, column 0 is its left. The picture is turned
+    // so that the world yaw northYawDegrees points up (0 = world +X is up and +Y is right). Water is tested just under each body's surface,
+    // so the answer does not depend on the height of the caller. Local, read-only, no allocation per point.
+    void sampleGroundTypes(const FVector& center, float halfExtentCm, int32 resolution, float northYawDegrees, TArray<FGameplayTag>& out) const;
+
     const TArray<TWeakObjectPtr<AAwakenWaterBody>>& getBodies() const{
         return bodies;
     }

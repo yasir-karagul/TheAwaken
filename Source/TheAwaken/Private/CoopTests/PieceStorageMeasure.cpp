@@ -45,7 +45,7 @@ namespace{
     const FName measureDefinition(TEXT("Fix22Foundation"));
     constexpr float pieceSpacing = 310.0f;     // 300 cm foundations with a 10 cm gap
     constexpr int32 placePerFrame = 100;
-    constexpr double windowSeconds = 4.0;
+    constexpr double measureWindowSeconds = 4.0;
 
     // Host and guest world tick times per phase, from FWorldDelegates (start and end of UWorld::Tick).
     struct FTickProbe{
@@ -273,7 +273,7 @@ bool FAwakenCoopPieceStorageMeasure::RunTest(const FString& parameters){
         AddInfo(FString::Printf(TEXT("FIX22: %d pieces, %d columns, site %s, guest at %s, iris %d, client net speed %d B/s"), measure->pieceCount,
             measure->columns, *measure->site.ToString(), *guestAt.ToString(), measure->usesIris ? 1 : 0, measure->clientNetSpeed));
     });
-    wait(this, session, windowSeconds);
+    wait(this, session, measureWindowSeconds);
 
     once(this, session, TEXT("placing: start"), [measure](FSession& current){
         measure->probe.phase = TEXT("placing");
@@ -342,7 +342,7 @@ bool FAwakenCoopPieceStorageMeasure::RunTest(const FString& parameters){
         measure->farStartTime = FPlatformTime::Seconds();
         measure->farActorChannels = out != nullptr ? out->ActorChannelsNum() : -1;
     });
-    wait(this, session, windowSeconds);
+    wait(this, session, measureWindowSeconds);
     once(this, session, TEXT("far: window end, guest moves to the site"), [measure](FSession& current){
         const UNetConnection* in = guestConnection(current);
         const UNetConnection* out = hostConnectionToGuest(current);
@@ -390,7 +390,7 @@ bool FAwakenCoopPieceStorageMeasure::RunTest(const FString& parameters){
     once(this, session, TEXT("near: window start"), [measure](FSession& current){
         measure->probe.phase = TEXT("near");
     });
-    wait(this, session, windowSeconds);
+    wait(this, session, measureWindowSeconds);
 
     once(this, session, TEXT("report"), [this, measure](FSession& current){
         const UNetConnection* out = hostConnectionToGuest(current);

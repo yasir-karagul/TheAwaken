@@ -5,6 +5,7 @@
 #include "Engine/NetSerialization.h"
 #include "GameplayTagContainer.h"
 #include "BuildingFramework/01Structs/S_BuildingFramework.h"
+#include "BuildingFramework/BuildingCatalogSubsystem.h"
 #include "BPC_BuildComponent.generated.h"
 
 class ABlueprintSiteActor;
@@ -52,6 +53,10 @@ public:
     // 3.5: only the pieces whose blueprint tag is unlocked. A newly found blueprint appears with no Building change.
     UFUNCTION(BlueprintPure, Category = "Awaken|Building") TArray<FName> getBuildablePieces() const;
     UFUNCTION(BlueprintPure, Category = "Awaken|Building") TArray<FName> getBuildableBlueprints() const;
+    // PROPOSED T-1 (tablet, Doc B17 Step 10.12): the families with at least one unlocked tier, and the unlocked tiers of one family, lowest first.
+    // A locked tier is never returned. FS_BuildTierRef lives in BuildingCatalogSubsystem.h, included above.
+    UFUNCTION(BlueprintPure, Category = "Awaken|Building") TArray<FName> getBuildableFamilies() const;
+    UFUNCTION(BlueprintPure, Category = "Awaken|Building") TArray<FS_BuildTierRef> getUnlockedTiers(FName familyId) const;
     UFUNCTION(BlueprintPure, Category = "Awaken|Building") FS_BuildValidationResult getPreviewResult() const;
     UFUNCTION(BlueprintPure, Category = "Awaken|Building") ABuildingPieceActor* findTargetedPiece() const;
 

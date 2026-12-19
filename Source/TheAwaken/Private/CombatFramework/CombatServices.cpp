@@ -113,6 +113,13 @@ bool UCombatServices::applyThrowImpact_Implementation(AActor* target, AActor* th
     const UDA_ItemDefinition* definition = catalog != nullptr ? catalog->getDefinition(entry.itemId) : nullptr;
     const bool isWeapon = definition != nullptr && definition->weaponType == E_WeaponType::Thrown;
 
+    // R03 v1.4 (OI-14): a bomb explodes where it lands. The blast hits everyone in the radius through the normal damage order
+    // (DamageType.Explosion), so the plain impact below is skipped (no double damage) and the bomb is spent.
+    if(definition != nullptr && definition->explosionRadius > 0.0f){
+        UCombatLibrary::applyExplosion(target, location, definition->explosionRadius, definition->explosionDamage, thrower, entry.itemId);
+        return false;
+    }
+
     FS_DamageEvent damageEvent;
     damageEvent.instigator = thrower;
     damageEvent.victim = target;

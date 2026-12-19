@@ -21,8 +21,9 @@ struct FS_SessionPlayerMessage;
 
 // The HUD layer's one widget (B17 3.14). It creates the elements from the DA_HUDElement assets, applies the
 // visibility rules and the two hide switches, and carries the contextual items (prompt, chat box, names).
-// It never takes input focus. Blueprint child WBP_HUDRoot: a panel named elementPanel, anchored bottom right,
-// visibility Self Hit Test Invisible.
+// It never takes input focus. Blueprint child WBP_HUDRoot: an Overlay named elementPanel inside a Size Box (240 x 200)
+// that sits at the bottom right (slot Right/Bottom, Padding 0, 0, 48, 40); visibility Self Hit Test Invisible.
+// The code sets no slot: each element keeps the Overlay default (Left/Top) and draws from the top-left of that box.
 UCLASS(Abstract, BlueprintType, Blueprintable)
 class THEAWAKEN_API UHUDRootWidget : public UCommonActivatableWidget{
     GENERATED_BODY()
@@ -86,6 +87,8 @@ private:
     void clearNameTags();
     void hideChatBox();
     float getChatFadeSeconds() const;
+    float getSurvivalPollSeconds() const;
+    void pollSurvival();
 
     UPROPERTY(Transient)
     TMap<FGameplayTag, TObjectPtr<UHUDElementWidget>> elements;
@@ -100,6 +103,8 @@ private:
     TMap<FGameplayTag, bool> ruleStateByElement;
     TSet<FGameplayTag> metersOff;
     TMap<FGameplayTag, bool> warningState;
+    TMap<FGameplayTag, float> lastMeterValue;
+    TMap<FGameplayTag, int32> lastMeterTier;
     bool hiddenBySetting = false;
     bool hiddenByContext = false;
     bool promptSuppressed = false;
@@ -109,4 +114,5 @@ private:
 
     FTimerHandle nameTrackerHandle;
     FTimerHandle chatFadeHandle;
+    FTimerHandle survivalPollHandle;
 };

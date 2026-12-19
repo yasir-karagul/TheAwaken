@@ -16,6 +16,22 @@ enum class E_UILayer : uint8{
     Overlay
 };
 
+// The three pages of the field tablet (v5, Step 2.1), in the order they sit on the tablet.
+UENUM(BlueprintType)
+enum class E_TabletPage : uint8{
+    Blueprints,
+    Map,
+    Settings
+};
+
+// What a tablet page key does (v5, Step 5.5): nothing, open the tablet or switch its page, or lower it.
+UENUM(BlueprintType)
+enum class E_TabletKeyAction : uint8{
+    Ignore,
+    OpenOrSwitch,
+    Lower
+};
+
 UENUM(BlueprintType)
 enum class E_UIInputMode : uint8{
     Gameplay,

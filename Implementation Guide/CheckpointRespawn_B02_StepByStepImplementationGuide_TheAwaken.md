@@ -14,6 +14,8 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 
 ---
 
+
+> **AMENDED Dec 2026 for the field tablet (Doc B17 v5).** Start Again is **removed from the game's menus** (designer: "it is unneeded"). `UCheckpointSubsystem::resetForNewCharacter` **stays**: Doc R13 (a character given by the system), B05 and B20 (a host handover or a removed player given a fresh character) still need it. Only the **caller in the UI** is gone, so the "Start Again" wording below describes a path nobody calls from a menu any more (dormant, see Doc B20 Step 19). No code in this guide changes. B17's Downed rule now reads: when a player is Downed, only the Settings page of the tablet may stay open.
 ## Checkpoint & Respawn Framework (death branching, Downed and revive, Enemy and Friendly checkpoints, the arrival wait, Restrained and escape, the death bag)
 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints
@@ -3899,7 +3901,7 @@ float UCheckpointSubsystem::getHealthForCapture(const APlayerState* player, floa
 
 Handoff to R13 / B20: where the Character state is captured for a handover or a held state, pass the Stats HP through this function. (A normal save of a Downed player keeps the previous file, CD19, so only the capture paths need it.)
 
-### CP9.5 — Start Again and a system-given character (S7-F06, S2-F21)
+### CP9.5 — Start Again (dormant since Dec 2026) and a system-given character (S7-F06, S2-F21)
 
 The life state lives on the PlayerState, which survives a fresh character. Without a reset the new character would start Downed or Restrained with the tag still held, and an arrival or a bag retry would go on.
 
@@ -4417,7 +4419,7 @@ The spec's §15 names `S_DeathResolutionResult.h`, `S_DownedState.h`, `E_Checkpo
 | B09 | End a rope ride with `HealthZero` before Downed / death (A104) |
 | B01 | `resettleBagsNear` when a piece is removed; refuse a piece over a lying bag |
 | B14 | `resettleBagsNear` when ice thaws |
-| B17 | Downed overlay and countdown, revive prompt, escape prompt, the respawn screen, the owner-only faint bag marker (`isOwnedByLocalPlayer`), Start Again from the pause menu (calls `UCheckpointSubsystem::resetForNewCharacter`, R01 `startNewCharacter`, then destroys the pawn) |
+| B17 | Downed overlay and countdown, revive prompt, escape prompt, the respawn screen, the owner-only faint bag marker (`isOwnedByLocalPlayer`), ~~Start Again from the pause menu~~ **(removed Dec 2026; the path stays dormant, no UI calls it)** |
 | R13 | A character given by the system: `resetForNewCharacter` too; a handover / held capture of a Downed player passes HP through `getHealthForCapture` (CD26) |
 | R17 | `Cinematic.Scene.*` content for the vibes |
 | Doc02 18.1 | A streaming manager that spawns / removes bag views per area |

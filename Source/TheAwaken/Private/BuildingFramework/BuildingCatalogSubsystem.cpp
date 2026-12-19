@@ -45,6 +45,12 @@ void UBuildingCatalogSubsystem::registerPiece(UDA_BuildingPieceDefinition* defin
         return;
     }
     pieces.Add(definition->pieceId, definition);
+    FS_BuildTierRef tier;
+    tier.definitionId = definition->pieceId;
+    tier.isBlueprint = false;
+    tier.tierNumber = definition->tierNumber;
+    tier.requiredBlueprintTag = definition->requiredBlueprintTag;
+    addTier(definition->getFamilyId(), tier);
 }
 
 void UBuildingCatalogSubsystem::registerBlueprint(UDA_BlueprintDefinition* definition){
@@ -58,12 +64,53 @@ void UBuildingCatalogSubsystem::registerBlueprint(UDA_BlueprintDefinition* defin
         return;
     }
     blueprints.Add(definition->blueprintId, definition);
+    FS_BuildTierRef tier;
+    tier.definitionId = definition->blueprintId;
+    tier.isBlueprint = true;
+    tier.tierNumber = definition->tierNumber;
+    tier.requiredBlueprintTag = definition->requiredBlueprintTag;
+    addTier(definition->getFamilyId(), tier);
+}
+
+void UBuildingCatalogSubsystem::addTier(FName familyId, const FS_BuildTierRef& tier){
+    TArray<FS_BuildTierRef>& tiers = families.FindOrAdd(familyId);
+    for(const FS_BuildTierRef& existing : tiers){
+        if(existing.isBlueprint != tier.isBlueprint){
+            tierProblems.Add(FString::Printf(TEXT("family %s mixes pieces and blueprints (%s)"), *familyId.ToString(), *tier.definitionId.ToString()));
+            return;
+        }
+        if(existing.tierNumber == tier.tierNumber){
+            tierProblems.Add(FString::Printf(TEXT("family %s has two definitions at tier %d (%s and %s)"), *familyId.ToString(), tier.tierNumber, *existing.definitionId.ToString(), *tier.definitionId.ToString()));
+            return;
+        }
+    }
+    tiers.Add(tier);
+    tiers.Sort([](const FS_BuildTierRef& a, const FS_BuildTierRef& b){
+        return a.tierNumber < b.tierNumber;
+    });
+}
+
+TArray<FS_BuildTierRef> UBuildingCatalogSubsystem::getFamilyTiers(FName familyId) const{
+    const TArray<FS_BuildTierRef>* tiers = families.Find(familyId);
+    return tiers != nullptr ? *tiers : TArray<FS_BuildTierRef>();
+}
+
+TArray<FName> UBuildingCatalogSubsystem::getAllFamilyIds() const{
+    TArray<FName> ids;
+    families.GetKeys(ids);
+    return ids;
+}
+
+const TArray<FString>& UBuildingCatalogSubsystem::getTierProblems() const{
+    return tierProblems;
 }
 
 void UBuildingCatalogSubsystem::resetForTest(){
     pieces.Reset();
     blueprints.Reset();
     duplicateIds.Reset();
+    families.Reset();
+    tierProblems.Reset();
 }
 
 const UDA_BuildingPieceDefinition* UBuildingCatalogSubsystem::getPiece(FName pieceId) const{
