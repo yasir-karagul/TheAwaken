@@ -209,7 +209,7 @@ void UCarryComponent::applyCarryStateTag(bool isActive) const{
 namespace{
     // SIM-CARRY-001 / K30: UGameplayMessageSubsystem::HasInstance asserts (World && bSupported) when the owner's world is already gone, which is
     // the case in an EndPlay(Destroyed) after world teardown. This lookup returns null instead: no world, a world tearing down, no game instance.
-    UGameplayMessageSubsystem* findMessageRouter(const UObject* context){
+    UGameplayMessageSubsystem* carryMessageRouter(const UObject* context){
         const UWorld* world = context != nullptr ? context->GetWorld() : nullptr;
         if(world == nullptr || world->bIsTearingDown || !world->IsGameWorld()){
             return nullptr;
@@ -222,7 +222,7 @@ namespace{
 // ---------- messages (B07 §9, Doc02 §19.2: local on every machine) ----------
 
 void UCarryComponent::raiseBegan(int32 slotIndex, FName itemId) const{
-    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    UGameplayMessageSubsystem* router = carryMessageRouter(this);
     if(router == nullptr){
         return;
     }
@@ -237,7 +237,7 @@ void UCarryComponent::raiseEnded(int32 slotIndex, FName itemId, E_EndCarryReason
     if(reason == E_EndCarryReason::Interrupted){
         lastInterruptCause = interruptCause;
     }
-    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    UGameplayMessageSubsystem* router = carryMessageRouter(this);
     if(router == nullptr){
         return;
     }

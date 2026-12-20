@@ -151,7 +151,7 @@ void UCraftingComponent::releaseStation(){
 namespace{
     // SIM-CARRY-001 / K30: UGameplayMessageSubsystem::HasInstance asserts (World && bSupported) when the owner's world is already gone, which is
     // the case in an EndPlay(Destroyed) after world teardown. This lookup returns null instead: no world, a world tearing down, no game instance.
-    UGameplayMessageSubsystem* findMessageRouter(const UObject* context){
+    UGameplayMessageSubsystem* craftingMessageRouter(const UObject* context){
         const UWorld* world = context != nullptr ? context->GetWorld() : nullptr;
         if(world == nullptr || world->bIsTearingDown || !world->IsGameWorld()){
             return nullptr;
@@ -164,7 +164,7 @@ namespace{
 // ---------- messages (R02 §7: local to the crafting player) ----------
 
 void UCraftingComponent::raiseSessionOpened() const{
-    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    UGameplayMessageSubsystem* router = craftingMessageRouter(this);
     if(router == nullptr){
         return;
     }
@@ -175,7 +175,7 @@ void UCraftingComponent::raiseSessionOpened() const{
 }
 
 void UCraftingComponent::raiseItemCrafted(FName recipeId, FName outputItemId, int32 outputQuantity) const{
-    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    UGameplayMessageSubsystem* router = craftingMessageRouter(this);
     if(router == nullptr){
         return;
     }
@@ -196,7 +196,7 @@ void UCraftingComponent::OnRep_sessionState(const FS_CraftingSessionState& previ
 }
 
 void UCraftingComponent::clientSessionClosed_Implementation(const TArray<FS_ItemStack>& returnedItems, E_CraftingCloseReason reason){
-    UGameplayMessageSubsystem* router = findMessageRouter(this);
+    UGameplayMessageSubsystem* router = craftingMessageRouter(this);
     if(router == nullptr){
         return;
     }

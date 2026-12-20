@@ -14,12 +14,12 @@
 #include "Engine/LocalPlayer.h"
 
 namespace{
-    ULocalUIManager* getManager(const UUserWidget* widget){
+    ULocalUIManager* joinHostManager(const UUserWidget* widget){
         ULocalPlayer* localPlayer = widget->GetOwningLocalPlayer();
         return (localPlayer != nullptr) ? localPlayer->GetSubsystem<ULocalUIManager>() : nullptr;
     }
 
-    USessionSubsystem* getSession(const UObject* context){
+    USessionSubsystem* joinHostSession(const UObject* context){
         UGameInstance* gameInstance = getUIGameInstance(context);
         return (gameInstance != nullptr) ? gameInstance->GetSubsystem<USessionSubsystem>() : nullptr;
     }
@@ -62,7 +62,7 @@ void UJoinAndHostWidget::refreshServers(){
     }
     updateButtons();
 
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = joinHostSession(this);
     if(session == nullptr){
         UE_LOG(LogAwakenUI, Warning, TEXT("[%s] Join and host: no SessionSubsystem"), *getUIRoleName(GetWorld()));
         return;
@@ -154,7 +154,7 @@ void UJoinAndHostWidget::joinFromLink(){
     if(link.IsEmpty()){
         return;
     }
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = joinHostSession(this);
     if(session == nullptr){
         return;
     }
@@ -167,7 +167,7 @@ void UJoinAndHostWidget::joinFromLink(){
 }
 
 void UJoinAndHostWidget::joinRoom(const FS_RoomInfo& room, const FString& password){
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = joinHostSession(this);
     if(session == nullptr){
         return;
     }
@@ -224,7 +224,7 @@ void UJoinAndHostWidget::stopWatchingForLobby(){
 
 // Core ticker, not a world timer: the world may be paused while a menu is open.
 bool UJoinAndHostWidget::tickWatch(float deltaTime){
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = joinHostSession(this);
     if(session == nullptr || session->getPhase() == E_SessionPhase::Idle){
         return false;   // the join ended without a room (a refusal opens the join-failed screen by itself)
     }
@@ -232,7 +232,7 @@ bool UJoinAndHostWidget::tickWatch(float deltaTime){
         return true;    // the answer has not come yet, or the world is already loading
     }
     watchHandle.Reset();   // returning false removes the ticker: forget the handle
-    ULocalUIManager* manager = getManager(this);
+    ULocalUIManager* manager = joinHostManager(this);
     FGameplayTag refusal;
     if(manager == nullptr || !manager->openScreen(T_UI_Screen_ServerLobby, FGuid(), refusal)){
         showFailure(refusal);
@@ -257,7 +257,7 @@ void UJoinAndHostWidget::showFailure(const FGameplayTag& reasonTag) const{
     if(reasonTag.IsValid() && reasonTag == T_Session_JoinFailReason_VersionMismatch.GetTag()){
         return;
     }
-    ULocalUIManager* manager = getManager(this);
+    ULocalUIManager* manager = joinHostManager(this);
     if(manager != nullptr && reasonTag.IsValid()){
         manager->showRefusal(reasonTag);
     }else{

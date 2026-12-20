@@ -13,12 +13,12 @@
 #include "HAL/PlatformApplicationMisc.h"
 
 namespace{
-    ULocalUIManager* getManager(const UUserWidget* widget){
+    ULocalUIManager* lobbyManager(const UUserWidget* widget){
         ULocalPlayer* localPlayer = widget->GetOwningLocalPlayer();
         return (localPlayer != nullptr) ? localPlayer->GetSubsystem<ULocalUIManager>() : nullptr;
     }
 
-    USessionSubsystem* getSession(const UObject* context){
+    USessionSubsystem* lobbySession(const UObject* context){
         UGameInstance* gameInstance = getUIGameInstance(context);
         return (gameInstance != nullptr) ? gameInstance->GetSubsystem<USessionSubsystem>() : nullptr;
     }
@@ -64,7 +64,7 @@ bool UServerLobbyWidget::tickLobby(float deltaTime){
     if(leaving){
         return true;
     }
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = lobbySession(this);
     const bool lobbyOpen = session != nullptr
         && session->getPhase() == E_SessionPhase::Lobby
         && (session->isHost() || session->isWaitingForStart());
@@ -79,7 +79,7 @@ bool UServerLobbyWidget::tickLobby(float deltaTime){
 }
 
 void UServerLobbyWidget::applyRole(){
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = lobbySession(this);
     hostView = (session != nullptr && session->isHost());
     if(inviteBox != nullptr){
         inviteBox->SetVisibility(hostView ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
@@ -93,7 +93,7 @@ void UServerLobbyWidget::refreshPlayers(){
     if(playersBox == nullptr){
         return;
     }
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = lobbySession(this);
     if(session == nullptr){
         return;
     }
@@ -141,7 +141,7 @@ UWidget* UServerLobbyWidget::getFirstRow() const{
 }
 
 void UServerLobbyWidget::onRemove(const FString& identityId){
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = lobbySession(this);
     if(session == nullptr){
         return;
     }
@@ -153,7 +153,7 @@ void UServerLobbyWidget::onRemove(const FString& identityId){
 }
 
 void UServerLobbyWidget::onBan(const FString& identityId){
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = lobbySession(this);
     if(session == nullptr){
         return;
     }
@@ -165,7 +165,7 @@ void UServerLobbyWidget::onBan(const FString& identityId){
 }
 
 void UServerLobbyWidget::copyInvite(){
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = lobbySession(this);
     if(session == nullptr){
         return;
     }
@@ -180,7 +180,7 @@ void UServerLobbyWidget::copyInvite(){
 }
 
 void UServerLobbyWidget::startServer(){
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = lobbySession(this);
     UGameInstance* gameInstance = getUIGameInstance(this);
     UGameFlowSubsystem* gameFlow = (gameInstance != nullptr) ? gameInstance->GetSubsystem<UGameFlowSubsystem>() : nullptr;
     if(session == nullptr || gameFlow == nullptr || !hostView){
@@ -195,7 +195,7 @@ void UServerLobbyWidget::startServer(){
 }
 
 void UServerLobbyWidget::leaveLobby(){
-    USessionSubsystem* session = getSession(this);
+    USessionSubsystem* session = lobbySession(this);
     if(session != nullptr){
         const FS_SessionResult result = session->leaveSession();
         if(!result.success){
@@ -213,7 +213,7 @@ bool UServerLobbyWidget::NativeOnHandleBackAction(){
 }
 
 void UServerLobbyWidget::showFailure(const FGameplayTag& reasonTag) const{
-    ULocalUIManager* manager = getManager(this);
+    ULocalUIManager* manager = lobbyManager(this);
     if(manager != nullptr && reasonTag.IsValid()){
         manager->showRefusal(reasonTag);
     }

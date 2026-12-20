@@ -3,7 +3,7 @@
 //   ServerFriends      - the friend list of the transports, and the refusals of a machine that is not hosting (no role).
 //   ServerFriendsHost  - the host path through Awaken.Session.DevHost: friend list, invite, invite refusals, link reset.
 // Both use a real game instance and an empty game world (the pattern of the HandoverRoundTrip test), so USessionSubsystem exists and
-// picks the Null transport (no EOS platform in a test run). Not run when this file was written: see the change report.
+// picks the Null transport (no EOS platform in a test run). The EOS live list (presence, names) needs two real accounts: Step 22 live checklist.
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "UObject/StrongObjectPtr.h"
@@ -84,11 +84,24 @@ bool FSessionServerFriendsTest::RunTest(const FString& parameters){
         TestFalse(TEXT("the transport never sets isInServer"), friends[0].isInServer);
     }
 
-    // 2. The EOS transport fails closed (the base body): it lists nobody until its SDK part is written.
+    // 2. The EOS transport fails closed with no signed-in EOS player (a test run has none): it lists nobody. The live list needs two
+    //    real accounts (Step 22 live checklist); its status rule is tested below without the SDK.
     TStrongObjectPtr<UEosSessionTransport> eos(NewObject<UEosSessionTransport>(GetTransientPackage()));
     friends.Add(FS_FriendEntry());   // a stale entry: the call must clear it
     eos->getOnlineFriends(friends);
-    TestEqual(TEXT("the EOS transport lists no friends"), friends.Num(), 0);
+    TestEqual(TEXT("no EOS player: the EOS transport lists no friends"), friends.Num(), 0);
+
+    // 2b. The EOS status rule (pickFriendStatus): offline is not listed; another product is InAnotherGame; ours, none, or an unknown own product is Online.
+    E_FriendStatus status = E_FriendStatus::InAnotherGame;
+    TestFalse(TEXT("offline: not listed"), UEosSessionTransport::pickFriendStatus(false, TEXT("ours"), TEXT("ours"), status));
+    TestTrue(TEXT("online in our game: listed"), UEosSessionTransport::pickFriendStatus(true, TEXT("OURS"), TEXT("ours"), status));
+    TestEqual(TEXT("online in our game (case ignored): Online"), status, E_FriendStatus::Online);
+    UEosSessionTransport::pickFriendStatus(true, FString(), TEXT("ours"), status);
+    TestEqual(TEXT("online in no game: Online"), status, E_FriendStatus::Online);
+    UEosSessionTransport::pickFriendStatus(true, TEXT("480"), TEXT("2345670"), status);
+    TestEqual(TEXT("in another game: InAnotherGame"), status, E_FriendStatus::InAnotherGame);
+    UEosSessionTransport::pickFriendStatus(true, TEXT("480"), FString(), status);
+    TestEqual(TEXT("own product unknown: Online"), status, E_FriendStatus::Online);
 
     // 3. A machine with no role: every Step 20b call refuses with NotHost, the list is empty.
     FServerFriendsTestWorld world(*this);

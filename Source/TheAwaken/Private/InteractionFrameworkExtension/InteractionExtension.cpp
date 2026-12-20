@@ -10,7 +10,7 @@
 
 namespace{
     template<typename TPayload>
-    void raiseMessage(const UObject* worldContext, const FGameplayTag& channel, const TPayload& payload){
+    void raiseExtensionMessage(const UObject* worldContext, const FGameplayTag& channel, const TPayload& payload){
         const UWorld* world = worldContext != nullptr ? worldContext->GetWorld() : nullptr;
         UGameInstance* gameInstance = world != nullptr ? world->GetGameInstance() : nullptr;
         UGameplayMessageSubsystem* messages = gameInstance != nullptr ? gameInstance->GetSubsystem<UGameplayMessageSubsystem>() : nullptr;
@@ -43,7 +43,7 @@ void FInteractionExtension::raiseToggleChanged(const AActor* object, const FGuid
     message.object = const_cast<AActor*>(object);
     message.objectId = objectId;
     message.newState = newState;
-    raiseMessage(object, T_Interaction_ToggleStateChanged, message);
+    raiseExtensionMessage(object, T_Interaction_ToggleStateChanged, message);
 }
 
 void FInteractionExtension::raiseToggleCosmetic(const AActor* object, AActor* instigator, const FGameplayTag& eventTag, bool newState){
@@ -55,7 +55,7 @@ void FInteractionExtension::raiseGrabMessage(const UObject* worldContext, const 
     message.object = object;
     message.instigator = instigator;
     message.endReason = endReason;
-    raiseMessage(worldContext, channel, message);
+    raiseExtensionMessage(worldContext, channel, message);
 }
 
 void FInteractionExtension::raiseGrabCosmetic(const AActor* object, AActor* instigator, bool isBegin){

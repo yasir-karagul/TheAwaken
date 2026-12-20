@@ -166,6 +166,6 @@ Editor data (the B17 guide says to do these **after all the widgets are finished
 
 Decisions and follow-ups:
 
-- **EOS friends list:** `UEosSessionTransport` has no `getOnlineFriends` override, so the Invite tab is empty with EOS (it works with the Null transport's dev friends). Our EOS transport already fetches Epic and Steam friends for `isFriendOfHost` (Step 22, refreshed every `friendListRefreshSeconds`), so the override can reuse that set. The `ServerFriends` test's EOS check must then change with it.
+- **EOS friends list:** done 2026-12-20, see `DocB20_Step20b_EosFriendsList_Implementation_Report.md`. That change also renamed clashing file-local helpers in Mohamed's `JoinAndHostWidget.cpp`, `ServerLobbyWidget.cpp` and `NewGameSetupWidget.cpp` (a second unity-build clash).
 - Open designer points named by the guides: D-107 (does the tablet need the Map item), D-112 (single-player exit entry), T-2 (final category list), the bomb field names (R03 v1.4, PROPOSED).
 - Start Again: removed from the UI only. `USaveSubsystem::startAgain`, `UCheckpointSubsystem::resetForNewCharacter` and the R06 seeding rule stay in code, uncalled by the UI.

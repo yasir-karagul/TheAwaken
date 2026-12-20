@@ -30,7 +30,16 @@ public:
     virtual void sendVerdict(const FString& sourceKey, const FS_JoinVerdictPacket& verdict) override;
     virtual FString getVerifiedRemoteId(const FString& sourceKey) const override;
     virtual void sendInvite(const FString& peerId) override;
+    /** Step 20b. The friends of isFriendOfHost's set that are online now. A Steam friend: Steam's persona state, name and game. An Epic
+     *  friend: EOS presence and the EOS display name. A friend with no EOS id, or whose state is not known yet, is not listed (fails closed).
+     *  Each call also asks for a newer list (rate-limited by friendListRefreshSeconds), so the next call can show more. */
+    virtual void getOnlineFriends(TArray<FS_FriendEntry>& out) const override;
     virtual FString getHostConnectAddress() const override;
+
+    /** Step 20b rule, pure (tested without the SDK). False when the friend is offline: not listed. A friend playing another product is
+     *  InAnotherGame; one playing ours, or online in no game (launcher, Steam client), is Online. An empty ownProduct means "unknown":
+     *  then nobody is marked InAnotherGame. Products are compared as text (EOS product id, or the Steam app id in decimal). */
+    static bool pickFriendStatus(bool online, const FString& friendProduct, const FString& ownProduct, E_FriendStatus& outStatus);
 
     // ---- guest ----
     virtual void findRooms(TFunction<void(const TArray<FS_RoomInfo>& rooms)> onDone) override;

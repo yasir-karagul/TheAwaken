@@ -23,6 +23,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogAwakenEosTransport, Log, All);
 #include "eos_p2p.h"
 #include "eos_friends.h"
 #include "eos_connect.h"
+#include "eos_presence.h"
 
 #if AWAKEN_WITH_STEAMWORKS
 #include "SessionHandshakeFramework/SteamAuthProvider.h"
@@ -102,6 +103,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
     EOS_HP2P p2p = nullptr;
     EOS_HConnect connect = nullptr;
     EOS_HFriends friends = nullptr;
+    EOS_HPresence presence = nullptr;   // Step 20b: online state of Epic friends (null is allowed: those friends are then not listed)
     EOS_ProductUserId localUser = nullptr;
     EOS_P2P_SocketId socketId = {};
 
@@ -116,6 +118,12 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
     FS_RoomInfo roomInfo;
     TMap<FString, FString> members;   // Product User Id (lower case) to display name; the host itself is not in it
     TSet<FString> friendIds;          // Epic and Steam friends of the local player, as Product User Ids (lower case)
+    /** Step 20b: where each friend of friendIds came from, so getOnlineFriends can ask that platform for the name and online state. */
+    struct FFriendRecord{
+        FString epicAccountId;        // set when the friend is an Epic friend
+        FString steamId;              // set when the friend is a Steam friend (decimal SteamID64)
+    };
+    TMap<FString, FFriendRecord> friendRecords;   // Product User Id (lower case) to its sources; the keys are friendIds
     double friendsFetchedAt = -1.0;
     bool friendsFetching = false;
     TArray<TFunction<void()>> friendsWaiting;
@@ -163,6 +171,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
             p2p = EOS_Platform_GetP2PInterface(platform);
             connect = EOS_Platform_GetConnectInterface(platform);
             friends = EOS_Platform_GetFriendsInterface(platform);
+            presence = EOS_Platform_GetPresenceInterface(platform);
             if(lobby == nullptr || p2p == nullptr || connect == nullptr){
                 UE_LOG(LogAwakenEosTransport, Error, TEXT("The EOS platform has no lobby, P2P or Connect interface."));
                 platform = nullptr;
@@ -259,6 +268,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         p2p = nullptr;
         connect = nullptr;
         friends = nullptr;
+        presence = nullptr;
         localUser = nullptr;
     }
 
@@ -952,7 +962,7 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         TWeakPtr<FEosSessionTransportState> state;
         TArray<FString> epicIds;
         TArray<FString> steamIds;
-        TSet<FString> found;
+        TMap<FString, FFriendRecord> found;   // Product User Id to the account(s) it was found through
         int32 pending = 0;
     };
 
@@ -1089,7 +1099,13 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
                 options.TargetExternalUserId = idUtf8.Get();
                 const FString mapped = idToString(EOS_Connect_GetExternalAccountMapping(self->connect, &options));
                 if(!mapped.IsEmpty()){
-                    fetch->found.Add(mapped);   // a friend who never played has no mapping: not a friend here (fails closed)
+                    // A friend who never played has no mapping: not a friend here (fails closed). One player can be both an Epic and a Steam friend.
+                    FFriendRecord& record = fetch->found.FindOrAdd(mapped);
+                    if(call->type == EOS_EExternalAccountType::EOS_EAT_STEAM){
+                        record.steamId = id;
+                    }else{
+                        record.epicAccountId = id;
+                    }
                 }
             }
         }else if(data->ResultCode != EOS_EResult::EOS_Success){
@@ -1102,16 +1118,198 @@ struct FEosSessionTransportState : public TSharedFromThis<FEosSessionTransportSt
         }
     }
 
-    void finishFriends(const TSet<FString>& found){
-        friendIds = found;
+    void finishFriends(const TMap<FString, FFriendRecord>& found){
+        friendRecords = found;
+        friendIds.Reset();
+        for(const TPair<FString, FFriendRecord>& entry : friendRecords){
+            friendIds.Add(entry.Key);
+        }
         friendsFetchedAt = FPlatformTime::Seconds();
         friendsFetching = false;
         UE_LOG(LogAwakenEosTransport, Log, TEXT("Friend set: %d players with an EOS id."), friendIds.Num());
+        warmFriendDetails();
         TArray<TFunction<void()>> waiting = MoveTemp(friendsWaiting);
         friendsWaiting.Reset();
         for(TFunction<void()>& then : waiting){
             transportRunOnGameThread(MoveTemp(then));
         }
+    }
+
+    // ========================================================================
+    // Step 20b: the online friends list (Server Friends, Invite tab)
+    // ========================================================================
+
+    static void EOS_CALL onPresenceQueried(const EOS_Presence_QueryPresenceCallbackInfo* data){
+        if(data != nullptr && EOS_EResult_IsOperationComplete(data->ResultCode) && data->ResultCode != EOS_EResult::EOS_Success){
+            UE_LOG(LogAwakenEosTransport, Verbose, TEXT("EOS_Presence_QueryPresence %s: %s"), *LexToString(data->TargetUserId), *LexToString(data->ResultCode));
+        }
+    }
+
+    static void EOS_CALL onNamesQueried(const EOS_Connect_QueryProductUserIdMappingsCallbackInfo* data){
+        if(data != nullptr && EOS_EResult_IsOperationComplete(data->ResultCode) && data->ResultCode != EOS_EResult::EOS_Success){
+            UE_LOG(LogAwakenEosTransport, Warning, TEXT("EOS_Connect_QueryProductUserIdMappings (friend names) failed: %s"), *LexToString(data->ResultCode));
+        }
+    }
+
+    /** Fills the SDK caches that listOnlineFriends reads: the presence of each Epic friend (and the local player's own, for its product id),
+     *  queried once per login (the SDK keeps a friend's presence current after that), and the display names of every mapped friend. */
+    void warmFriendDetails(){
+        if(localUser == nullptr){
+            return;
+        }
+        const FString epicAccount = AwakenEosAuth::getLocalEpicAccountId();
+        if(presence != nullptr && !epicAccount.IsEmpty()){
+            const EOS_EpicAccountId localEpic = EOS_EpicAccountId_FromString(TCHAR_TO_UTF8(*epicAccount));
+            auto queryOnce = [this, localEpic](EOS_EpicAccountId target){
+                if(target == nullptr || EOS_EpicAccountId_IsValid(target) != EOS_TRUE){
+                    return;
+                }
+                EOS_Presence_HasPresenceOptions hasOptions = {};
+                hasOptions.ApiVersion = EOS_PRESENCE_HASPRESENCE_API_LATEST;
+                hasOptions.LocalUserId = localEpic;
+                hasOptions.TargetUserId = target;
+                if(EOS_Presence_HasPresence(presence, &hasOptions) == EOS_TRUE){
+                    return;
+                }
+                EOS_Presence_QueryPresenceOptions queryOptions = {};
+                queryOptions.ApiVersion = EOS_PRESENCE_QUERYPRESENCE_API_LATEST;
+                queryOptions.LocalUserId = localEpic;
+                queryOptions.TargetUserId = target;
+                EOS_Presence_QueryPresence(presence, &queryOptions, nullptr, &onPresenceQueried);
+            };
+            queryOnce(localEpic);   // our own presence names our product id
+            for(const TPair<FString, FFriendRecord>& entry : friendRecords){
+                if(!entry.Value.epicAccountId.IsEmpty()){
+                    queryOnce(EOS_EpicAccountId_FromString(TCHAR_TO_UTF8(*entry.Value.epicAccountId)));
+                }
+            }
+        }
+        if(connect == nullptr){
+            return;
+        }
+        TArray<EOS_ProductUserId> ids;
+        for(const TPair<FString, FFriendRecord>& entry : friendRecords){
+            if(EOS_ProductUserId id = idFromString(entry.Key)){
+                ids.Add(id);
+            }
+        }
+        for(int32 first = 0; first < ids.Num(); first += EOS_CONNECT_QUERYEXTERNALACCOUNTMAPPINGS_MAX_ACCOUNT_IDS){   // same batch size as the mapping query
+            const int32 count = FMath::Min(ids.Num() - first, EOS_CONNECT_QUERYEXTERNALACCOUNTMAPPINGS_MAX_ACCOUNT_IDS);
+            EOS_Connect_QueryProductUserIdMappingsOptions options = {};
+            options.ApiVersion = EOS_CONNECT_QUERYPRODUCTUSERIDMAPPINGS_API_LATEST;
+            options.LocalUserId = localUser;
+            options.ProductUserIds = ids.GetData() + first;
+            options.ProductUserIdCount = static_cast<uint32_t>(count);
+            EOS_Connect_QueryProductUserIdMappings(connect, &options, nullptr, &onNamesQueried);   // the SDK copies the ids
+        }
+    }
+
+    /** The name EOS knows for a player (the external account it last signed in with). Empty until warmFriendDetails' query is back. */
+    FString eosDisplayName(const FString& productUserId) const{
+        const EOS_ProductUserId id = idFromString(productUserId);
+        if(connect == nullptr || id == nullptr){
+            return FString();
+        }
+        EOS_Connect_CopyProductUserInfoOptions options = {};
+        options.ApiVersion = EOS_CONNECT_COPYPRODUCTUSERINFO_API_LATEST;
+        options.TargetUserId = id;
+        EOS_Connect_ExternalAccountInfo* info = nullptr;
+        FString name;
+        if(EOS_Connect_CopyProductUserInfo(connect, &options, &info) == EOS_EResult::EOS_Success && info != nullptr){
+            name = transportUtf8OrEmpty(info->DisplayName);
+        }
+        EOS_Connect_ExternalAccountInfo_Release(info);   // safe on null
+        return name;
+    }
+
+    /** The product a player's EOS presence names, and whether they are online. False when no presence is cached yet. */
+    bool readPresence(EOS_EpicAccountId localEpic, const FString& targetEpic, bool& outOnline, FString& outProduct) const{
+        if(presence == nullptr || targetEpic.IsEmpty()){
+            return false;
+        }
+        EOS_Presence_CopyPresenceOptions options = {};
+        options.ApiVersion = EOS_PRESENCE_COPYPRESENCE_API_LATEST;
+        options.LocalUserId = localEpic;
+        options.TargetUserId = EOS_EpicAccountId_FromString(TCHAR_TO_UTF8(*targetEpic));
+        EOS_Presence_Info* info = nullptr;
+        if(EOS_Presence_CopyPresence(presence, &options, &info) != EOS_EResult::EOS_Success || info == nullptr){
+            return false;
+        }
+        outOnline = info->Status != EOS_Presence_EStatus::EOS_PS_Offline;   // Away and Do Not Disturb still count as online
+        outProduct = transportUtf8OrEmpty(info->ProductId);
+        EOS_Presence_Info_Release(info);
+        return true;
+    }
+
+    void listOnlineFriends(TArray<FS_FriendEntry>& out) const{
+        out.Reset();
+        const FString epicAccount = AwakenEosAuth::getLocalEpicAccountId();
+        const EOS_EpicAccountId localEpic = epicAccount.IsEmpty() ? nullptr : EOS_EpicAccountId_FromString(TCHAR_TO_UTF8(*epicAccount));
+        FString ownEpicProduct;
+        bool ownOnline = false;
+        if(localEpic != nullptr){
+            readPresence(localEpic, epicAccount, ownOnline, ownEpicProduct);
+        }
+        FString ownSteamApp;
+#if AWAKEN_WITH_STEAMWORKS
+        const bool steamUp = USteamAuthProvider::isSteamRunning() && SteamFriends() != nullptr;
+        if(steamUp && SteamUtils() != nullptr){
+            ownSteamApp = FString::Printf(TEXT("%u"), SteamUtils()->GetAppID());
+        }
+#endif
+        for(const TPair<FString, FFriendRecord>& entry : friendRecords){
+            bool listed = false;
+            FS_FriendEntry best;
+            best.peerId = entry.Key;
+            // Each source the friend was found through may list them; an Online answer wins over InAnotherGame.
+            auto offer = [&listed, &best](E_FriendStatus status, FName platformTag, const FString& name){
+                if(listed && (best.status == E_FriendStatus::Online || status != E_FriendStatus::Online)){
+                    return;
+                }
+                listed = true;
+                best.status = status;
+                best.platformTag = platformTag;
+                if(!name.IsEmpty()){
+                    best.displayName = name;
+                }
+            };
+#if AWAKEN_WITH_STEAMWORKS
+            if(steamUp && !entry.Value.steamId.IsEmpty()){
+                const CSteamID steamId(static_cast<uint64>(FCString::Strtoui64(*entry.Value.steamId, nullptr, 10)));
+                const bool online = SteamFriends()->GetFriendPersonaState(steamId) != k_EPersonaStateOffline;
+                FriendGameInfo_t game = {};
+                const FString friendApp = SteamFriends()->GetFriendGamePlayed(steamId, &game) ? FString::Printf(TEXT("%u"), game.m_gameID.AppID()) : FString();
+                E_FriendStatus status;
+                if(UEosSessionTransport::pickFriendStatus(online, friendApp, ownSteamApp, status)){
+                    offer(status, FName(TEXT("Steam")), transportUtf8OrEmpty(SteamFriends()->GetFriendPersonaName(steamId)));
+                }
+            }
+#endif
+            bool online = false;
+            FString friendProduct;
+            if(localEpic != nullptr && readPresence(localEpic, entry.Value.epicAccountId, online, friendProduct)){
+                E_FriendStatus status;
+                if(UEosSessionTransport::pickFriendStatus(online, friendProduct, ownEpicProduct, status)){
+                    offer(status, FName(TEXT("Epic")), FString());
+                }
+            }
+            if(!listed){
+                continue;   // offline, or not known yet: not listed (fails closed)
+            }
+            if(best.displayName.IsEmpty()){
+                best.displayName = eosDisplayName(entry.Key);
+            }
+            if(best.displayName.IsEmpty()){
+                best.displayName = entry.Key.Left(8);   // never empty in the row; the full id is the peerId
+            }
+            out.Add(best);
+        }
+        out.Sort([](const FS_FriendEntry& first, const FS_FriendEntry& second){
+            if(first.status != second.status){
+                return first.status == E_FriendStatus::Online;   // invitable friends first
+            }
+            return first.displayName < second.displayName;   // FString comparison ignores case
+        });
     }
 };
 
@@ -1229,6 +1427,26 @@ bool UEosSessionTransport::isFriendOfHost(const FString& peerId) const{
     return state.IsValid() && state->friendIds.Contains(peerId.ToLower());   // cached and instant; unknown is not a friend
 #else
     return Super::isFriendOfHost(peerId);
+#endif
+}
+
+bool UEosSessionTransport::pickFriendStatus(bool online, const FString& friendProduct, const FString& ownProduct, E_FriendStatus& outStatus){
+    if(!online){
+        return false;
+    }
+    const bool elsewhere = !friendProduct.IsEmpty() && !ownProduct.IsEmpty() && !friendProduct.Equals(ownProduct, ESearchCase::IgnoreCase);
+    outStatus = elsewhere ? E_FriendStatus::InAnotherGame : E_FriendStatus::Online;
+    return true;
+}
+
+void UEosSessionTransport::getOnlineFriends(TArray<FS_FriendEntry>& out) const{
+    out.Reset();
+#if AWAKEN_WITH_EOS
+    if(!state.IsValid() || !state->platformAlive() || state->localUser == nullptr){
+        return;   // no EOS player: nobody listed (fails closed, like the base)
+    }
+    state->refreshFriends([](){});   // rate-limited by friendListRefreshSeconds; a newer list shows on a later call
+    state->listOnlineFriends(out);
 #endif
 }
 

@@ -29,13 +29,13 @@ namespace{
         return keys;
     }
 
-    ULocalUIManager* getManager(const UUserWidget* widget){
+    ULocalUIManager* newGameManager(const UUserWidget* widget){
         ULocalPlayer* localPlayer = widget->GetOwningLocalPlayer();
         return (localPlayer != nullptr) ? localPlayer->GetSubsystem<ULocalUIManager>() : nullptr;
     }
 
     TArray<FText> resolveAll(const UUserWidget* widget, const TArray<FName>& keys){
-        ULocalUIManager* manager = getManager(widget);
+        ULocalUIManager* manager = newGameManager(widget);
         TArray<FText> texts;
         for(const FName& key : keys){
             // Same fallback as ResolveKey in the Blueprints: a missing manager shows [key].
@@ -158,7 +158,7 @@ void UNewGameSetupWidget::onServerCreated(FS_SessionResult result){
         showFailure(result.failReasonTag);
         return;
     }
-    ULocalUIManager* manager = getManager(this);
+    ULocalUIManager* manager = newGameManager(this);
     if(manager == nullptr){
         return;
     }
@@ -178,7 +178,7 @@ void UNewGameSetupWidget::stopWaitingForServer(){
 }
 
 void UNewGameSetupWidget::showFailure(const FGameplayTag& reasonTag) const{
-    ULocalUIManager* manager = getManager(this);
+    ULocalUIManager* manager = newGameManager(this);
     if(manager != nullptr && reasonTag.IsValid()){
         manager->showRefusal(reasonTag);
     }else{

@@ -636,3 +636,4 @@ Guide: `Progression_R06_StepByStepImplementationGuide_TheAwaken.md` · Report: `
 
 ## Open
 The five real starting unlocks; two-player checks 3 and 5 in two processes; Peaceful (difficulty profiles); an unlock-gated loadout entry for test 21; optional content tag `Progression.Discovery.NPC.TestSurvivor`.
+- 2026-12-20 (B20 Step 20b EOS friends list): `UEosSessionTransport::getOnlineFriends` built (Steam persona state, name and game; EOS presence and display name; pure `pickFriendStatus` rule). Unity-build clashes fixed by renaming file-local helpers in JoinAndHost, ServerLobby, NewGameSetup widgets, Carry, Crafting, Interaction Core and Extension (no behaviour change). Build passes, no warnings. Session Lobby 10/10, UI 6/6, Interaction 9/9; Carry and Crafting content logs only. Live list not tested (needs two real accounts). Report: `Reports/DocB20_Step20b_EosFriendsList_Implementation_Report.md`.
