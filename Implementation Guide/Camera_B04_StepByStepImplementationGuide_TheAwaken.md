@@ -16,6 +16,11 @@ This section was added by the fix pass of 2026-12 (branch `yasir`). The code in 
 |---|---|---|
 | `Tests/CameraTests.cpp` (new) | First automated test: `Awaken.Camera.EyeHeight` (stance height, Standing fallback, no config). | SIM-TEST-003 |
 
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** The status table below is dated Nov 8 to Nov 15. Rows corrected: 5 (comfort settings are read from the user settings), 6 (the eye-height test exists), 7 and 12 (what is wired and what is still not) and Dev Tools. What changed in this guide, and nothing else:
+> 1. **Wired since the table:** `Cinematic.SceneStarted/Ended` (the view yields to a scene, for the player this machine controls), the comfort settings, and the eye-height test.
+> 2. **Still not wired** (the code logs this through `reportUnwired`): `Cosmetic.Received` shake, `UI.Screen.Opened/Closed`, the survival tiers and blood effects, and the B21 left-water droplets (a `Locomotion.StateChanged` adapter).
+> 3. **Not changed:** the rig, the head hiding, the recoil and look limits, the host eye check, the screen-effect layer and the mapping, the view states.
+> 4. The Open items table is the guide's own history. I did not rewrite it; read the rows against the code before relying on one.
 
 ## Implementation status (2026-11-05, B21 review edits 2026-11-07, integration and first build 2026-11-08)
 
@@ -44,16 +49,16 @@ Code package layout (copy `Public/CameraFramework` and `Private/CameraFramework`
 | 2 Tags | **Done, builds.** `.cpp` is under `Private`. The `TheAwaken_TagRegistry` comparison and the tag-picker check are not done |
 | 3 Data | **Done, builds.** `DA_FirstPersonCameraConfig` was created in the editor on 2026-11-15 (Content/01Character/Camera). Its data check was run once on the empty asset and listed one message per missing field, as designed; the result after filling it in was not reported to the author of this note. The Asset Manager type `ScreenEffectMapping` is not registered yet |
 | 4 Camera rig, head hiding | **Code done, builds, applied to `AwakenCharacter` (applied again on 2026-11-15, row 36).** The skeletal mesh, `BP_AwakenCharacter` and the Blueprint child `BPC_FirstPersonCameraComponent` exist (row 37). The checks wait for the first play test (row 39) |
-| 5 Controller settings | **Done, builds, applied to `AwakenPlayerController`** (`ScreenEffects` is now a default subobject; applied again on 2026-11-15, row 36). `readComfortSettings()` returns defaults; the `Settings.Changed` listener is not written |
-| 6 Host eye check | **Done, builds.** The unit test is not written |
-| 7 Shake | **Done, builds.** `Cosmetic.Received` listener not wired: the Cosmetic framework is still empty files in the project |
+| 5 Controller settings | **Done, builds, applied to `AwakenPlayerController`** (`ScreenEffects` is now a default subobject; applied again on 2026-11-15, row 36). `readComfortSettings()` now reads `UAwakenGameUserSettings` (field of view, camera shake scale, head bob scale, screen effect intensity; the struct defaults only when the store has no ranges yet) and `applyComfortSettings()` pushes them to the camera and the screen effects (code, Dec 18, Doc B17). A `Settings.Changed` listener is not named in the camera files |
+| 6 Host eye check | **Done, builds.** The unit test exists: `Awaken.Camera.EyeHeight` in `Tests/CameraTests.cpp` (code, Dec 18) |
+| 7 Shake | **Done, builds.** `Cosmetic.Received` listener is **still not wired**: `CameraMessageBindings.cpp` calls `reportUnwired` for it (the Cosmetic framework exists now, Doc B21, but its payload adapter is not written here) |
 | 8 Recoil, look limits | **Done, builds, `UpdateRotation` applied to `AwakenPlayerController` (applied again on 2026-11-15, row 36).** The unit tests are not written |
 | 9 Screen-effect component | **Code done, builds.** `cameraConfig` and `screenEffectMaterial` are not set yet (editor); the effects cannot be seen until a Character with a camera exists (row 35) |
 | 10 Mapping | **Partly wired.** `Stats.HPChanged` (low health) and `Weather.Changed` (wetness) are wired, and the start-up snapshot applies low health only. Survival tiers and blood are not wired: the Survival structs and tags are empty files |
 | 11 Mapping rows | Not done (editor work). The low-health and wetness rows can be authored now; testing them waits for the Character |
-| 12 View states | **Done, builds.** `Cinematic.SceneStarted/Ended` and `UI.Screen.Opened/Closed` listeners not wired: those frameworks are empty files |
+| 12 View states | **Done, builds.** `Cinematic.SceneStarted/Ended` are **wired now** (own-player filter: only the machine that controls that Character yields, R17 decision 4; the lambdas hold a weak pointer). `UI.Screen.Opened/Closed` are **still not wired** (`reportUnwired`) |
 | 13 Hand-off to other frameworks | Not started (other frameworks' work) |
-| Dev Tools and Testing | Not done: `UAwakenCheatManager` is only an empty TEMPORARY stub in the project, so none of the commands, the debug view or the tests exist |
+| Dev Tools and Testing | Mostly not done (checked in the code, Dec 18): no `Awaken.Camera.*` command and no camera debug view exists. One automated test exists, `Awaken.Camera.EyeHeight` |
 | **B21 review: left-water droplets** | **NOT DONE.** Needs a `Locomotion.StateChanged` adapter in `CameraMessageBindings.cpp` and the mapping row of step 11. R07's animation framework is empty files in the project, so it waits for R07 |
 
 ### Done and left to do (2026-11-09)

@@ -37,6 +37,10 @@ FString USessionTransport::getVerifiedRemoteId(const FString& sourceKey) const{
 void USessionTransport::sendInvite(const FString& peerId){
 }
 
+void USessionTransport::getOnlineFriends(TArray<FS_FriendEntry>& out) const{
+    out.Reset();   // fails closed: a transport that cannot list friends lists none
+}
+
 FString USessionTransport::getHostConnectAddress() const{
     return FString();
 }

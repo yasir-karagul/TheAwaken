@@ -9,7 +9,6 @@ UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_BlueprintLocked, "Crafting.FailReas
 UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_InsufficientStaged, "Crafting.FailReason.InsufficientStaged");
 UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_BagRequired, "Crafting.FailReason.BagRequired");
 UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_CraftInProgress, "Crafting.FailReason.CraftInProgress");
-UE_DEFINE_GAMEPLAY_TAG(T_Crafting_FailReason_ExtraIngredients, "Crafting.FailReason.ExtraIngredients");
 
 UE_DEFINE_GAMEPLAY_TAG(T_Station_CraftingTable, "Station.CraftingTable");
 UE_DEFINE_GAMEPLAY_TAG(T_Station_Forge, "Station.Forge");

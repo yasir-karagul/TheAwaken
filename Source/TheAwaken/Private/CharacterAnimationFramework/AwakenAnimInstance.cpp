@@ -216,6 +216,8 @@ void UAwakenAnimInstance::onCosmeticReceived(FGameplayTag channel, const FS_Cosm
             playMontage(weaponSet->shotMontage.LoadSynchronous());
         }else if(event.eventTag == T_Cosmetic_Event_Combat_WeaponBroke){
             playMontage(weaponSet->breakMontage.LoadSynchronous());
+        }else if(event.eventTag == T_Cosmetic_Event_Combat_Swing){
+            onAttackStarted(E_WeaponType::Melee);   // R03 v1.4: the same random attack montage the owner played
         }
     }
     if(contextMapping != nullptr){

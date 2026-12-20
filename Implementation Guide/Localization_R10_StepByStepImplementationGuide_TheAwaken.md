@@ -1,5 +1,7 @@
 # Localization Framework — Implementation Guide (UE 5.8)
 
+> **AMENDED Dec 2026 for the field tablet (Doc B17 v5).** New text keys for the tablet, Server Friends and the invite link, and one new refusal reason, are listed in Step 10.4b. They are PROPOSED; the wording is the designer's. Nothing else in this guide changes. The old pause-menu, difficulty and Start Again screens need no keys any more: **retire** any key that was added for them (`UI.Pause.*`, `UI.Difficulty.*`, `UI.StartAgain.*`, if they exist in your tables) by setting the `Retired` metadata, never by deleting (R10 3.3).
+
 Oct 15, 2026
 
 **Amended Oct 23, 2026**, after the framework specs moved to v6 and Save, Time, Class Table and Session Handshake were built (Documentation_v25). (1) A new closing section, **Dev Tools and Testing** (B22 §3.10), with the language commands, role-prefixed log lines and five tests; the log lines in Steps 6 to 8 now carry the machine role (B22 §3.6). (2) Step 10.5 and a new 10.5a: the four `Time.FailReason.*` rows that R12-IG6 requires (Time is built and relies on them), and proposed rows for Save and Session. (3) Step 10.4: the batched-notice plural keys are R10's now (R10 §3.1, Index A112). (4) Steps 3, 8 and 9: a `Name` argument kind that wraps a player or host name so it keeps its own direction (R10 §3.6, Index A108, Q-05). (5) Unresolved: right-to-left languages and voices are resolved by R10 §8 (items 84 and 87). (6) `foundTable` is now `foundTable`, because Doc02 §20 bans `out` prefixes. The source specs are the v6 set.
@@ -1315,6 +1317,32 @@ R10 §3.1 (Index A112, written in A109, S7-F14) says batched notice lines, such 
 
 The owners that raise a batched notice (B17 for the notification, R01 for dropped items, R06 for unlocks) hold only the key and send `{Count}` as an `Integer` argument. Both keys are also added to `codeReferencedKeys` (Step 12.1), because code and not an asset is the only user.
 
+### 10.4b Keys the field tablet needs (Dec 2026, PROPOSED)
+
+All in `ST_UI` except the last. The key names are fixed by Doc B17 v5 Step 6.2 and 10.10 to 10.19; the English text is a suggestion.
+
+| Key | Suggested English text |
+| --- | --- |
+| `UI.Tablet.Tab.Blueprints`, `UI.Tablet.Tab.Map`, `UI.Tablet.Tab.Settings` | Blueprints, Map, Settings |
+| `UI.Blueprints.Variants` | Variants |
+| `UI.Blueprints.Materials` | Materials Required |
+| `UI.Blueprints.Preview` | In-Game Preview |
+| `UI.Blueprints.Build` | Build |
+| `UI.Map.Location` | Location |
+| `UI.Map.Nearby` | Nearby |
+| `UI.Settings.Continue`, `UI.Settings.Options`, `UI.Settings.ServerFriends`, `UI.Settings.ExitServer`, `UI.Settings.ExitGame` | Continue, Options, Server Friends, Exit Server, Exit Game |
+| `UI.Tablet.ExitServer.Guest` | You leave the server. |
+| `UI.Tablet.ExitServer.Host` | This ends the server for everyone. |
+| `UI.Server.Tab.Players`, `UI.Server.Tab.Invite`, `UI.Server.Tab.Banned` | Players, Invite, Banned |
+| `UI.Server.Kick`, `UI.Server.Ban`, `UI.Server.Unban` | Kick, Ban, Unban |
+| `UI.Server.Invite`, `UI.Server.Invited` | Invite, Invited |
+| `UI.Server.InAnotherGame` | In another game |
+| `UI.Server.CopyLink`, `UI.Server.ResetLink` | Copy link, Reset link |
+| `UI.Server.LinkNote` | Anyone with this link can join, even without the password. If you reset it, the old link stops working. Players already in the server stay. |
+| `Reason.UI.TabletPageBlocked` (`ST_Reasons`) | You cannot use this right now. |
+
+The player's own name on the Map page is a character name, not a key. All keys are also added to `codeReferencedKeys` (Step 12.1) if code names them.
+
 ### 10.5 `DT_ReasonText`
 
 Content Browser > Miscellaneous > **Data Table**, row structure `S_ReasonTextRow` (the editor name of `FS_ReasonTextRow`). Save it as `Content/Localization/Data/DT_ReasonText`.
@@ -1323,12 +1351,14 @@ Content Browser > Miscellaneous > **Data Table**, row structure `S_ReasonTextRow
 | --- | --- | --- |
 | `InteractionBagFull` | `Interaction.FailReason.BagFull` | `Reason.Interaction.BagFull` |
 | `InventoryCannotOpenHere` | `Inventory.FailReason.CannotOpenHere` | `Reason.Inventory.CannotOpenHere` |
-| `CraftingExtraIngredients` | `Crafting.FailReason.ExtraIngredients` | `Reason.Crafting.ExtraIngredients` |
 | `LocalizationUnknownCulture` | `Localization.FailReason.UnknownCulture` | `Reason.Localization.UnknownCulture` |
 | `TimeWindowClosed` | `Time.FailReason.WindowClosed` | `Reason.Time.WindowClosed` |
 | `TimeNotCounted` | `Time.FailReason.NotCounted` | `Reason.Time.NotCounted` |
 | `TimeInScene` | `Time.FailReason.InScene` | `Reason.Time.InScene` |
 | `TimeSkipRunning` | `Time.FailReason.SkipRunning` | `Reason.Time.SkipRunning` |
+| `UITabletPageBlocked` | `Reason.UI.TabletPageBlocked` (Doc B17 v5, Step 2.3; **PROPOSED**) | `Reason.UI.TabletPageBlocked` |
+
+There is no `CraftingExtraIngredients` row any more: Doc R02's `Crafting.FailReason.ExtraIngredients` was removed on 2026-12-17 (an unused staged item no longer blocks a craft), so `Reason.Crafting.ExtraIngredients` is not added to `ST_Reasons` either.
 
 `Localization.FailReason.MissingKey` has no row on purpose. It is development-only and never shown to a player (Step 4). `Time.FailReason.NotAuthority` has no row either: R12-IG6 says it is never shown.
 
@@ -2351,7 +2381,7 @@ Run it on a listen server with one client, and once in plain offline play. In th
 2. Join. On both machines run `Awaken.Localization.CheckKey UI.SlotList.NeverSaved`. Each log line names its own role and language, and the two texts differ.
 3. On the client run `Awaken.Language.Set en`. Only the client's screens change. The host's log shows no `Language changed` line and its screens do not move.
 4. On the host, outside the sleep window, run `Awaken.Time.SimulateRegister 0`. The refusal line appears in the host's language and the client shows nothing, because a refusal belongs to the machine that asked (this also checks the new `Reason.Time.WindowClosed` row).
-5. Run `Awaken.Language.Pseudo` on each machine in turn and open the pause menu, the join screen and a notification. Nothing is clipped and no glyph is blank. A second call goes back to the previous language.
+5. Run `Awaken.Language.Pseudo` on each machine in turn and open the Settings page of the tablet (the old pause menu), the join screen and a notification. Nothing is clipped and no glyph is blank. A second call goes back to the previous language.
 6. Send a platform name written in Arabic or Hebrew through a sentence that uses `Make Name Argument` (for example a join notice once B17 builds it, or `Awaken.Localization.CheckKey` on a key with a `{Name}` slot filled in a test widget). The name keeps its own direction and the English words around it keep their order.
 7. Repeat steps 1 to 3 in plain offline play: the log shows `[Offline]`.
 

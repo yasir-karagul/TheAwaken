@@ -11,6 +11,7 @@ class UDA_ClimbKind;
 class ABuildingLineActor;
 class ABuildingPieceActor;
 class UStaticMesh;
+class UTexture2D;
 
 // B01 9.1: one asset per placeable piece. A new piece, a refined ladder, a torch that burns forever: a new asset, never new
 // code (§14). PrimaryAssetId = BuildingPiece:<pieceId> (BD2).
@@ -34,6 +35,15 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FText displayName;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") E_BuildPieceCategory pieceCategory = E_BuildPieceCategory::Wall;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") E_BuildMaterialTier materialTier = E_BuildMaterialTier::Wood;
+    // PROPOSED T-1 (tablet, Doc B17): tiers are separate definitions of one family. A tier is a sturdier, better-looking version that needs
+    // more refined or harder-to-find materials. Empty familyId = the piece is its own family, tier 1. Two definitions of one family never share a tierNumber (BU3.5).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FName familyId;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity", meta = (ClampMin = "1")) int32 tierNumber = 1;
+    // PROPOSED T-2: the tablet's category column. Empty = getCategoryTag() (the piece category). The final category list is a designer decision (Appendix C, 17).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") FGameplayTag tabletCategoryTag;
+    // PROPOSED T-3: pictures for the tablet list and the dimensioned drawing. Both optional; the widget shows a plain frame while one is empty.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") TSoftObjectPtr<UTexture2D> thumbnail;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") TSoftObjectPtr<UTexture2D> technicalDrawing;
 
     // ---- look and actor (BD13) ----
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look") TSoftObjectPtr<UStaticMesh> mesh;
@@ -125,6 +135,11 @@ public:
 
     bool isInfiniteLight() const{
         return emitsLight && !requiresFuel;
+    }
+
+    // The family this piece belongs to (empty familyId = its own family).
+    FName getFamilyId() const{
+        return familyId.IsNone() ? pieceId : familyId;
     }
 
     float getDebrisDamage() const;

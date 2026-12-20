@@ -20,6 +20,15 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints
 Companion to: *TheAwaken_DocR01_ItemInventoryFramework_ReworkSpec_v2* (the spec wins on any conflict). The *TheAwaken_DocR05_StepByStep_Implementation_Guide* (Equipment) builds on the classes this guide creates; section 0.4 lists the exact names it relies on.
 
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** Decisions D2 and D3 (cards FIX-4, FIX-5, FIX-12, OPT-INV-001, OPT-INV-002) and R13's real interface changed this guide. What changed, and nothing else:
+> 1. **Loose items have no lifetime (D2, designer 2026-12-09).** `defaultLooseLifetimeSeconds` is **0** (it was 600). 0 = the item stays until a player takes it, and there is no cap. Loose items are never saved, so a load or a new game starts without them. Doc02 19.7 still says 600 s; it is superseded.
+> 2. **A loose item sleeps on the network (D2, FIX-4, OPT-INV-001).** New `UInventorySettings` fields: `looseItemRestMode` (`E_NetRestMode`, default `Sleep`; `LowRate` is the per-class fallback), `looseItemMovingNetRate` (10 Hz while moving), `looseItemLowRateHz` (2), `looseItemCullDistanceCm` (6500, D3) and `looseItemMinCullDistanceCm` (5000, D3 override rule 2). `UDA_ItemDefinition` gets `looseCullDistanceCm` (0 = the class default); the data check reports a value below the minimum as an error and does not clamp it. `ALooseItemActor` calls `AwakenNet::wakeForWrite` before a partial pick-up changes its stack (FIX-5). All numbers are starting values to be tested.
+> 3. **Units dropped at the same point in the same frame are spread on a small disc (FIX-12, OPT-INV-002)** by `ULooseItemSpawner`, so their bodies do not overlap and do not push each other away. The 100-piece collapse in Building (Doc B01 BU6.3) is the case it was made for.
+> 4. **Saving uses R13's real contract (S11 rewritten).** The snapshot is an `FInstancedStruct`; restore takes `savedVersion`; migration is `migrateSnapshotStep`; there is a `contributeToSlotHeader`. `UStubSaveRegistry` and the temporary copy of the interface are **removed**; both participants register with `USaveSubsystem`. The test sections that call `UStubSaveRegistry` (near the end) are **out of date**. The specs in the code are `InventoryDataSpec`, `InventorySaveSpec`, `InventorySectionSpec`, `InventorySlotSpec` and `InventorySpec` (with `InventoryTestFixture`); the Catalog, Reload, Rules and SpoilStart spec names used in this guide do not exist as such.
+> 5. **Not changed:** (apart from the fields of item 7) the item definition, the catalog, inventory data, the registry rules, containers, the hotbar, craft staging, spoilage, the bag lifecycle, bag-screen data.
+> 6. Not yet written into this guide: `UBFL_InventoryBag::startNewCharacter` (called by Game Flow's `restorePlayer` for a new character, Doc B06) and the preload entry.
+> 7. **Item definition (Dec 19, 2026, from Doc R03 v1.4).** The `UDA_ItemDefinition` block in S2.4 to S2.9 is replaced with the project's file. It now shows `throwImpactDamage`, `looseCullDistanceCm` and the Equipment block, which were missing from it, and the new `explosionRadius` and `explosionDamage` for a thrown bomb. Item 5 above is amended: the definition did change, only in these fields.
+
 ---
 
 ## How to use this guide
@@ -273,7 +282,8 @@ public:
 
     // ---- loose items (Doc02 19.7) ----
     // Life of a loose item whose definition says 0. There is no global cap, only lifetimes.
-    UPROPERTY(Config, EditAnywhere, Category = "Loose Items", meta = (ClampMin = "0")) float defaultLooseLifetimeSeconds = 600.0f;
+    // Amended Dec 18 (D2, designer 2026-12-09): 0 = no lifetime. A loose item stays until a player takes it. There is no cap either.
+    UPROPERTY(Config, EditAnywhere, Category = "Loose Items", meta = (ClampMin = "0")) float defaultLooseLifetimeSeconds = 0.0f;
     // How far in front of the player a dropped item appears.
     UPROPERTY(Config, EditAnywhere, Category = "Loose Items", meta = (ClampMin = "0")) float dropForwardDistance = 80.0f;
 };
@@ -1983,12 +1993,13 @@ One class, built block by block. The definition holds data that never changes; s
 #include "UDA_ItemDefinition.generated.h"
 
 class UStaticMesh;
+class USkeletalMesh;
 class UTexture2D;
 class UDA_StackLayout;
 
 // R01 3.1: every item is one of these. A new item is a new data asset, never new code.
 UCLASS(BlueprintType)
-class AWAKEN_API UDA_ItemDefinition : public UPrimaryDataAsset{
+class THEAWAKEN_API UDA_ItemDefinition : public UPrimaryDataAsset{
     GENERATED_BODY()
 
 public:
@@ -2019,6 +2030,9 @@ public:
     // 0 = an ordinary item. Above 0 = a heavy item: it fills that many carry slots and NEVER enters the bag (R01 3.7 step 0).
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Carry", meta = (ClampMin = "0")) int32 carryCapacityCost = 0;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Carry", meta = (Categories = "Carry.WeightClass")) FGameplayTag weightClassTag;
+    // Damage of this item when it is thrown and hits something (B07 3.4: "a heavy blunt impact"). PROPOSED name.
+    // For a Thrown WEAPON Doc R03 passes the weapon's own damage instead and ignores this field (R03 3.2).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Carry", meta = (ClampMin = "0")) float throwImpactDamage = 0.0f;
     // 'Use directly' versus 'must be cooked, dried or boiled first'.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Processing") bool requiresProcessing = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Processing") FName linkedProcessingRecipe;
@@ -2038,6 +2052,11 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Firearm", meta = (ClampMin = "0")) float bulletLongestRange = 0.0f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Firearm") float recoilPitch = 0.0f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Firearm") float recoilYaw = 0.0f;
+    // Thrown bomb (R03 v1.4, names PROPOSED). 0 = not a bomb. Above 0 = the blast radius in cm: on impact Doc R03 runs
+    // UCombatLibrary::applyExplosion there (flat damage, no falloff) and the thrown item is spent (it does not land as a loose item).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Thrown", meta = (ClampMin = "0")) float explosionRadius = 0.0f;
+    // Damage of the blast to every character inside explosionRadius. Only read when explosionRadius is above 0.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Thrown", meta = (ClampMin = "0", EditCondition = "explosionRadius > 0")) float explosionDamage = 0.0f;
     // -1 = unbreakable (the starter Axe only), 0 = no durability, above 0 = how much the item has when new.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Durability") float durabilityMax = 0.0f;
     // Weapon wear is a flat amount per use (Index A112). Doc R03 applies it.
@@ -2067,8 +2086,21 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Container") FS_ContainerRules capacityRules;
     // Life of this item as a loose object, in seconds. 0 = the project default (Doc02 19.7).
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loose", meta = (ClampMin = "0")) float looseLifetimeSeconds = 0.0f;
+    // D3: this item's net cull distance as a loose object, in cm. 0 = the class default (UInventorySettings::looseItemCullDistanceCm).
+    // Keep overrides rare, and never shorter than the longest normal shot.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loose", meta = (ClampMin = "0", Units = "cm")) float looseCullDistanceCm = 0.0f;
 
-    // Equipment block: Doc R05 fills this in later. Nothing here on purpose.
+    // ---------- Equipment block (Doc R05). Names PROPOSED, every value data ----------
+    // Armor: what one worn piece adds to the aggregated armor value (R05 §1 "ArmorValue").
+    // How much damage the piece can absorb before it disappears is durabilityMax (R05 3.2; E4).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (ClampMin = "0")) float armorValue = 0.0f;
+    // Clothes: taken off an attack before the armor is asked (R05 3.6; E5). Never wears out.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (ClampMin = "0")) float clothesProtection = 0.0f;
+    // Armor and clothes: lowers the cold-exposure Illness source while worn (R05 3.5; Doc B14 3.6). The size is data.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (ClampMin = "0")) float warmth = 0.0f;
+    // Armor: the mesh shown at the piece's stack position. Clothes: the outfit mesh. Doc R07 3.12 owns how they are shown.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment") TSoftObjectPtr<UStaticMesh> armorMesh;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment") TSoftObjectPtr<USkeletalMesh> outfitMesh;
 
     // ---------- S2.9 Bag screen (R01 3.1a; names PROPOSED) ----------
     // The one fixed slot of this item on its page. The page itself is not stored: it is derived from categoryTag.
@@ -2093,6 +2125,14 @@ public:
 
     bool isWeapon() const{
         return categoryTag == T_Item_Category_Weapon;
+    }
+
+    bool isArmor() const{
+        return categoryTag == T_Item_Category_Armor;
+    }
+
+    bool isClothing() const{
+        return categoryTag == T_Item_Category_Clothing;
     }
 
     // Permanent items cannot be thrown, dropped, moved into a container, staged or destroyed (R01 3.10).
@@ -2135,6 +2175,9 @@ public:
 #endif
 };
 ```
+
+**Added Dec 19, 2026 (Doc R03 v1.4).** The block above is now the file as it is in the project. Besides the two thrown-bomb fields `explosionRadius` and `explosionDamage` (category `Weapon|Thrown`, both default 0, read by Combat's throw-impact sink, R03 Step 4.3a), it also holds three things the earlier text of this guide did not show: `throwImpactDamage` (Carry), `looseCullDistanceCm` (D3) and the Equipment block of Doc R05 (`armorValue`, `clothesProtection`, `warmth`, `armorMesh`, `outfitMesh`). The class macro is `THEAWAKEN_API`, as in the project. Nothing else about the item definition changed, and no existing item changes behavior because every new field defaults to 0.
+
 
 > **Do not reword the Equipment block comment.** The R05 guide (E2.1) tells you to replace exactly that line with the armor and clothes fields.
 
@@ -6163,7 +6206,7 @@ public:
     static FS_InventoryResult dropHoldSlot(APlayerState* player, int32 holdIndex);
     // The bag, the Axe and the map, once per character (R01 3.8). A second call is refused with KitAlreadyGranted.
     static FS_InventoryResult grantStartingKit(APlayerState* player);
-    // A fresh start, Start Again, or a character given by the system: the old character's bags are removed for good.
+    // A fresh start, Start Again (dormant since Dec 2026: no UI calls it), or a character given by the system: the old character's bags are removed for good.
     static void startNewCharacter(APlayerState* player, const FGuid& newCharacterId);
 
 private:
@@ -6520,7 +6563,7 @@ The fixture's `makePlayer()` keeps giving an **empty** bag with no kit, so tests
 - **B02** calls `detachBag(player, validSpot)` on a multiplayer death and retries on failure up to its own limit; calls `discardBaglessItems(player)` when a Bagless player dies; calls `reattachBag(player, bagId)` when the owner's pick-up hold completes; implements `IBPI_BagActorService` with `ADeathBagActor` and its registry. `removeBagsOwnedBy` must return the inventory id of every record it removes (the request of the R01 spec).
 - **R13** stores the record behind the same seam as `S_BagRecord`; the bag's inventory itself is saved by this framework (Section 11).
 - **B05 / B20 / R13** call `startNewCharacter(player, newCharacterId)` when a character is created (a new player, a fresh start, Start Again, a system-given character), and `setCharacterId` after a load. The opening bag scene (Doc R17) is presentation only: the grant never waits for it.
-- **B17**: `hasBag` gates the bag screen and the build screen; a Bagless player learns what a key holds by pressing it (`selectHotbarSlot`).
+- **B17**: `hasBag` gates the bag screen and, until the designer answers D-107 of Doc B17 v5, possibly the tablet's Blueprints page (the old build menu refused a Bagless player; the tablet builds with no check by default); a Bagless player learns what a key holds by pressing it (`selectHotbarSlot`).
 - **R05**: its guide replaces `UStubEquipmentGear` with the real seam (E7.2). Its E7.3 patch is already in `detachBag` above.
 
 ---
@@ -6978,54 +7021,9 @@ Public/ItemInventoryFramework/UInventoryRegistrySubsystem.h            (addition
 
 **A Bagless player is never captured** (Doc R13 3.3): their previous Character file is kept, so a file never says "Bagless". If our snapshot function is asked while the player is Bagless, it returns nothing and logs a warning.
 
-### S11.1 — The save-participant contract (temporary copy; owner Doc R13)
+### S11.1 — The save-participant contract (amended Dec 18, 2026: R13's interface is built)
 
-`Public/ItemInventoryFramework/03Interfaces/BPI_SaveParticipantStub.h`
-
-```cpp
-// TEMPORARY STUB FILE — owner: Doc R13 Save. Delete this file when R13's BPI_SaveParticipant.h exists,
-// and include that header instead. The names follow Doc R13 3.7 and Doc02 §9.
-#pragma once
-
-#include "CoreMinimal.h"
-#include "UObject/Interface.h"
-#include "BPI_SaveParticipantStub.generated.h"
-
-UENUM(BlueprintType)
-enum class E_SaveScope : uint8{
-    World,
-    Character
-};
-
-UINTERFACE(BlueprintType)
-class UBPI_SaveParticipant : public UInterface{
-    GENERATED_BODY()
-};
-
-class IBPI_SaveParticipant{
-    GENERATED_BODY()
-
-public:
-    // A stable key: the name this framework's blob is stored under.
-    UFUNCTION(BlueprintNativeEvent)
-    FName getSaveKey();
-
-    UFUNCTION(BlueprintNativeEvent)
-    E_SaveScope getSaveScope();
-
-    // For migration: one step per version (Doc R13 3.11).
-    UFUNCTION(BlueprintNativeEvent)
-    int32 getSnapshotVersion();
-
-    // Query: never mutates (Doc02 §9).
-    UFUNCTION(BlueprintNativeEvent)
-    TArray<uint8> getSnapshotForSave();
-
-    // Command. False = the blob was refused and nothing changed.
-    UFUNCTION(BlueprintNativeEvent)
-    bool restoreFromSnapshot(const TArray<uint8>& snapshot);
-};
-```
+The temporary copy of the contract that stood here is **deleted**. The contract is Doc R13's `IBPI_SaveParticipant` (`SaveFramework/`): `getSaveKey`, `getSaveScope`, `getSaveOwner`, `getSnapshotVersion`, `getSnapshotForSave(FInstancedStruct&) const` (true = this participant decided; false = keep the previous record), `restoreFromSnapshot(const FInstancedStruct&, int32 savedVersion)`, `migrateSnapshotStep(fromVersion, old, new) const` and `contributeToSlotHeader`. The snapshot is **not** a byte array any more. `UBFL_InventorySave::toBytes` and `fromBytes` (S11.3) stay as helpers; the records below are put into an `FInstancedStruct` directly.
 
 ### S11.2 — Save records
 
@@ -7222,156 +7220,38 @@ UInventoryData* UBFL_InventorySave::restore(UInventoryRegistrySubsystem* registr
 }
 ```
 
-### S11.4 — The stub save registry (owner: Doc R13)
+### S11.4 — The stub save registry (removed Dec 18, 2026)
 
-Until `USaveSubsystem` exists, this keeps the list of participants and can do an in-memory round trip, so save and restore can be tried by hand.
+`UStubSaveRegistry` and the `BPI_SaveParticipantStub` copy are **gone** from the code. Both participants register with R13's `USaveSubsystem` (`registerParticipant` in `BeginPlay` or `Initialize`, `unregisterParticipant` in `EndPlay` or `Deinitialize`). The test sections of this guide that call `UStubSaveRegistry::captureAll` and `restoreAll` are out of date: read `Tests/InventorySaveSpec.cpp` for the save tests as they are in the code.
 
-`Private/ItemInventoryFramework/Stubs/StubSaveRegistry.h`
+### S11.5 — The Character snapshot (amended Dec 18, 2026: the code as built)
 
-```cpp
-// TEMPORARY STUB — owner: Doc R13 Save (USaveSubsystem). Nothing is written to disk.
-#pragma once
-
-#include "CoreMinimal.h"
-#include "Subsystems/GameInstanceSubsystem.h"
-#include "StubSaveRegistry.generated.h"
-
-UCLASS()
-class UStubSaveRegistry : public UGameInstanceSubsystem{
-    GENERATED_BODY()
-
-public:
-    static UStubSaveRegistry* get(const UObject* worldContext);
-
-    void registerParticipant(UObject* participant);
-    void unregisterParticipant(UObject* participant);
-
-    // Keeps the snapshot of every participant in memory. Answers how many were captured.
-    int32 captureAll();
-    // Hands each kept snapshot back to the participant it came from: World scope first, then Character (Doc B06 3.6).
-    int32 restoreAll();
-
-private:
-    struct FCapturedSnapshot{
-        TWeakObjectPtr<UObject> participant;
-        bool isWorldScope = false;
-        TArray<uint8> bytes;
-    };
-
-    TArray<TWeakObjectPtr<UObject>> participants;
-    TArray<FCapturedSnapshot> captured;
-};
-```
-
-`Private/ItemInventoryFramework/Stubs/StubSaveRegistry.cpp`
+`Public/ItemInventoryFramework/UPlayerInventoryComponent.h` (the save lines):
 
 ```cpp
-// TEMPORARY STUB — owner: Doc R13 Save.
-#include "ItemInventoryFramework/Stubs/StubSaveRegistry.h"
-#include "ItemInventoryFramework/03Interfaces/BPI_SaveParticipantStub.h"
-#include "ItemInventoryFramework/InventoryLog.h"
-#include "Engine/GameInstance.h"
-#include "Kismet/GameplayStatics.h"
-
-UStubSaveRegistry* UStubSaveRegistry::get(const UObject* worldContext){
-    UGameInstance* gameInstance = UGameplayStatics::GetGameInstance(worldContext);
-    return gameInstance != nullptr ? gameInstance->GetSubsystem<UStubSaveRegistry>() : nullptr;
-}
-
-void UStubSaveRegistry::registerParticipant(UObject* participant){
-    if(participant != nullptr && participant->GetClass()->ImplementsInterface(UBPI_SaveParticipant::StaticClass())){
-        participants.AddUnique(participant);
-    }
-}
-
-void UStubSaveRegistry::unregisterParticipant(UObject* participant){
-    participants.Remove(participant);
-}
-
-int32 UStubSaveRegistry::captureAll(){
-    captured.Reset();
-    for(const TWeakObjectPtr<UObject>& weakParticipant : participants){
-        UObject* participant = weakParticipant.Get();
-        if(participant == nullptr){
-            continue;
-        }
-        FCapturedSnapshot snapshot;
-        snapshot.participant = participant;
-        snapshot.isWorldScope = IBPI_SaveParticipant::Execute_getSaveScope(participant) == E_SaveScope::World;
-        snapshot.bytes = IBPI_SaveParticipant::Execute_getSnapshotForSave(participant);
-        if(snapshot.bytes.Num() > 0){
-            captured.Add(MoveTemp(snapshot));   // an empty blob means "keep my previous file" (a Bagless player)
-        }
-    }
-    INVENTORY_LOG(Log, this, "Stub save: captured %d snapshot(s) in memory", captured.Num());
-    return captured.Num();
-}
-
-int32 UStubSaveRegistry::restoreAll(){
-    int32 restored = 0;
-    for(int32 pass = 0; pass < 2; pass++){
-        for(const FCapturedSnapshot& snapshot : captured){
-            UObject* participant = snapshot.participant.Get();
-            if(participant != nullptr && snapshot.isWorldScope == (pass == 0)){
-                restored += IBPI_SaveParticipant::Execute_restoreFromSnapshot(participant, snapshot.bytes) ? 1 : 0;
-            }
-        }
-    }
-    INVENTORY_LOG(Log, this, "Stub save: restored %d of %d snapshot(s)", restored, captured.Num());
-    return restored;
-}
-```
-
-### S11.5 — The Character snapshot
-
-**Header changes** to `UPlayerInventoryComponent.h`:
-
-```cpp
-#include "ItemInventoryFramework/03Interfaces/BPI_SaveParticipantStub.h"
-
-class AWAKEN_API UPlayerInventoryComponent : public UActorComponent, public IBPI_SaveParticipant{
-    GENERATED_BODY()
-
-public:
+class THEAWAKEN_API UPlayerInventoryComponent : public UActorComponent, public IBPI_SaveParticipant{
+    // ---- Section 11: IBPI_SaveParticipant. Doc R13's real interface exists, so this implements it directly
     inline static constexpr int32 currentSnapshotVersion = 1;
-
-    // ---- IBPI_SaveParticipant (Doc R13) ----
-    virtual FName getSaveKey_Implementation() override;
-    virtual E_SaveScope getSaveScope_Implementation() override;
-    virtual int32 getSnapshotVersion_Implementation() override;
-    virtual TArray<uint8> getSnapshotForSave_Implementation() override;
-    virtual bool restoreFromSnapshot_Implementation(const TArray<uint8>& snapshot) override;
-
-protected:
-    // Chained migration, one step per version. False when a step is missing or the file is newer (Doc R13 3.11).
-    static bool migrateSave(FS_PlayerInventorySave& record);
+    virtual FName getSaveKey_Implementation() const override;
+    virtual E_SaveScope getSaveScope_Implementation() const override;
+    virtual int32 getSnapshotVersion_Implementation() const override;
+    virtual APlayerState* getSaveOwner_Implementation() const override;
+    virtual bool getSnapshotForSave_Implementation(FInstancedStruct& snapshot) const override;
+    virtual bool restoreFromSnapshot_Implementation(const FInstancedStruct& snapshot, int32 savedVersion) override;
+    virtual bool migrateSnapshotStep_Implementation(int32 fromVersion, const FInstancedStruct& oldSnapshot, FInstancedStruct& newSnapshot) const override;
+    virtual bool contributeToSlotHeader_Implementation(const FS_SaveSlotHeader& display, FS_SaveSlotHeader& contribution) const override;
 ```
 
-Append to `UPlayerInventoryComponent.cpp` (add the includes `UBFL_InventorySave.h` and `Stubs/StubSaveRegistry.h`):
+`Private/ItemInventoryFramework/UPlayerInventoryComponent.cpp`:
 
 ```cpp
-// ---------- Section 11: save ----------
-
-FName UPlayerInventoryComponent::getSaveKey_Implementation(){
-    return TEXT("Inventory.Character");
-}
-
-E_SaveScope UPlayerInventoryComponent::getSaveScope_Implementation(){
-    return E_SaveScope::Character;
-}
-
-int32 UPlayerInventoryComponent::getSnapshotVersion_Implementation(){
-    return currentSnapshotVersion;
-}
-
-// Query: never mutates.
-TArray<uint8> UPlayerInventoryComponent::getSnapshotForSave_Implementation(){
+bool UPlayerInventoryComponent::getSnapshotForSave_Implementation(FInstancedStruct& snapshot) const{
     const UInventoryRegistrySubsystem* registry = UInventoryRegistrySubsystem::get(this);
     const UInventoryServices* services = UInventoryServices::get(this);
     if(!isServerSide() || registry == nullptr || services == nullptr || personalInventory == nullptr){
         // A Bagless player is never captured: their previous Character file is kept (Doc R13 3.3).
         INVENTORY_LOG(Warning, this, "No inventory snapshot for %s: the player is Bagless or this is not the host", *GetNameSafe(GetOwner()));
-        return TArray<uint8>();
+        return false;
     }
     FS_PlayerInventorySave record;
     record.version = currentSnapshotVersion;
@@ -7379,29 +7259,27 @@ TArray<uint8> UPlayerInventoryComponent::getSnapshotForSave_Implementation(){
     record.hotbar = hotbar;
     // A Character file stores the time LEFT of each stack (R01 3.2a amendment).
     UBFL_InventorySave::capture(registry, personalInventory, true, services->getGameTime(), record.bag, record.containedInventories);
-    return UBFL_InventorySave::toBytes(FS_PlayerInventorySave::StaticStruct(), &record);
+    snapshot = FInstancedStruct::Make(record);
+    return true;
 }
 
-bool UPlayerInventoryComponent::migrateSave(FS_PlayerInventorySave& record){
-    while(record.version < currentSnapshotVersion){
-        switch(record.version){
-            // case 0:{ ...upgrade 0 -> 1...; record.version = 1; break; }
-            default:{
-                return false;   // a missing step: the file is refused
-            }
-        }
-    }
-    return record.version == currentSnapshotVersion;   // a NEWER file is refused as well
+bool UPlayerInventoryComponent::migrateSnapshotStep_Implementation(int32 fromVersion, const FInstancedStruct& oldSnapshot, FInstancedStruct& newSnapshot) const{
+    // One step per version: when version 2 exists, add `if(fromVersion == 1){ ...upgrade 1 -> 2 into newSnapshot...; return true; }`.
+    return false;   // a missing step: the file is refused
 }
 
-bool UPlayerInventoryComponent::restoreFromSnapshot_Implementation(const TArray<uint8>& snapshot){
+bool UPlayerInventoryComponent::contributeToSlotHeader_Implementation(const FS_SaveSlotHeader& display, FS_SaveSlotHeader& contribution) const{
+    return false;   // Character scope: nothing for the slot list
+}
+
+bool UPlayerInventoryComponent::restoreFromSnapshot_Implementation(const FInstancedStruct& snapshot, int32 savedVersion){
     UInventoryRegistrySubsystem* registry = UInventoryRegistrySubsystem::get(this);
     const UInventoryServices* services = UInventoryServices::get(this);
     if(!isServerSide() || registry == nullptr || services == nullptr){
         return false;
     }
-    FS_PlayerInventorySave record;
-    if(!UBFL_InventorySave::fromBytes(FS_PlayerInventorySave::StaticStruct(), &record, snapshot) || !migrateSave(record)){
+    const FS_PlayerInventorySave* record = snapshot.GetPtr<FS_PlayerInventorySave>();
+    if(record == nullptr || savedVersion != currentSnapshotVersion || record->version != currentSnapshotVersion){
         return false;   // refused; nothing changed, and a failed load never overwrites a file (Doc R13 3.11)
     }
 
@@ -7412,104 +7290,52 @@ bool UPlayerInventoryComponent::restoreFromSnapshot_Implementation(const TArray<
         registry->destroyInventory(current->getInventoryId());
     }
     clearHoldSlots();
-    kitGranted = record.isKitGranted;
+    kitGranted = record->isKitGranted;
 
     // The one case where the file's bag does not come back: the world already holds this very bag, lying at a
     // death site (Doc R13 3.6, "the world bag wins"). In every other case Doc B06 P4 removed the world bag first.
-    const UInventoryData* worldBag = registry->findInventory(record.bag.inventoryId);
+    const UInventoryData* worldBag = registry->findInventory(record->bag.inventoryId);
     if(worldBag != nullptr && worldBag->isDeathBag()){
         setHotbarBindings(TArray<FS_HotbarBinding>());
-        INVENTORY_LOG(Log, this, "%s is restored Bagless: bag %s lies in the world", *GetNameSafe(GetOwner()), *record.bag.inventoryId.ToString());
+        INVENTORY_LOG(Log, this, "%s is restored Bagless: bag %s lies in the world", *GetNameSafe(GetOwner()), *record->bag.inventoryId.ToString());
         return true;
     }
 
-    UInventoryData* bag = UBFL_InventorySave::restore(registry, record.bag, record.containedInventories, services->getGameTime());
+    UInventoryData* bag = UBFL_InventorySave::restore(registry, record->bag, record->containedInventories, services->getGameTime());
     if(bag == nullptr){
         return false;
     }
     attachInventory(bag);
-    setHotbarBindings(record.hotbar);
+    setHotbarBindings(record->hotbar);
     INVENTORY_LOG(Log, this, "Restored the bag of %s: %d entries", *GetNameSafe(GetOwner()), bag->getEntries().Num());
     return true;
 }
 ```
 
-Register with the stub. In `BeginPlay`, inside the `if(isServerSide()){` block:
+Registration is `save->registerParticipant(this)` in `BeginPlay` (server only) and `save->unregisterParticipant(this)` in `EndPlay`.
+
+### S11.6 — The World snapshot (amended Dec 18, 2026: the code as built)
+
+`Public/ItemInventoryFramework/UInventoryRegistrySubsystem.h` (the save lines):
 
 ```cpp
-        UStubSaveRegistry* saveRegistry = UStubSaveRegistry::get(this);
-        if(saveRegistry != nullptr){
-            saveRegistry->registerParticipant(this);   // when Doc R13 lands, replace with its registration call
-        }
-```
-
-and at the top of `EndPlay`:
-
-```cpp
-    UStubSaveRegistry* saveRegistry = UStubSaveRegistry::get(this);
-    if(saveRegistry != nullptr){
-        saveRegistry->unregisterParticipant(this);
-    }
-```
-
-### S11.6 — The World snapshot
-
-**Header changes** to `UInventoryRegistrySubsystem.h`:
-
-```cpp
-#include "ItemInventoryFramework/03Interfaces/BPI_SaveParticipantStub.h"
-
-class AWAKEN_API UInventoryRegistrySubsystem : public UWorldSubsystem, public IBPI_SaveParticipant{
-    GENERATED_BODY()
-
-public:
+class THEAWAKEN_API UInventoryRegistrySubsystem : public UWorldSubsystem, public IBPI_SaveParticipant{
+    // ---- Section 11: IBPI_SaveParticipant of Doc R13 (its real interface). Key Inventory.World ----
     inline static constexpr int32 currentSnapshotVersion = 1;
-
-    virtual void OnWorldBeginPlay(UWorld& InWorld) override;
-
-    // ---- IBPI_SaveParticipant (Doc R13) ----
-    virtual FName getSaveKey_Implementation() override;
-    virtual E_SaveScope getSaveScope_Implementation() override;
-    virtual int32 getSnapshotVersion_Implementation() override;
-    virtual TArray<uint8> getSnapshotForSave_Implementation() override;
-    virtual bool restoreFromSnapshot_Implementation(const TArray<uint8>& snapshot) override;
-
-private:
-    // What belongs in the World file: a world Container, or a bag lying in the world.
-    static bool isWorldRoot(const UInventoryData* inventory);
+    virtual FName getSaveKey_Implementation() const override;
+    virtual E_SaveScope getSaveScope_Implementation() const override;
+    virtual int32 getSnapshotVersion_Implementation() const override;
+    virtual APlayerState* getSaveOwner_Implementation() const override;
+    virtual bool getSnapshotForSave_Implementation(FInstancedStruct& snapshot) const override;
+    virtual bool restoreFromSnapshot_Implementation(const FInstancedStruct& snapshot, int32 savedVersion) override;
+    virtual bool migrateSnapshotStep_Implementation(int32 fromVersion, const FInstancedStruct& oldSnapshot, FInstancedStruct& newSnapshot) const override;
+    virtual bool contributeToSlotHeader_Implementation(const FS_SaveSlotHeader& display, FS_SaveSlotHeader& contribution) const override;
 ```
 
-Append to `UInventoryRegistrySubsystem.cpp` (add the includes `InventoryServices.h`, `UBFL_Inventory.h`, `UBFL_InventorySave.h`, `Stubs/StubSaveRegistry.h`):
+`Private/ItemInventoryFramework/UInventoryRegistrySubsystem.cpp`:
 
 ```cpp
-// ---------- Section 11: save ----------
-
-void UInventoryRegistrySubsystem::OnWorldBeginPlay(UWorld& InWorld){
-    Super::OnWorldBeginPlay(InWorld);
-    UStubSaveRegistry* saveRegistry = UStubSaveRegistry::get(this);
-    if(saveRegistry != nullptr && UBFL_Inventory::isServerWorld(this)){
-        saveRegistry->registerParticipant(this);   // when Doc R13 lands, replace with its registration call
-    }
-}
-
-bool UInventoryRegistrySubsystem::isWorldRoot(const UInventoryData* inventory){
-    return inventory->getInventoryType() == E_InventoryType::Container || (inventory->getInventoryType() == E_InventoryType::Personal && inventory->isDeathBag());
-}
-
-FName UInventoryRegistrySubsystem::getSaveKey_Implementation(){
-    return TEXT("Inventory.World");
-}
-
-E_SaveScope UInventoryRegistrySubsystem::getSaveScope_Implementation(){
-    return E_SaveScope::World;
-}
-
-int32 UInventoryRegistrySubsystem::getSnapshotVersion_Implementation(){
-    return currentSnapshotVersion;
-}
-
-// Query: never mutates.
-TArray<uint8> UInventoryRegistrySubsystem::getSnapshotForSave_Implementation(){
+bool UInventoryRegistrySubsystem::getSnapshotForSave_Implementation(FInstancedStruct& snapshot) const{
     const UInventoryServices* services = UInventoryServices::get(this);
     FS_WorldInventorySave record;
     record.version = currentSnapshotVersion;
@@ -7520,19 +7346,28 @@ TArray<uint8> UInventoryRegistrySubsystem::getSnapshotForSave_Implementation(){
             UBFL_InventorySave::capture(this, pair.Value, false, now, record.inventories.AddDefaulted_GetRef(), record.containedInventories);
         }
     }
-    return UBFL_InventorySave::toBytes(FS_WorldInventorySave::StaticStruct(), &record);
+    snapshot = FInstancedStruct::Make(record);
+    return true;
 }
 
-bool UInventoryRegistrySubsystem::restoreFromSnapshot_Implementation(const TArray<uint8>& snapshot){
-    FS_WorldInventorySave record;
-    if(!UBFL_Inventory::isServerWorld(this) || !UBFL_InventorySave::fromBytes(FS_WorldInventorySave::StaticStruct(), &record, snapshot) || record.version != currentSnapshotVersion){
+bool UInventoryRegistrySubsystem::migrateSnapshotStep_Implementation(int32 fromVersion, const FInstancedStruct& oldSnapshot, FInstancedStruct& newSnapshot) const{
+    return false;   // no step exists yet: a file of another version is refused
+}
+
+bool UInventoryRegistrySubsystem::contributeToSlotHeader_Implementation(const FS_SaveSlotHeader& display, FS_SaveSlotHeader& contribution) const{
+    return false;
+}
+
+bool UInventoryRegistrySubsystem::restoreFromSnapshot_Implementation(const FInstancedStruct& snapshot, int32 savedVersion){
+    const FS_WorldInventorySave* record = snapshot.GetPtr<FS_WorldInventorySave>();
+    if(!UBFL_Inventory::isServerWorld(this) || record == nullptr || savedVersion != currentSnapshotVersion || record->version != currentSnapshotVersion){
         return false;   // unreadable, or a version with no migration step: refused, nothing changed
     }
     // World inventories that the file does not know: a container keeps its (now empty) data, a stray bag goes.
     TArray<FGuid> staleBags;
     for(const TPair<FGuid, TObjectPtr<UInventoryData>>& pair : inventories){
         const FGuid& id = pair.Key;
-        const bool isInFile = record.inventories.ContainsByPredicate([&id](const FS_SavedInventory& saved){
+        const bool isInFile = record->inventories.ContainsByPredicate([&id](const FS_SavedInventory& saved){
             return saved.inventoryId == id;
         });
         if(isWorldRoot(pair.Value) && !isInFile){
@@ -7549,15 +7384,15 @@ bool UInventoryRegistrySubsystem::restoreFromSnapshot_Implementation(const TArra
     const UInventoryServices* services = UInventoryServices::get(this);
     const int64 now = services != nullptr ? services->getGameTime() : 0;
     int32 restored = 0;
-    for(const FS_SavedInventory& saved : record.inventories){
-        restored += UBFL_InventorySave::restore(this, saved, record.containedInventories, now) != nullptr ? 1 : 0;
+    for(const FS_SavedInventory& saved : record->inventories){
+        restored += UBFL_InventorySave::restore(this, saved, record->containedInventories, now) != nullptr ? 1 : 0;
     }
     INVENTORY_LOG(Log, this, "Restored %d world inventories (containers and bags lying in the world)", restored);
     return true;
 }
 ```
 
-> When version 2 of the World record exists, add a `migrateSave` here in the same shape as the component's.
+> When version 2 of the World record exists, add the step to `migrateSnapshotStep` in the same shape as the component's.
 
 ### S11.7 — Restore order (Doc B06 §3.6): what R01 needs
 

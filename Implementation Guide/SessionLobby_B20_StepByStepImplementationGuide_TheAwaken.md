@@ -14,8 +14,24 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `exportHandoverCopy`, `importHandoverCopy`, `FSaveSlotStore::writeHandoverExport` / `installHandoverSet` / `makeUniqueSlotName` | K7 done: the B20 3.10 handover copy is built. Every file of the copy is restamped with the new WorldID (conflict 6 settled). See the note at the end of Step 18.1. | K7 |
 | Step 22: `UEosSessionTransport`, new `FSessionWire`, `USessionSubsystem::createTransport` / `refreshTransportChoice` / `joinByPlatformInvite` | Step 22 built (code; the live check needs two PCs). EOS lobby per server, B20's own P2P socket for claim, verdict, start and room-ended reason, friend set from Epic and Steam friends. The transport is chosen at run time: EOS when its platform runs and a player is signed in to EOS Connect, otherwise Null with a warning (chosen again while Idle). Locked lobbies are advertised and filtered by the friend set instead of `JOINVIAPRESENCE` (Steam friends have no EOS presence). JSON on the wire instead of `FMemoryWriter`. See the status note at the start of Step 22. | Step 22 |
 | `EosSessionTransport.cpp` | Its two helpers are renamed `transportRunOnGameThread` and `transportUtf8OrEmpty`: `EosConnectAuth.cpp` has helpers of the same names and a unity build put both files in one unit. | build fix |
+| Step 20b: `UEosSessionTransport::getOnlineFriends`, `pickFriendStatus` (new) | Built (2026-12-20). The friend fetch now remembers, for each Product User Id, the Epic account and/or SteamID it was found through. The list reads them at call time: a Steam friend from Steam (persona state, name, game played; another app id = InAnotherGame), an Epic friend from EOS presence (queried once per friend per login; another product id than our own presence's = InAnotherGame) with the EOS display name (`EOS_Connect_QueryProductUserIdMappings` / `CopyProductUserInfo`). Offline, or not known yet: not listed. Online first, then by name. Each call asks for a newer list (rate-limited). The live list needs two real accounts (Step 22 live checklist); the rule is tested in `ServerFriends`. | Step 20b |
 
 ---
+> **AMENDED Dec 2026 for the field tablet (Doc B17 v5, Steps 10.10 to 10.19).** Changes to this guide, all PROPOSED until the designer confirms:
+> 1. **Start Again is removed from the UI** (designer: "it is unneeded"). Step 19 is **DORMANT**: do not build it now. R13's existing `USaveSubsystem::startAgain()` stays as it is.
+> 2. **`ServerInGame` is replaced by Server Friends** (`W_ServerFriends`, host only: Players with Kick and Ban, Invite, Banned with Unban), a pane of the tablet's Settings page, not a screen of its own. The Server Friends table row in Step 20 changes, and the host-only pause entry moves into the tablet.
+> 3. **New Step 20b:** `resetInviteLink()` (answers open question 4 of this guide: the designer wants a Reset Link button), `getInvitableFriends()` and `inviteFriend()`. The transport already has `sendInvite`; what is new is a friend list (`getOnlineFriends`) and the two wrappers.
+> 4. **Exit entry in single player (D-112, OPEN).** Spec 3.12 gives single player an exit entry that returns to the Main Menu with a label from data. The tablet preview hid that entry. This guide keeps 3.12 as written until the designer answers.
+> 5. **Pause rule is unchanged in meaning:** single player pauses only while the Settings page of the tablet is open; co-op never pauses (Step 20, edit 1).
+
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** The code is ahead of this guide in four places. What changed in this guide, and nothing else:
+> 1. **Host handover is built (Step 18, decision K7).** The names in the code: `E_HandoverPhase`, `FS_HandoverRun` (host side) and `FS_HandoverReceive` (target side), the host calls `requestHostHandover`, `cancelHandover` and `respondToHandover`, the relay-side handlers are `handleHandoverRequested`, `handleHandoverResponse`, `handleHandoverReady`, `handleHandoverAck`, `handleHandoverDone` (host) and `handleHandoverOffer`, `handleHandoverChunk` (target), the timers are `onHandoverConfirmTimeout` and `onHandoverWatch`, and the new host's main menu reads `getPendingHandover` and `clearPendingHandover` (row 10). Step 18's rules and the settings (`handoverConfirmSeconds`, `handoverCopySeconds`, `handoverChunkBytes`) are unchanged; read Appendix X for the exact members.
+> 2. **A held life is kept by `USessionHeldLifeBook` (K34, CD16).** B20 owns one and registers it as B02's `IBPI_AwayDeathResolver` (`storeAwayOutcome`, `detachHeldBag`). At a leave `noteLeave` stores the life state that `UCheckpointSubsystem::captureHeldLifeState` captured (B02 CP9.6); while the player is away the kept Downed pawn reports its outcome (bled out or revived); on the return, after Game Flow restored the player, `applyOnReturn` applies the outcome or the held state. Entries expire after the hold time (`awayHoldSeconds`, real time). Appendix X has the file.
+> 3. **The wire is `SessionWire`.** Packets, the verdict, the claim, the room-ended message and the room attributes are split and joined by `FSessionWire` and `FSessionWireAssembler` (a magic number, a message id, a packet index; `maxPacketBytes`, `maxMessageBytes`, `maxPendingSenders`). `chooseTransport` picks EOS or the Null transport (`E_SessionTransportPick`).
+> 4. **Friends and links.** `joinByPlatformInvite`, the pending invite link (`pendingLinkRoom`, `pendingLinkSecret`, `linkRoomId`, ticked by `onPendingLinkTick`), `notifyPlayerIdentityReplicated`, the friends list on the transport (`getOnlineFriends`, refreshed every `friendListRefreshSeconds`) and the Null transport's `addDevFriend` for tests (`Awaken.Session.DevFriend`, `Awaken.Session.DevAddress`).
+> 5. **New settings in `UAwakenSessionSettings`:** `transportClass`, `eosBucketId`, `friendListRefreshSeconds`. `UEosSessionTransport` is the Step 22 transport (`isEosReady`, `getState`, `checkCommandLineLink`).
+> 6. **Not changed:** the states, the door, the ban list and password, the leave pipeline, chat, Start Again (dormant), the tags.
+> 7. New tests: `SessionServerFriendsTest`, `SessionHandoverTest`, `SessionWireTest`, `SessionTransportTest`. I did not verify the EOS transport against the real service.
 
 ## 0. Read this first
 
@@ -36,7 +52,7 @@ B20 is the framework that opens, finds, joins, leaves and ends a co-op game. In 
 | Game Flow (B06) | `OpenLevel` with no `listen`; `returnToMainMenu` host-only; restore step `2b` is an empty row; five `TODO_B20` | Four small edits (Step 8, 11, 12, 16) and a canReturnToMainMenu query (Step 16) |
 | Save (R13) | `storeHeldCharacter`, `discardHeldCharacter`, `startAgain`, lookup by identity, `awayHoldSeconds = 900`. No handover export. storeHeldCharacter returns void, so B20 cannot tell whether a hold exists (Step 13) | Use them; one extension for handover (Step 18) |
 | Loading (B16) | `JoinSession` rule with six gates. Nobody opens `WorldStateReceived`. `PawnReady` and `CharacterRestored` open only for the local controller, so a guest never opens them | B20 opens them on the guest (Step 12) |
-| UI (B17) | Screen tags exist: `JoinAndHost`, `ServerLobby`, `ServerInGame`, `Reconnecting`, `HandoverConfirm`, `StartAgainConfirm`, `SavesPendingPrompt`, `ChatEntry`. Chat and name tracking are not wired. Pause uses `NM_Standalone` | Supply logic and messages (Step 20) |
+| UI (B17) | Screen tags exist: `JoinAndHost`, `ServerLobby`, `ServerInGame`, `Reconnecting`, `HandoverConfirm`, `StartAgainConfirm`, `SavesPendingPrompt`, `ChatEntry`. Chat and name tracking are not wired. Pause uses `NM_Standalone`. **Dec 2026 (B17 v5):** `ServerInGame` and `StartAgainConfirm` are no longer used; the host tools are the Server Friends pane of the tablet's Settings page | Supply logic and messages (Step 20, 20b) |
 | Leave cleanups | `UBFL_Carry`, `UBFL_Inventory`, `UBFL_Crafting::handlePlayerLeft`, `UInteractionComponent::onPlayerLeft`, `UTimeSubsystem::cancelSleepWait`, `UCinematicSubsystem::handlePlayerLeft` all exist | One listener on `Session.PlayerLeft` calls them (Step 13) |
 | Checkpoint and Respawn (B02) | Stubs (`DownedComponent` is 214 bytes) | Hooks only; the Downed rules are marked (Step 13) |
 | Platform | Steam and Epic providers are fail-closed skeletons. `Build.cs` has no online module | Null transport first, EOS last (Step 6, 22) |
@@ -86,7 +102,7 @@ These are not mine to settle. Each one is handled in the guide in the way shown.
 | B, host logic | 6 to 9 | Two subsystems in one process over the Null transport |
 | C, engine doors | 10 to 12 | PIE listen server with two clients |
 | D, leaving | 13 to 17 | Drop, remove, ban, reconnect, host quit, chat |
-| E, big features | 18, 19 | Handover and Start Again |
+| E, big features | 18, (19 dormant) | Handover. Start Again is dropped from the UI (Dec 2026); Step 19 is kept as reference only |
 | F, UI and tools | 20, 21 | Screens and dev commands |
 | G, platform | 22 | Two real PCs, Steam and Epic |
 
@@ -721,6 +737,7 @@ public:
     /** The id the platform itself vouches for on this connection. Empty when the transport cannot say (Null). EOS: the remote product user id. */
     virtual FString getVerifiedRemoteId(const FString& sourceKey) const;
     virtual void sendInvite(const FString& peerId);
+    virtual void getOnlineFriends(TArray<FS_FriendEntry>& out) const;   // Step 20b (tablet): the friends online now; empty when the transport cannot say
     virtual FString getHostConnectAddress() const;
 
     // ---- guest ----
@@ -2542,7 +2559,10 @@ The target's receiver writes each chunk at its offset, refuses an offset that is
 
 **Check:** (1) Round trip on one machine: export, then import under another slot name. Every Character file and held state has the new WorldID, the slot name is new, the old slot's files are byte-identical to before. (2) Decline, timeout and host cancel each leave the session running and write nothing. (3) A target with no disk room is refused before any chunk is sent. (4) Cut the connection in the middle of the copy: the old session continues, the temp folders are gone, no slot was created. (5) After a successful handover the new host's slot is Continue-able, the old slot is still there, and an `Away` player's held state became a Character file in the copy. (6) A manifest with `..` in a path is rejected.
 
-## Step 19. Start Again (the B20 part)
+## Step 19. Start Again (the B20 part) — **DORMANT (Dec 2026)**
+
+> **Do not build this step now.** The designer removed Start Again from the game's menus (Doc B17 v5: "it is unneeded"), and the B06 path this step hangs on is not built either. `USaveSubsystem::startAgain()` already exists in R13 and stays, unused. If a reset of this kind is ever wanted again, the text below is ready to use as it is. **Consequence to know about:** B06 3.x accepts that a player can end up sealed in a pocket because "Start Again is the way out". That way out no longer exists; see B06's amendment note and the open decision at the end of Appendix G in B17 v5.
+
 
 The path itself is B06's (a new path, PROPOSED) with the screen in B17 3.15. `USaveSubsystem::startAgain()` already exists: it makes a new WorldID, empties the held states and the character index. B20 adds three small things:
 
@@ -2561,7 +2581,7 @@ B17 already has the screen tags. B20 supplies what each screen calls and listens
 | `JoinAndHost` (server list) | `findOpenSessions`, `joinSession(room, password)`, `joinByLink(text)`, `createServer` | `onServerCreated`, `Session.PeerJoinRejected` (the failure reason; for `SessionFull` also `getLastKeptUntilText()`) |
 | Waiting for the host | `leaveSession()` | `isWaitingForStart()` |
 | `ServerLobby` | `getConnectedPlayers()`, `removePlayer`, `banPlayer`, `getInviteLink()`, `setVisibility`, `startServer` | `Session.PlayerJoined`, `Session.PlayerLeft` |
-| `ServerInGame` (host tools) | `removePlayer`, `banPlayer`, `unbanPlayer` (list from `getBannedIds()`), `requestHostHandover`, `getInviteLink()` | the same two |
+| Server Friends (`W_ServerFriends`, a pane of the tablet's Settings page; Dec 2026, replaces `ServerInGame`) | Players tab: `getConnectedPlayers()`, `removePlayer` (Kick), `banPlayer`. Invite tab: `getInviteLink()`, `resetInviteLink()`, `getInvitableFriends()`, `inviteFriend()` (Step 20b). Banned tab: `getBannedIds()`, `unbanPlayer`. `requestHostHandover` is **not** in the new widget (open point D-116 in B17 v5) | `Session.PlayerJoined`, `Session.PlayerLeft` |
 | `Reconnecting` overlay | `leaveSession()` (Leave Server) | `Session.Reconnecting`, `Session.ReconnectFailed` |
 | `HandoverConfirm` | `respondToHandover(bool)` | `Session.HandoverRequested` |
 | `SavesPendingPrompt` | `leaveSessionAnyway()` or cancel | the `SavesPending` failure |
@@ -2579,7 +2599,7 @@ Three concrete edits:
     const bool isSinglePlayer = session == nullptr || !session->isCoopSession();   // only single player pauses the world (B20 3.12)
 ```
 
-A guest in the waiting room is `Guest` but has no world, so this stays true to the spec: the pause menu is only reachable in a world.
+A guest in the waiting room is `Guest` but has no world, so this stays true to the spec: the pause menu is only reachable in a world. **Dec 2026:** the "pause menu" is now the Settings page of the field tablet. B17 v5 keeps this one test but calls it only while that page is shown (single player), so the tablet's Blueprints and Map pages never pause the world.
 
 **2. HUD wiring.** `HUDRootWidget` has `appendChatLine` and `updateNameTracking` waiting. Register two listeners in its construct, with the same `RegisterListener` call the other widgets use:
 
@@ -2590,9 +2610,114 @@ A guest in the waiting room is `Guest` but has no world, so this stays true to t
     leftHandle = messages.RegisterListener(T_Session_PlayerLeft.GetTag(), this, &UHUDRootWidget::onPlayerListChanged);
 ```
 
-**3. Host-only pause entry.** The in-game host widget is reached from a pause-menu entry that exists only when `session->isHost()` (B20 3.12, PROPOSED). Exit Server in the pause menu calls `leaveSession()`; for single player it returns to the menu with the label from data.
+**3. Host-only entry.** Server Friends is reached from a Settings-page entry that exists only when `session->isHost()` and `session->isCoopSession()` (B20 3.12, PROPOSED). The exit entry on the Settings page calls `leaveSession()`; for single player it returns to the menu with the label from data (**D-112, OPEN:** the tablet preview currently hides this entry in single player; with the spec as written it must be shown, labeled "Exit to Main Menu" or similar).
 
 **Check:** run through the table with the real widgets. Nothing in B17 calls a B20 function that does not exist, and no widget reads `FS_SessionSecrets` (it is not in any Blueprint-visible API).
+
+## Step 20b. Server Friends: reset the link, invite a friend (tablet, PROPOSED)
+
+Three things the Server Friends pane needs that B20 does not have. Everything else in the pane already exists (Step 14, Step 8).
+
+**1. Reset the invite link.** The secret is checked only at the door (Step 9) and lives only in `FS_SessionSecrets` (host only), so a reset is one assignment. Players already inside are not touched. The old link fails with the normal wrong-secret result.
+
+```cpp
+// USessionSubsystem.h, public, next to getInviteLink()
+/** Host. A new secret: every link given out before stops working. Players already in the server stay. Read the new link with getInviteLink(). */
+UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult resetInviteLink();
+```
+
+```cpp
+FS_SessionResult USessionSubsystem::resetInviteLink(){
+    if(role != E_SessionRole::Host){
+        return FS_SessionResult::fail(T_Session_FailReason_NotHost);
+    }
+    if(phase != E_SessionPhase::Lobby && phase != E_SessionPhase::Running){
+        return FS_SessionResult::fail(T_Session_FailReason_WrongPhase);
+    }
+    secrets.inviteSecret = FSessionRules::makeInviteSecret();
+    return FS_SessionResult::ok();
+}
+```
+
+Do not log the new secret (Step 21 rule). A handover (Step 18) already creates a fresh secret for the new session (G2), so nothing is needed there.
+
+**2. A list of online friends.** The transport already has `isFriendOfHost` (a cached set) and `sendInvite`. It has no way to list friends. Add a type to the Step 2 header and one virtual to `USessionTransport`:
+
+```cpp
+// Step 2 header addition
+UENUM(BlueprintType)
+enum class E_FriendStatus : uint8{
+    Online,           // can be invited
+    InAnotherGame     // listed, but the Invite button is off
+};
+
+USTRUCT(BlueprintType)
+struct THEAWAKEN_API FS_FriendEntry{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) FString peerId;        // the id sendInvite takes (EOS product user id)
+    UPROPERTY(BlueprintReadOnly) FString displayName;
+    UPROPERTY(BlueprintReadOnly) FName platformTag;      // Steam or Epic, for the small tag in the row
+    UPROPERTY(BlueprintReadOnly) E_FriendStatus status = E_FriendStatus::Online;
+    UPROPERTY(BlueprintReadOnly) bool isInServer = false;   // filled by USessionSubsystem, not by the transport
+};
+
+// USessionTransport (Step 6), next to sendInvite
+/** Host. The friends that are online now, from both platform lists. Fills out; an empty array when it cannot say. */
+virtual void getOnlineFriends(TArray<FS_FriendEntry>& out) const;
+```
+
+`SessionTransport.cpp` gives it an empty body (fails closed, like the others). The Null transport returns the ids of its `devFriendIds` set as `Online` with the id as the name. The EOS transport (Step 22) builds it from the same two lists as `isFriendOfHost` plus presence (*Verify*: `EOS_Presence_QueryPresence`, or the lobby-invite readiness of each friend); a friend whose id cannot be mapped is not listed (fails closed). **Built 2026-12-20:** see the fix-pass row for `getOnlineFriends` at the top of this guide.
+
+**3. The subsystem wrappers.**
+
+```cpp
+/** Host. The online friends, with isInServer set for those already seated. */
+UFUNCTION(BlueprintCallable, Category = "Session") TArray<FS_FriendEntry> getInvitableFriends() const;
+/** Host. Sends a platform invitation to a friend the transport listed. */
+UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult inviteFriend(const FString& peerId);
+```
+
+```cpp
+TArray<FS_FriendEntry> USessionSubsystem::getInvitableFriends() const{
+    TArray<FS_FriendEntry> result;
+    if(role != E_SessionRole::Host || transport == nullptr){
+        return result;
+    }
+    transport->getOnlineFriends(result);
+    for(FS_FriendEntry& entry : result){
+        entry.isInServer = slots.Contains(USessionHandshakeSubsystem::normalizePeerId(entry.peerId));
+    }
+    return result;
+}
+
+FS_SessionResult USessionSubsystem::inviteFriend(const FString& peerId){
+    if(role != E_SessionRole::Host){
+        return FS_SessionResult::fail(T_Session_FailReason_NotHost);
+    }
+    if(phase != E_SessionPhase::Lobby && phase != E_SessionPhase::Running){
+        return FS_SessionResult::fail(T_Session_FailReason_WrongPhase);
+    }
+    if(transport == nullptr){
+        return FS_SessionResult::fail(T_Session_FailReason_Offline);
+    }
+    // Only an id the transport itself listed may be invited: the UI cannot send an invite to a typed-in id.
+    TArray<FS_FriendEntry> friends;
+    transport->getOnlineFriends(friends);
+    const FS_FriendEntry* match = friends.FindByPredicate([&peerId](const FS_FriendEntry& entry){
+        return entry.peerId == peerId;
+    });
+    if(match == nullptr || match->status != E_FriendStatus::Online){
+        return FS_SessionResult::fail(T_Session_FailReason_UnknownPlayer);
+    }
+    transport->sendInvite(peerId);
+    return FS_SessionResult::ok();
+}
+```
+
+**Open (designer): does a platform invitation skip the password like the link does?** B20 3.3 says only the link does. This guide's default: no. The guest accepts the invitation, the join runs the normal door, and a locked-with-password server asks for the password. Say if an invitation should skip it.
+
+**Check (Null transport, one process):** (1) `Awaken.Session.DevHost`, then `Awaken.Session.DevFriend a` and `b`: `getInvitableFriends()` returns two `Online` entries. (2) `inviteFriend("a")` returns ok; `inviteFriend("zzz")` returns `UnknownPlayer`. (3) As a guest, both functions return `NotHost`. (4) Copy `getInviteLink()`, call `resetInviteLink()`, copy it again: the secrets differ, and `joinByLink` with the first link fails at the door while the second works (Step 9 cases 3 and 4). (5) A player who joined with the first link is still in the server after the reset. (6) The log has no secret.
 
 ## Step 21. Developer tools and tests (Doc B22)
 
@@ -2601,7 +2726,8 @@ All `Awaken.Session.*` commands are compiled out of Shipping (`#if !UE_BUILD_SHI
 | Command | Does |
 | --- | --- |
 | `Awaken.Session.DevHost` | Puts the subsystem in role Host, phase Running, with the Null transport and the host's own slot. Lets you test Steps 13 to 17 in a plain PIE listen server without a platform |
-| `Awaken.Session.DevFriend <id>` | Adds an id to the Null transport's friend set (Locked tests) |
+| `Awaken.Session.DevFriend <id>` | Adds an id to the Null transport's friend set (Locked tests, and the friend list of Step 20b) |
+| `Awaken.Session.ResetLink` | Calls the real `resetInviteLink` (host); prints that it was reset, never the secret |
 | `Awaken.Session.DevAddress <ip>` | Sets what `getHostConnectAddress` returns |
 | `Awaken.Session.DevDrop <id>` | Kicks a connection without a leave announcement (a lost connection) |
 | `Awaken.Session.DevRemove <id>`, `DevBan <id>` | Calls the real commands |
@@ -2632,6 +2758,7 @@ The log category `LogAwakenSession` carries one line per state change and per re
 | `Door` | the ten cases of Step 9 | B |
 | `BanList` | Step 8, restore round trip | B |
 | `HandoverRoundTrip` | Step 18, export and import | E |
+| `ServerFriends` | Step 20b: link reset, friend list, invite refusals | B |
 | `Settings` | `isValid` on shipped data | A |
 
 The leave, reconnect and handover flows need two processes and are run by hand with the checks in their steps. The review added: shouldKeepPawn cases in Rules, door cases 11 to 13 in Door, the two storeHeldCharacter cases of Step 13 in the held-state test, and the lobby unban case of Step 8 in BanList. Step 13 check 15 (the order log) is run by hand once, and again after every engine upgrade.
@@ -2664,6 +2791,7 @@ The connection timeout that decides how fast a host crash is noticed is a net-dr
 | `sendInvite` and incoming invites | `EOS_Lobby_SendInvite`, `EOS_Lobby_AddNotifyLobbyInviteReceived`, `EOS_Lobby_AddNotifyJoinLobbyAccepted` (raises `onLinkOpened`-style join) |
 | `sendClaim`, `sendVerdict`, `signalStart` | EOS P2P packets on a socket id of your own (`EOS_P2P_SendPacket`, `EOS_P2P_ReceivePacket`, `EOS_P2P_AddNotifyPeerConnectionRequest` and `EOS_P2P_AcceptConnection`). Serialize the structs of Step 2 with `FMemoryWriter`. The `sourceKey` is the remote product user id plus the socket id |
 | `isFriendOfHost` | At open time and on change: the host's Epic friends (`EOS_Friends_QueryFriends`) and its Steam friends (the Steam SDK), both mapped to product user ids with `EOS_Connect_QueryExternalAccountMappings`. Keep the result in a `TSet<FString>`. An id that cannot be mapped is not a friend (fails closed) |
+| `getOnlineFriends` | (Step 20b) The same two friend lists as `isFriendOfHost`, mapped to product user ids, with each friend's presence; list a friend as `InAnotherGame` when presence says so. An id that cannot be mapped is not listed |
 | `getHostConnectAddress` | The address string the EOS net driver expects, built from the host's product user id (*Verify* the address class in the 5.8 socket subsystem) |
 
 **Two things to settle with the platform before you ship.**
@@ -2716,6 +2844,7 @@ The review added one site and changed one. The kick for a guest whose restore fa
 | 12 | The old session ends only after a verified copy (3.10) | Step 18 checks 2 and 4 |
 | 13 | Chat is checked by the host and is not saved (3.13) | Step 17 |
 | 14 | Join waits for the sleep-skip gate (3.11) | A guest joining during a group skip stays under the cover until it ends |
+| 15 | The host can reset the invite link; players inside are unaffected (Dec 2026, Step 20b) | Step 20b checks 4 and 5 |
 | 15 | One value in data, no number in code (Doc00 2.7) | `grep` finds no `8`, `900`, `30`, `3` for these rules outside `UAwakenSessionSettings` and `UAwakenSaveSettings` |
 
 ### Questions for you
@@ -2723,7 +2852,7 @@ The review added one site and changed one. The kick for a guest whose restore fa
 1. **Handover and unconnected characters** (conflict 6): *settled (K7, 2026-12-11): every Character file in the copy is restamped, per Doc R13 3.10.*
 2. **Password and the lobby** (Step 12 known limit): is it acceptable that a wrong password shows only after the host starts?
 3. **Reconnect model (G5, SPEC CHANGE).** B20 3.8 (S1-F08) is designer-approved: the newest connection gets the existing pawn and no hold is created. This guide runs hold-then-restore instead, because the state lives on the PlayerState, which the engine destroys with the old controller. Do you approve the change, or must the existing pawn be handed over? The second option needs the old PlayerState kept alive and handed over with it, which is real extra work.
-4. **The invite secret** (G2): one secret for the whole session, so a leaked link stays valid until the host closes the server. Do you want a Reset Link button later?
+4. **The invite secret** (G2): one secret for the whole session, so a leaked link stays valid until the host closes the server. **ANSWERED (designer, Dec 2026): yes, a Reset Link button.** Built as `resetInviteLink()` in Step 20b.
 5. **Tags:** may I add `NotAccepting`, `HandoverDeclined` and the `Session.FailReason.*` family to the Tag Registry, and `Session.Removed` which is missing from it?
 6. **Handover and the first save:** the copy is made at the moment of acceptance and no Save Point is needed. Should the host see a notice that progress since the last save is part of the copy?
 7. **A returning guest whose restore from its held state fails:** keep the held state (the guest may try again inside the hold) or discard it (the next join falls back to the file)? The code leaves it with Save (Step 13, `RestoreFailed`).
@@ -2732,3 +2861,601 @@ The review added one site and changed one. The kick for a guest whose restore fa
 ### What I could not check
 
 I read your specs and source; I did not compile or run anything. These need a real 5.8 build: the exact signatures of `ClientWasKicked_Implementation`, `PawnLeavingGame`, `OnNetworkFailure`, `KickPlayer`'s timing, `FSHA1`, `GetDiskTotalAndFreeSpace`; whether a `UGameInstance` hook can stop the default network-failure travel; every EOS SDK name in Step 22; and the three GameState carriers, which I did not open. Also: the engine order of PawnLeavingGame and Logout (the design does not depend on it; Step 13 check 15 tells you), whether AGameSession::KickPlayer destroys the pawn before the controller, whether UnPossess() clears APlayerState::GetPawn(), whether IsActorBeingDestroyed() is already true inside PawnLeavingGame, and whether RequestGameplayTag for Session.EndReason finds the implicit parent tag.
+
+# Appendix X — As built, Dec 18, 2026: the files the steps above describe in outline
+
+### X.1 `E_HandoverPhase`
+
+```cpp
+UENUM(BlueprintType)
+enum class E_HandoverPhase : uint8{
+    None,
+    Requested,
+    Exporting,
+    Offered,
+    Copying
+};
+```
+
+### X.2 `SessionSubsystem.h` (the whole file)
+
+```cpp
+#pragma once
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "Containers/Ticker.h"
+#include "Engine/EngineBaseTypes.h"
+#include "GameFramework/GameplayMessageSubsystem.h"
+#include "GameFlowSaveSlotFramework/01Structs/S_GameFlowSaveSlotFramework.h"
+#include "SessionHandshakeFramework/03Interfaces/BPI_JoinGateSource.h"
+#include "SessionLobbyFramework/01Structs/S_SessionLobbyFramework.h"
+#include "SessionSubsystem.generated.h"
+
+DECLARE_LOG_CATEGORY_EXTERN(LogAwakenSession, Log, All);   // Doc B22 3.9
+
+// Declared here, not in 04Delegates: UHT reads only headers with UCLASS or USTRUCT (same note as USaveSubsystem).
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FD_SessionResultEvent, FS_SessionResult, result);
+
+class USessionTransport;
+class USessionHandshakeSubsystem;
+class UGameFlowSubsystem;
+class USaveSubsystem;
+class ULoadingScreenSubsystem;
+class USessionRelayComponent;
+class USessionHeldLifeBook;
+class UNetDriver;
+class APlayerController;
+class APawn;
+struct FS_GameFlowEmptyMessage;
+struct FS_PeerJoinAcceptedMessage;
+struct FS_PeerJoinRejectedMessage;
+struct FS_PlayerIdentityReplicatedMessage;
+struct FS_LoadingMessage;
+
+/** Chat rate limit, one per identity (Step 17). */
+struct FS_ChatBucket{
+    double tokens = 0.0;
+    double lastSeconds = 0.0;
+};
+
+/** Host side of a handover in progress (Step 18). Runtime only. */
+struct FS_HandoverRun{
+    E_HandoverPhase state = E_HandoverPhase::None;
+    TWeakObjectPtr<APlayerController> target;
+    FString targetId;
+    FString tempFolder;
+    FS_HandoverManifest manifest;
+    int32 fileIndex = 0;
+    int32 offset = 0;
+    double lastSentSeconds = 0.0;
+    FTSTicker::FDelegateHandle confirmTimer;
+    FTSTicker::FDelegateHandle watchTimer;
+};
+
+/** Target side of a handover in progress (Step 18). Runtime only. */
+struct FS_HandoverReceive{
+    bool active = false;
+    FS_HandoverManifest manifest;
+    FString folder;
+    int32 fileIndex = 0;
+    int32 expectedOffset = 0;
+};
+
+UCLASS()
+class THEAWAKEN_API USessionSubsystem : public UGameInstanceSubsystem, public IBPI_JoinGateSource{
+    GENERATED_BODY()
+
+public:
+    virtual void Initialize(FSubsystemCollectionBase& collection) override;
+    virtual void Deinitialize() override;
+
+    static USessionSubsystem* get(const UObject* worldContext);
+
+    /** Raised when createServer finishes, for the lobby screen. */
+    UPROPERTY(BlueprintAssignable, Category = "Session") FD_SessionResultEvent onServerCreated;
+    /** Raised on the host when a handover ends without a result for the old session: HandoverDeclined, HandoverFailed, HandoverNoRoom (PROPOSED: the spec gives the host a message, not a channel). */
+    UPROPERTY(BlueprintAssignable, Category = "Session") FD_SessionResultEvent onHandoverResult;
+
+    // ---- Host commands (B20 4). A refusal carries a Session.FailReason.* tag. ----
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult createServer(const FS_SessionSettings& requested, const FString& passwordText, bool clearSavedPassword);
+    /** The spec says StartServer(). B06 needs to know new world or continue, so the two inputs are added. */
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult startServer(bool isNewWorld, const FS_NewGameSettings& newGameSettings);
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult setVisibility(E_SessionVisibility visibility);
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult removePlayer(const FString& identityId);
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult banPlayer(const FString& identityId);
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult unbanPlayer(const FString& identityId);
+    /** Step 20b (tablet, PROPOSED). Host. A new secret: every link given out before stops working. Players already in the server stay. Read the new link with getInviteLink(). */
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult resetInviteLink();
+    /** Step 20b (tablet, PROPOSED). Host. The online friends, with isInServer set for those already seated. Empty for a guest. */
+    UFUNCTION(BlueprintCallable, Category = "Session") TArray<FS_FriendEntry> getInvitableFriends() const;
+    /** Step 20b (tablet, PROPOSED). Host. Sends a platform invitation to a friend the transport listed. */
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult inviteFriend(const FString& peerId);
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult requestHostHandover(const FString& identityId);
+    /** The host may cancel while it waits for the answer or during the copy. The old session is untouched. */
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult cancelHandover();
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult endSession(FGameplayTag reason);
+
+    // ---- Guest commands ----
+    void findOpenSessions(TFunction<void(const TArray<FS_RoomInfo>& rooms)> onDone);   // C++ only: the callback is a TFunction
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult joinSession(const FS_RoomInfo& room, const FString& password);
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult joinByLink(const FString& link);
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult respondToHandover(bool accept);
+
+    // ---- Both ----
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult leaveSession();
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult leaveSessionAnyway();
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult sendChat(const FString& text);
+
+    // ---- Queries ----
+    UFUNCTION(BlueprintPure, Category = "Session") E_SessionPhase getPhase() const;
+    UFUNCTION(BlueprintPure, Category = "Session") E_SessionRole getRole() const;
+    UFUNCTION(BlueprintPure, Category = "Session") bool isHost() const;
+    /** True in any co-op session on this machine. Replaces the NM_Standalone test of LocalUIManager::updatePause (Step 20). */
+    UFUNCTION(BlueprintPure, Category = "Session") bool isCoopSession() const;
+    UFUNCTION(BlueprintPure, Category = "Session") FS_SessionSettings getSettings() const;
+    UFUNCTION(BlueprintPure, Category = "Session") FString getInviteLink() const;
+    UFUNCTION(BlueprintPure, Category = "Session") TArray<FString> getBannedIds() const;
+    /** Host: the lobby members before the start, the slots after. Guest: the connected PlayerStates. */
+    UFUNCTION(BlueprintCallable, Category = "Session") TArray<FS_PlayerSlot> getConnectedPlayers() const;
+    UFUNCTION(BlueprintPure, Category = "Session") FString getDisplayLabel(const APlayerState* playerState) const;
+    /** Guest: the host has not started yet and this machine waits in the room (Step 12). */
+    UFUNCTION(BlueprintPure, Category = "Session") bool isWaitingForStart() const;
+    /** The join-failed screen reads it for SessionFull when an away character is kept (B20 3.5). */
+    UFUNCTION(BlueprintPure, Category = "Session") FString getLastKeptUntilText() const;
+    /** The main menu reads the last end reason once after the level change, then clears it (Step 16). */
+    UFUNCTION(BlueprintPure, Category = "Session") FGameplayTag getLastEndReason() const;
+    UFUNCTION(BlueprintCallable, Category = "Session") void clearLastEndReason();
+    /** The new host's main menu reads this after a handover (Step 18.3, row 10). */
+    UFUNCTION(BlueprintPure, Category = "Session") FS_PendingHandover getPendingHandover() const;
+    UFUNCTION(BlueprintCallable, Category = "Session") void clearPendingHandover();
+
+    // ---- IBPI_JoinGateSource (Step 8) ----
+    virtual FGameplayTag evaluateJoin_Implementation(const FS_PlayerIdentity& identity) const override;
+
+    // ---- Called by the GameMode, the relay, the PlayerState and the save participant (Steps 8 to 19). Not Blueprint. ----
+    FGameplayTag evaluateEngineDoor(const FString& peerId) const;
+    void handlePlayerLoggedIn(APlayerController* controller);
+    /** Step 13. Called by PawnLeavingGame and by Logout. True when the session owns this leave (it ran now or earlier), false when it is not ours. Safe to call twice. */
+    bool handleLeaving(APlayerController* controller);
+    /** The one way the host drops a connection (Step 13). Runs the leave, then closes the connection with the reason as the kick text (G8). */
+    void kickPlayer(APlayerController* controller, E_LeaveCause cause, const FGameplayTag& reason);
+    void noteLeaveAnnounced(const APlayerController* controller);
+    void handleKickedByHost(const FGameplayTag& reason);
+    void handleChatRequest(APlayerController* sender, const FString& text);   // Step 17, called by the relay
+    void raiseChat(const FString& senderName, const FString& text);
+    void notifyRestoreFinished();                                             // Step 12, called by the relay
+    void notifyPlayerStateEnded(const APlayerState* playerState);             // Step 10, called by AAwakenPlayerState::EndPlay
+    /** Step 10, client side. Raises Session.PlayerJoined once per identity. USessionSubsystem calls it itself from the Session.PlayerIdentity.Replicated listener. */
+    void notifyPlayerIdentityReplicated(const APlayerState* playerState);
+    FS_SessionSaveRecord getSaveRecord() const;
+    void applyRestoredRecord(const FS_SessionSaveRecord& record);
+    /** Step 19. B06 calls it right after startAgain() succeeds on the host: the Away slots go, connected players stay seated. */
+    void handleStartAgain();
+    /** K34 (B02 CP9.6). The GameMode calls it after B06's player restore succeeded (P6). A player who returns inside the hold gets the life
+     *  state they left in (still Downed with the same bleed-out end, still Restrained, the respawn under way), or the outcome of their kept
+     *  pawn while they were away (bled out: the bag drops at the death spot and the respawn runs; revived: DownedRevivePercent). */
+    void applyHeldLifeState(APlayerController* controller);
+    /** K34: B20's held life states, also B02's IBPI_AwayDeathResolver. Tests read it. */
+    USessionHeldLifeBook* getHeldLifeBook() const { return heldLifeBook; }
+
+    // ---- Handover, relay side (Step 18) ----
+    void handleHandoverResponse(APlayerController* sender, bool accept);
+    void handleHandoverReady(APlayerController* sender, bool hasRoom);
+    void handleHandoverAck(APlayerController* sender, int32 fileIndex, int32 nextOffset);
+    void handleHandoverDone(APlayerController* sender, bool verified);
+    void handleHandoverRequested(const FString& fromIdentityId, const FString& fromDisplayName);
+    void handleHandoverOffer(const FS_HandoverManifest& manifest);
+    void handleHandoverChunk(int32 fileIndex, int32 offset, const TArray<uint8>& bytes);
+
+    /** Reads the identity of a PlayerState (B05). Public because the dev console commands use it. */
+    FS_PlayerIdentity getIdentityOf(const APlayerState* playerState) const;
+
+    /** Awaken.Session.Dump. Never prints secrets. */
+    void dumpState() const;
+
+#if !UE_BUILD_SHIPPING
+    /** Awaken.Session.DevHost: role Host, phase Running, the Null transport and the host's own slot (Step 21). */
+    void devForceHost();
+    void devAddFriend(const FString& peerId);
+#endif
+
+private:
+    // accessors
+    USessionHandshakeSubsystem* getHandshake() const;
+    UGameFlowSubsystem* getGameFlow() const;
+    ULoadingScreenSubsystem* getLoading() const;
+    USaveSubsystem* getSave() const;
+    UGameplayMessageSubsystem* getMessages() const;
+    USessionRelayComponent* getRelayOf(const APlayerController* controller) const;
+    USessionRelayComponent* getLocalRelay() const;
+    APlayerController* getLocalController() const;
+
+    void createTransport();
+    void bindTransport();
+    /** Step 22. While Idle: chooses the transport again (EOS may have started after Initialize) and swaps it when the choice changed. */
+    void refreshTransportChoice();
+    /** Step 22. A platform invitation (EOS overlay) carries no B20 secret: join by room id; the host's door still asks for a password. */
+    FS_SessionResult joinByPlatformInvite(const FString& targetRoomId);
+    FS_RoomInfo makeRoomInfo() const;
+    void refreshRoom();
+    void resetAll();
+    void abandonGuestJoin();
+    void onReadyForGameplay(FGameplayTag channel, const FS_GameFlowEmptyMessage& message);
+    void onPreExit();
+
+    // transport events
+    void onRoomMemberJoined(const FString& peerId, const FString& displayName);
+    void onRoomMemberLeft(const FString& peerId, const FString& displayName);
+    void onRoomEnded(const FGameplayTag& reason);
+    void onVerdictReceived(const FS_JoinVerdictPacket& verdict);
+    void onStartSignal(const FString& connectAddress);
+    void onLinkOpened(const FString& linkRoomId, const FString& linkSecret);
+    bool onPendingLinkTick(float deltaTime);
+
+    // door (Step 9)
+    void handleClaim(const FString& sourceKey, const FS_JoinClaim& claim);
+    bool beginAdmission(const FString& sourceKey, const FString& peerId);
+    void endAdmission(const FString& peerId);
+    bool onAdmissionExpired(float deltaTime, FString peerId);
+    int32 countSeats(const FString& exceptId) const;
+    void refuse(const FString& sourceKey, const FString& peerId, const FGameplayTag& reason);
+    void refuseFull(const FString& sourceKey, const FString& peerId);
+    bool isLockedOut(const FString& sourceKey);
+    void noteWrongPassword(const FString& sourceKey);
+    void onHandshakeAccepted(FGameplayTag channel, const FS_PeerJoinAcceptedMessage& message);
+    void onHandshakeRejected(FGameplayTag channel, const FS_PeerJoinRejectedMessage& message);
+    void onIdentityReplicated(FGameplayTag channel, const FS_PlayerIdentityReplicatedMessage& message);
+    void onLoadingFinished(FGameplayTag channel, const FS_LoadingMessage& message);
+
+    // identity helpers
+    APlayerController* findControllerWithIdentity(const FString& id) const;
+    APlayerController* findOtherControllerWithIdentity(const FString& id, const APlayerController* except) const;
+    bool isKnownPlayer(const FString& id) const;
+    void raisePlayerMessage(const FGameplayTag& channel, const FS_PlayerSlot& slot, E_LeaveCause cause, APlayerState* playerState, const FGameplayTag& detail = FGameplayTag());
+    void raiseLocalRefusal(const FGameplayTag& reason);
+    void raiseEndMessages(const FGameplayTag& reason);
+    bool takeChatToken(const FString& identityId);
+    FS_SessionResult removeInternal(const FString& id, E_LeaveCause cause);
+
+    // guest (Step 12)
+    FS_SessionResult beginGuestJoin(const FString& targetRoomId);
+    void sendClaimNow();
+    void armVerdictTimeout();
+    void cancelVerdictTimeout();
+    bool onVerdictTimeout(float deltaTime);
+    void startWorldStateWatch();
+    bool tickWorldState(float deltaTime);
+    bool isWorldStateReceived() const;
+    bool isCarrierReady(const UObject* carrier) const;
+
+    // reconnect (Step 15)
+    void onNetworkFailure(UWorld* world, UNetDriver* driver, ENetworkFailure::Type failureType, const FString& errorString);
+    void beginReconnect();
+    void scheduleReconnectTry();
+    bool onReconnectTimer(float deltaTime);
+    void onReconnectTryFailed(const FGameplayTag& reason);
+    void cancelReconnect();
+    bool isReconnecting() const;
+    void finishAsGuest(const FGameplayTag& reason);
+
+    // leaving (Step 13)
+    bool runLeave(APlayerController* controller, const E_LeaveCause* forcedCause, const FGameplayTag& detail);
+    void noteKeptPawn(const FString& id, APawn* pawn, bool isDowned);
+    void removeKeptPawn(const FString& id);
+    void armHoldTimer(const FString& id);
+    void disarmHoldTimer(const FString& id);
+    bool onHoldExpired(float deltaTime, FString id);
+    bool onPawnGraceExpired(float deltaTime, FString id);
+
+    // handover (Step 18)
+    bool onHandoverConfirmTimeout(float deltaTime);
+    bool onHandoverWatch(float deltaTime);
+    void sendNextHandoverChunk();
+    void failHandover(const FGameplayTag& reason);
+    void resetHandover();
+    void resetHandoverReceive();
+    void finishHandoverReceive();
+
+    UPROPERTY(Transient) TObjectPtr<USessionTransport> transport;
+    UPROPERTY(Transient) TObjectPtr<USessionHeldLifeBook> heldLifeBook;   // K34: held life states and the away outcomes, by identity
+
+    E_SessionPhase phase = E_SessionPhase::Idle;
+    E_SessionRole role = E_SessionRole::None;
+    FS_SessionSettings settings;
+    FS_SessionSecrets secrets;                  // host only (G1)
+    FString roomId;
+    bool lobbyPasswordWasSet = false;           // a password typed in the lobby beats the saved one (Step 8)
+
+    TMap<FString, FS_PlayerSlot> slots;         // host only, by identity id
+    TSet<FString> bannedIds;                    // host only: the runtime truth, saved by Step 8
+    TSet<FString> lobbyBans;                    // bans made before the world exists, merged at restore step 2b
+    TMap<FString, FString> admissionSources;    // peerId to source key, while the admission window runs
+    TMap<FString, FTSTicker::FDelegateHandle> admissionTimers;
+    TMap<FString, int32> attemptsBySource;
+
+    TSet<TWeakObjectPtr<const APlayerController>> announcedLeaves;   // a guest pressed Exit Server (noteLeaveAnnounced)
+    TSet<TWeakObjectPtr<const APlayerController>> leavesDone;        // runLeave already ran for this controller
+    TMap<FString, TWeakObjectPtr<APawn>> keptPawns;                  // identity to the frozen pawn
+    TMap<FString, FTSTicker::FDelegateHandle> pawnTimers;            // dropGraceSeconds
+    TMap<FString, FTSTicker::FDelegateHandle> holdTimers;            // awayHoldSeconds
+    bool leaveAnywayConfirmed = false;                               // one use (Step 16)
+    TMap<FString, FS_ChatBucket> chatBuckets;                        // Step 17
+    TMap<FString, int32> wrongPasswordsBySource;                     // G15
+    TMap<FString, double> lockedUntilBySource;                       // G15, real time
+
+    // guest
+    bool awaitingVerdict = false;                                    // a claim was sent and no verdict came yet (G16)
+    bool waitingForStart = false;
+    bool reconnecting = false;
+    bool endHandled = false;                                         // an explicit end already arrived through the kick text
+    int32 reconnectAttempt = 0;
+    FString joinPassword;
+    FString joinInviteSecret;
+    E_JoinRoute joinRoute = E_JoinRoute::List;
+    TSet<FString> announcedJoins;                                    // client side: identities already announced as joined
+    FTSTicker::FDelegateHandle reconnectTimer;
+    FTSTicker::FDelegateHandle verdictTimer;
+    FTSTicker::FDelegateHandle worldStateTicker;
+
+    // survive resetAll: the screens read them after the session is gone
+    FString lastKeptUntilText;
+    FGameplayTag lastEndReason;
+    FS_PendingHandover pendingHandover;
+
+    // invitation link that arrived before the main menu was ready (Step 22)
+    FString pendingLinkRoom;
+    FString pendingLinkSecret;
+    FTSTicker::FDelegateHandle pendingLinkTimer;
+
+    // handover
+    FS_HandoverRun handover;
+    FS_HandoverReceive handoverReceive;
+
+    mutable TSet<FName> warnedCarriers;
+
+    FGameplayMessageListenerHandle readyHandle;
+    FGameplayMessageListenerHandle acceptedHandle;
+    FGameplayMessageListenerHandle rejectedHandle;
+    FGameplayMessageListenerHandle identityHandle;
+    FGameplayMessageListenerHandle loadingFinishedHandle;
+    FDelegateHandle networkFailureHandle;
+    FDelegateHandle preExitHandle;
+};
+```
+
+### X.3 `SessionWire.h`
+
+```cpp
+#pragma once
+#include "CoreMinimal.h"
+#include "SessionLobbyFramework/01Structs/S_SessionLobbyFramework.h"
+
+/** B20 Step 22. What the EOS transport sends on its own P2P socket. B05's checks run before any engine connection exists, so the
+ *  claim and the verdict need a channel of their own (conflict 4). Pure code, no SDK: the shapes are tested without EOS
+ *  (Awaken.SessionLobby.Wire). */
+enum class E_SessionWireKind : uint8{
+    None = 0,
+    Claim = 1,       // guest to host: FS_JoinClaim
+    Verdict = 2,     // host to guest: FS_JoinVerdictPacket
+    Start = 3,       // host to the room: the connect address (signalStart)
+    RoomEnded = 4    // host to one member (kick, ban) or to all (closeRoom): the reason tag
+};
+
+/** Which class runs the session transport (Step 22). */
+enum class E_SessionTransportPick : uint8{
+    Configured,   // the class set in Project Settings > Awaken Session and Lobby, and it is not the EOS one
+    Eos,          // UEosSessionTransport: EOS is compiled in, its platform runs and a player is signed in to EOS Connect
+    Null          // UNullSessionTransport: the fallback, in-process only (no other PC can find or join)
+};
+
+class THEAWAKEN_API FSessionWire{
+public:
+    // ---- packets ----
+    /** One P2P packet: 'A' 'W' version kind messageId(2, little endian) index count, then a piece of the UTF-8 JSON payload. */
+    static constexpr uint8 magic0 = 'A';
+    static constexpr uint8 magic1 = 'W';
+    static constexpr uint8 version = 1;
+    static constexpr int32 headerBytes = 8;
+    /** A message larger than this is never sent and never put together (a claim with its ID token is about 2 KB). */
+    static constexpr int32 maxMessageBytes = 32768;
+
+    /** Splits one message into packets of at most maxPacketBytes (EOS: EOS_P2P_MAX_PACKET_SIZE). Empty when it does not fit. */
+    static TArray<TArray<uint8>> splitMessage(E_SessionWireKind kind, uint16 messageId, const FString& payload, int32 maxPacketBytes);
+
+    static FString claimToPayload(const FS_JoinClaim& claim);
+    static bool payloadToClaim(const FString& payload, FS_JoinClaim& claim);
+    static FString verdictToPayload(const FS_JoinVerdictPacket& verdict);
+    static bool payloadToVerdict(const FString& payload, FS_JoinVerdictPacket& verdict);
+    static FString startToPayload(const FString& connectAddress);
+    static bool payloadToStart(const FString& payload, FString& connectAddress);
+    static FString roomEndedToPayload(const FGameplayTag& reason);
+    /** An unknown tag name gives an empty tag, never a made-up one. */
+    static bool payloadToRoomEnded(const FString& payload, FGameplayTag& reason);
+
+    // ---- source keys (G16) ----
+    /** The source key of a P2P sender: its Product User Id (as EOS reports it, lower case) and the socket name. */
+    static FString makeSourceKey(const FString& productUserId);
+    /** The Product User Id inside a source key made by makeSourceKey. Empty for anything else. */
+    static FString remoteIdFromSourceKey(const FString& sourceKey);
+    static const TCHAR* socketName();   // the EOS P2P socket of B20, separate from the engine's net driver
+    static constexpr uint8 channel = 97;   // B20's packets are read on this channel only
+
+    // ---- the room (EOS lobby attributes) ----
+    /** Everything in FS_RoomInfo but the room id, as text. No password, hash or secret is in FS_RoomInfo (acceptance 3). */
+    static void roomToAttributes(const FS_RoomInfo& info, TMap<FString, FString>& attributes);
+    /** False when a key is missing or a value does not parse: not an Awaken room of this layout. */
+    static bool attributesToRoom(const TMap<FString, FString>& attributes, FS_RoomInfo& info);
+    static TArray<FString> attributeKeys();
+    /** B20 3.2. Open: everyone. Locked: only a friend of the host (on Steam or Epic). Hidden: never in a list, only by link. */
+    static bool isListedFor(E_SessionVisibility visibility, const FString& hostId, const TSet<FString>& localFriendIds);
+    /** The EOS lobby permission level as its number (EOS_ELobbyPermissionLevel): 0 PUBLICADVERTISED, 2 INVITEONLY.
+     *  Locked is advertised too, and isListedFor hides it from non-friends: JOINVIAPRESENCE only reaches Epic friends, never Steam ones. */
+    static int32 lobbyPermissionFor(E_SessionVisibility visibility);
+
+    // ---- which transport (Step 22) ----
+    /** Pure. why is the text the log prints. */
+    static E_SessionTransportPick chooseTransport(bool hasConfiguredClass, bool configuredIsEos, bool eosCompiledIn, bool eosReady, FString& why);
+};
+
+/** Puts packets back together, one message in flight per sender. Packets of one sender arrive in order (EOS reliable ordered). */
+class THEAWAKEN_API FSessionWireAssembler{
+public:
+    /** True when this packet completed a message: kind and payload are then set. A bad packet is dropped, and so is that sender's unfinished message. */
+    bool addPacket(const FString& senderKey, const uint8* data, int32 size, E_SessionWireKind& kind, FString& payload);
+    void forgetSender(const FString& senderKey);
+    void reset();
+    int32 getPendingCount() const{
+        return partials.Num();
+    }
+
+    /** Senders with an unfinished message at the same time. A new sender past this is dropped. */
+    static constexpr int32 maxPendingSenders = 64;
+
+private:
+    struct FPartial{
+        E_SessionWireKind kind = E_SessionWireKind::None;
+        uint16 messageId = 0;
+        uint8 count = 0;
+        uint8 nextIndex = 0;
+        TArray<uint8> bytes;
+    };
+    TMap<FString, FPartial> partials;
+};
+```
+
+### X.4 `SessionHeldLifeBook.h`
+
+```cpp
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/Object.h"
+#include "CheckpointRespawnFramework/01Structs/S_CheckpointRespawnFramework.h"
+#include "CheckpointRespawnFramework/03Interfaces/BPI_AwayDeathResolver.h"
+#include "SessionHeldLifeBook.generated.h"
+
+class APlayerState;
+
+// K34: one away player's life state, kept by Doc B20 next to Save's held character (R13 3.3) for the length of the hold.
+USTRUCT()
+struct THEAWAKEN_API FS_HeldLifeEntry{
+    GENERATED_BODY()
+
+    // UCheckpointSubsystem::captureHeldLifeState at the leave (B02 CP9.6).
+    UPROPERTY() FS_HeldLifeState lifeState;
+    // The kept pawn's outcome while the player was away (IBPI_AwayDeathResolver::storeAwayOutcome): bled out, or revived.
+    UPROPERTY() bool hasOutcome = false;
+    UPROPERTY() FS_PendingAwayDeath outcome;
+    // Real time, the same rule as Save's held state (awayHoldSeconds). An expired entry is never applied.
+    UPROPERTY() double expiresAtRealTime = 0.0;
+};
+
+// K34 / CD16: Doc B20's half of the held life state. B20 owns one of these and registers it as B02's IBPI_AwayDeathResolver.
+// Leave: noteLeave stores the captured life state. Away: the kept Downed pawn reports its outcome here. Return (after B06's
+// player restore): applyOnReturn hands the outcome to resolveReturnedPlayer, or the held state to restoreHeldLifeState.
+// Keys are B20 slot ids (USessionHandshakeSubsystem::normalizePeerId); outcome identities are normalized on the way in.
+UCLASS()
+class THEAWAKEN_API USessionHeldLifeBook : public UObject, public IBPI_AwayDeathResolver{
+    GENERATED_BODY()
+
+public:
+    /** Host. At the leave, once Save stored the held character. Replaces an older entry of the same id. */
+    void noteLeave(const FString& id, const FS_HeldLifeState& lifeState, double holdSeconds);
+    /** Host. After B06 restored the returning player (P6). True when a held life state or an away outcome was applied. The entry goes either way. */
+    bool applyOnReturn(const FString& id, APlayerState* player);
+    /** The hold ended without a return (expired, or an Away player removed or banned). A bled-out outcome is not lost: it becomes a pending
+     *  death, saved with the world, and applied when the player next returns (K34 gap, decision 2026-12-11). Any other entry is dropped. */
+    void endHold(const FString& id);
+    /** Drops the entry only (Start Again, a leave without a hold). A pending death stays. */
+    void forget(const FString& id);
+    void reset();
+
+    // ---- pending deaths (a bleed-out whose hold ran out). Saved in FS_SessionSaveRecord. ----
+    TArray<FS_PendingAwayDeath> getPendingDeaths() const;
+    /** Host, world restore (B20 restore step 2b): replaces the pending deaths with the file's. */
+    void setPendingDeaths(const TArray<FS_PendingAwayDeath>& deaths);
+    /** Start Again: the world and its bags start over, so no old death is applied. */
+    void clearPendingDeaths();
+    bool hasPendingDeath(const FString& id) const;
+
+    bool isHeld(const FString& id) const;
+    const FS_HeldLifeEntry* find(const FString& id) const;
+
+    // IBPI_AwayDeathResolver (B02 CD16)
+    virtual void storeAwayOutcome_Implementation(const FS_PendingAwayDeath& outcome) override;
+    // The held inventory is a Character snapshot inside Save's held state, which B20 cannot edit: false, so B02 detaches the bag
+    // on the return, from the restored inventory, at the stored death spot (the contract's documented fallback).
+    // Not built on purpose (decision 2026-12-11): a bag made now would exist twice once the hold runs out, because the player then
+    // returns from the previous Character file, which still holds it. endHold keeps the death pending instead.
+    virtual bool detachHeldBag_Implementation(const FString& playerIdentity, FVector location) override;
+
+private:
+    void purgeExpired();
+    // A held entry whose hold ended: keeps its bled-out outcome as a pending death.
+    void promoteOutcome(const FString& id, const FS_HeldLifeEntry& entry);
+
+    UPROPERTY() TMap<FString, FS_HeldLifeEntry> entries;
+    // By B20 slot id (normalized). The outcome is never a revive (a revive after the hold changes nothing on the return).
+    UPROPERTY() TMap<FString, FS_PendingAwayDeath> pendingDeaths;
+};
+```
+
+### X.5 `EosSessionTransport.h`
+
+```cpp
+#pragma once
+#include "CoreMinimal.h"
+#include "SessionLobbyFramework/SessionTransport.h"
+#include "EosSessionTransport.generated.h"
+
+struct FEosSessionTransportState;
+
+/** Step 22. USessionTransport over EOS: one EOS lobby per server (create, find, join, leave, kick, invite) and B20's own P2P
+ *  socket for the claim, the verdict, the start signal and the room-ended reason (conflict 4). It runs on the EOS platform and the
+ *  EOS Connect player that OnlineSubsystemEOS created for K11 (AwakenEosAuth): no second platform, no second login.
+ *
+ *  Visibility (B20 3.2, acceptance 5): Open and Locked lobbies are advertised, Hidden ones are invite only and joined by id (the
+ *  link). A Locked lobby is listed only to a friend of its host, and the host's door refuses a non-friend (NotFriend).
+ *
+ *  Without the EOS SDK (EOSShared off) or without a signed-in EOS player, every function fails closed like the base class.
+ *  Callbacks are raised on the game thread. The log category is LogAwakenEosTransport. Needs two real PCs to test (Step 22 check). */
+UCLASS()
+class THEAWAKEN_API UEosSessionTransport : public USessionTransport{
+    GENERATED_BODY()
+
+public:
+    // ---- host ----
+    virtual void createRoom(const FS_RoomInfo& info, TFunction<void(bool ok, const FString& roomId)> onDone) override;
+    virtual void updateRoom(const FS_RoomInfo& info) override;
+    virtual void closeRoom(const FGameplayTag& reason) override;
+    virtual void kickFromRoom(const FString& peerId, const FGameplayTag& reason) override;
+    virtual bool isFriendOfHost(const FString& peerId) const override;
+    virtual void getRoomMembers(TArray<FS_PlayerSlot>& members) const override;
+    virtual void signalStart(const FString& connectAddress) override;
+    virtual void sendVerdict(const FString& sourceKey, const FS_JoinVerdictPacket& verdict) override;
+    virtual FString getVerifiedRemoteId(const FString& sourceKey) const override;
+    virtual void sendInvite(const FString& peerId) override;
+    virtual FString getHostConnectAddress() const override;
+
+    // ---- guest ----
+    virtual void findRooms(TFunction<void(const TArray<FS_RoomInfo>& rooms)> onDone) override;
+    virtual void joinRoom(const FString& roomId, TFunction<void(bool ok, const FGameplayTag& failReason)> onDone) override;
+    virtual void leaveRoom() override;
+    virtual void sendClaim(const FS_JoinClaim& claim) override;
+
+    virtual void PostInitProperties() override;
+    virtual void BeginDestroy() override;
+
+    /** True when this build has the EOS SDK, OnlineSubsystemEOS's platform is running and a player is signed in to EOS Connect. The subsystem chooses this transport only then. */
+    static bool isEosReady();
+
+private:
+    /** Starts the EOS side on first use (the player signs in after the game instance starts). Null when EOS is not usable. */
+    FEosSessionTransportState* getState();
+
+    /** Step 22: a game started by an invitation link (awaken://join/ROOMID/SECRET on the command line) raises onLinkOpened once. */
+    bool checkCommandLineLink(float deltaTime);
+
+    TSharedPtr<FEosSessionTransportState> state;
+};
+```

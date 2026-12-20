@@ -98,6 +98,12 @@ EDataValidationResult UDA_BlueprintDefinition::IsDataValid(FDataValidationContex
     if(blueprintId.IsNone()){
         fail(TEXT("blueprintId is empty (Doc02 19.8)."));
     }
+    if(tierNumber < 1){
+        fail(TEXT("tierNumber must be 1 or higher (tablet tiers, T-1)."));
+    }
+    if(!tabletCategoryTag.IsValid()){
+        fail(TEXT("a blueprint needs tabletCategoryTag: the tablet has no other way to place it in a category (T-2)."));
+    }
     if(steps.Num() == 0 || getSlotCount() == 0){
         fail(TEXT("a blueprint needs at least one step with one slot (3.9)."));
     }

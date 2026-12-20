@@ -14,6 +14,7 @@ UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_Blood);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_Death);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_WeaponBroke);
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_Shot);
+UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_Swing);   // R03 v1.4: a melee swing, so other machines can play it (the owner plays its own)
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_ArrowLaunched);   // D9: every machine draws its own arrow from this
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Combat_ArrowBroken);     // D9: a broken arrow shown for a short time, locally
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(T_Cosmetic_Event_Craft_Started);

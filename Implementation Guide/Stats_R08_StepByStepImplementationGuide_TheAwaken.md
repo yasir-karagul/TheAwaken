@@ -23,6 +23,13 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 | `UStatsArmorSink` (new, `StatsFramework/StatsArmorSink.h`) | The real `IBPI_ArmorStatsSink`: writes the worn armor total to `AggregatedArmor` (`UStatsLibrary::applyArmorAggregate`, host only). `UEquipmentServices` registers it instead of its stub. Display only. Tests `Awaken.Stats.StaminaMultiplierClamp`, `Awaken.Stats.ArmorAggregate`. | K16, SIM-TEST-003 |
 
 ---
+**AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** Optimization decision D4 (card FIX-16, OPT-STA-001) changed replication, and the code grew in four places this guide does not describe. What changed in this guide, and nothing else:
+
+1. **Health and stamina replicate to their owner only (`COND_OwnerOnly`).** That means `currentHP`, `maxHP`, `currentStamina`, `maxStamina` (the two stamina multipliers already were owner only). Spec R08 7 said "to everyone"; it is amended to match the code. No widget shows another player's stats. Life state (alive, downed, dead) is a separate value in the life component and still goes to everyone. If a later screen shows a teammate's health, send a coarse byte for it instead of turning the attribute back to `COND_None`.
+2. **The survival meter component is found once (FIX-19)** instead of with `FindComponentByClass` on every health or stamina write.
+3. **The low-health tag is settled before `Stats.HPChanged` goes out (SIM-CAM-001).** Before, the host and offline camera effect was one change late.
+4. **Not changed:** the attribute set, the accessors, the health-loss refusal, regeneration, the messages, the data asset.
+5. **Not yet written into this guide** (the code has them): `UVitalsSaveParticipant` (health, stamina, stats and timed effects are saved, restore row `P5b`, K9), the real armor sink (`StatsArmorSink`, K16), `StatsTests` (the first automated tests of this framework, SIM-TEST-003) and the `GE_Modify*` effects. Read those files for them until this guide is extended.
 
 ## Implementation status (Oct 25, 2026)
 
@@ -153,7 +160,7 @@ Doc R08 owns current and maximum health, current and maximum stamina (with regen
    - `incomingHP`: a meta attribute that is never replicated and always read back to 0. It is the "one meta-attribute" through which health goes down (R03 3.7 step 6).
    - `staminaDrainMultiplier` and `staminaRegenMultiplier`, base value 1.0. R08 3.3 and B03 3.3 say Fatigue multiplies the stamina drain "on Stamina's existing drain calculation", and B03 3.2 says hunger and thirst tiers reduce regeneration, but no spec says where either multiplier lives (gap 9).
 3. Write the accessors by hand in camelCase (`getCurrentHP()`, `setCurrentHP()`) instead of the GAS accessor macro. The macro would generate `GetcurrentHP()`, which breaks Doc02 20.1. Doc02 20.5 permits macro-generated names, so this is a style choice; confirm it with the designer.
-4. Replication follows R08 7: health and stamina (current and max) replicate to every client (`COND_None`). The multipliers replicate to the owner only, because the owning client needs them to predict stamina costs. `aggregatedArmor` is not replicated: Combat reads it on the authority. R08 does not say; this is PROPOSED.
+4. Replication (amended Dec 18, 2026, D4): health and stamina (current and max) **and** the multipliers replicate to the owner only (`COND_OwnerOnly`). The owner needs the multipliers to predict stamina costs; nobody else needs any of these values. `aggregatedArmor` is not replicated: Combat reads it on the authority. R08 does not say; this is PROPOSED.
 5. Create `DA_CoreVitalsDefinition` (name PROPOSED), a data asset for the base values: `maxHP` (100), `maxStamina`, `staminaRegenPerSecond`, `healthRegenPerSecond`, `regenTickSeconds`, and the percentages `naturalRegenCapPercent` (50), `hungryThirstyRegenCapPercent` (30), `bloodRegenCapPercent` (20), `lowHealthPercent` (20). The rates are data (R08 3.5); the percentages are the designer-confirmed values and stay data too (Doc00 2.7).
 6. At world creation, health and stamina start full (R08, Index A106 S3-F15).
 
@@ -215,10 +222,11 @@ public:
 
 void UAS_CoreVitals::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, currentHP, COND_None, REPNOTIFY_Always);
-    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, maxHP, COND_None, REPNOTIFY_Always);
-    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, currentStamina, COND_None, REPNOTIFY_Always);
-    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, maxStamina, COND_None, REPNOTIFY_Always);
+    // D4 (FIX-16, OPT-STA-001): health and stamina go to their owner only. Life state is a separate value and still goes to everyone.
+    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, currentHP, COND_OwnerOnly, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, maxHP, COND_OwnerOnly, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, currentStamina, COND_OwnerOnly, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, maxStamina, COND_OwnerOnly, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, staminaDrainMultiplier, COND_OwnerOnly, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UAS_CoreVitals, staminaRegenMultiplier, COND_OwnerOnly, REPNOTIFY_Always);
 }

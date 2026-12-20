@@ -6,10 +6,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "BuildingFramework/Tests/BuildingTestWorld.h"
+#include "BuildingFramework/BPC_BuildComponent.h"
 #include "BuildingFramework/BuildingCatalogSubsystem.h"
 #include "BuildingFramework/BuildingLightPieceActor.h"
 #include "BuildingFramework/BuildingPieceActor.h"
 #include "BuildingFramework/BuildingSubsystem.h"
+#include "BuildingFramework/DA_BlueprintDefinition.h"
 #include "BuildingFramework/DA_BuildingPieceDefinition.h"
 #include "BuildingFramework/UBuildingSettings.h"
 #include "BuildingFramework/02Tags/T_BuildingFramework.h"
@@ -24,12 +26,27 @@
 
 // A blueprint tag that exists only for these tests.
 UE_DEFINE_GAMEPLAY_TAG_STATIC(T_Test_Building_Unlock, "Progression.Blueprint.Building.AutomationTest");
+UE_DEFINE_GAMEPLAY_TAG_STATIC(T_Test_Building_UnlockTierTwo, "Progression.Blueprint.Building.AutomationTestTierTwo");
 
 namespace BuildingSpecHelpers{
     // The guide's standard pieces: a Ground foundation 300 x 300 x 40 and a Freeform wall 300 x 20 x 250 (origin at the bottom).
     void addStandardPieces(FBuildingTestWorld& test, bool withCost){
         test.addPiece(TEXT("Foundation"), true, FVector(150.0f, 150.0f, 20.0f), 10.0f, 0.0f, withCost ? TArray<FS_BuildMaterialCost>{FS_BuildMaterialCost{TEXT("Stick"), 4}} : TArray<FS_BuildMaterialCost>());
         test.addPiece(TEXT("Wall"), false, FVector(150.0f, 10.0f, 125.0f), 20.0f, 20.0f, withCost ? TArray<FS_BuildMaterialCost>{FS_BuildMaterialCost{TEXT("Stick"), 3}} : TArray<FS_BuildMaterialCost>());
+    }
+
+    // A box piece with its tier fields set BEFORE it is registered (the catalog reads them at registration).
+    UDA_BuildingPieceDefinition* addTierPiece(FBuildingTestWorld& test, FName pieceId, FName familyId, int32 tierNumber, const FGameplayTag& unlockTag){
+        UDA_BuildingPieceDefinition* piece = NewObject<UDA_BuildingPieceDefinition>(test.catalog);
+        piece->pieceId = pieceId;
+        piece->familyId = familyId;
+        piece->tierNumber = tierNumber;
+        piece->requiredBlueprintTag = unlockTag;
+        piece->attachmentMethod = E_AttachmentMethod::Ground;
+        piece->supportBounds = FBox(FVector(-50.0f, -50.0f, 0.0f), FVector(50.0f, 50.0f, 100.0f));
+        piece->autoSupportBounds = false;
+        test.catalog->registerPiece(piece);
+        return piece;
     }
 
     UInventoryData* bagOf(AInventoryTestPlayerState* player){
@@ -313,6 +330,101 @@ void FBuildingSpec::Define(){
             test.building->clearAll();
             test.building->restoreFromSnapshot(unknown);
             TestTrue(TEXT("the unknown piece is skipped"), test.building->getPieceCount() < 2);
+        });
+    });
+
+    // ---- Tablet families and tiers (Section 3.4, Step 12; Doc B17 v5, PROPOSED T-1) ----
+    Describe("Families and tiers (tablet)", [this](){
+        It("groups tiers under one family id, lowest tier first, and gives a plain piece its own family", [this](){
+            FBuildingTestWorld test;
+            // Registered out of order on purpose: the catalog sorts.
+            addTierPiece(test, TEXT("Shelter_II"), TEXT("Shelter"), 2, FGameplayTag());
+            addTierPiece(test, TEXT("Shelter_I"), TEXT("Shelter"), 1, FGameplayTag());
+            addTierPiece(test, TEXT("Plain"), NAME_None, 1, FGameplayTag());
+            const TArray<FS_BuildTierRef> tiers = test.catalog->getFamilyTiers(TEXT("Shelter"));
+            TestEqual(TEXT("two tiers in the family"), tiers.Num(), 2);
+            if(tiers.Num() == 2){
+                TestEqual(TEXT("lowest tier first"), tiers[0].definitionId, FName(TEXT("Shelter_I")));
+                TestEqual(TEXT("then tier two"), tiers[1].definitionId, FName(TEXT("Shelter_II")));
+            }
+            TestEqual(TEXT("a plain piece is its own family, tier 1"), test.catalog->getFamilyTiers(TEXT("Plain")).Num(), 1);
+            TestEqual(TEXT("two families"), test.catalog->getAllFamilyIds().Num(), 2);
+            TestEqual(TEXT("no tier problem"), test.catalog->getTierProblems().Num(), 0);
+        });
+
+        It("reports a repeated tier number and a family that mixes pieces and blueprints", [this](){
+            FBuildingTestWorld test;
+            addTierPiece(test, TEXT("Hut_A"), TEXT("Hut"), 1, FGameplayTag());
+            addTierPiece(test, TEXT("Hut_B"), TEXT("Hut"), 1, FGameplayTag());
+            TestEqual(TEXT("both at tier 1: one problem"), test.catalog->getTierProblems().Num(), 1);
+            UDA_BlueprintDefinition* blueprint = NewObject<UDA_BlueprintDefinition>(test.catalog);
+            blueprint->blueprintId = TEXT("Hut_Blueprint");
+            blueprint->familyId = TEXT("Hut");
+            blueprint->tierNumber = 3;
+            test.catalog->registerBlueprint(blueprint);
+            TestEqual(TEXT("a blueprint in a piece family: a second problem"), test.catalog->getTierProblems().Num(), 2);
+            test.catalog->resetForTest();
+            TestEqual(TEXT("resetForTest clears the problems"), test.catalog->getTierProblems().Num(), 0);
+            TestEqual(TEXT("resetForTest clears the families"), test.catalog->getAllFamilyIds().Num(), 0);
+        });
+
+        It("never returns a locked tier, and drops a family with no unlocked tier", [this](){
+            FBuildingTestWorld test;
+            AInventoryTestPlayerState* player = test.makeBuilder(FVector(0.0f, -400.0f, 100.0f));
+            UDA_BuildingPieceDefinition* tierOne = addTierPiece(test, TEXT("Wall_I"), TEXT("WallFamily"), 1, T_Test_Building_Unlock);
+            addTierPiece(test, TEXT("Wall_II"), TEXT("WallFamily"), 2, T_Test_Building_UnlockTierTwo);
+            UBPC_BuildComponent* builder = NewObject<UBPC_BuildComponent>(player);
+            TestEqual(TEXT("nothing unlocked: no tier"), builder->getUnlockedTiers(TEXT("WallFamily")).Num(), 0);
+            TestEqual(TEXT("nothing unlocked: no family"), builder->getBuildableFamilies().Num(), 0);
+            test.progression->unlockedTags.AddTag(T_Test_Building_UnlockTierTwo);
+            const TArray<FS_BuildTierRef> onlyTwo = builder->getUnlockedTiers(TEXT("WallFamily"));
+            TestEqual(TEXT("only tier II unlocked: one entry"), onlyTwo.Num(), 1);
+            if(onlyTwo.Num() == 1){
+                TestEqual(TEXT("and it is tier II, tier I stays hidden"), onlyTwo[0].tierNumber, 2);
+            }
+            test.progression->unlockedTags.AddTag(T_Test_Building_Unlock);
+            TestEqual(TEXT("both unlocked: two entries"), builder->getUnlockedTiers(TEXT("WallFamily")).Num(), 2);
+            TestEqual(TEXT("the family is now listed"), builder->getBuildableFamilies().Num(), 1);
+            tierOne->manuallyBuildable = false;
+            TestEqual(TEXT("a slot-only piece is never a tier the player can pick"), builder->getUnlockedTiers(TEXT("WallFamily")).Num(), 1);
+        });
+
+        It("reads the live definition: a tag set after registration still locks the tier", [this](){
+            FBuildingTestWorld test;
+            AInventoryTestPlayerState* player = test.makeBuilder(FVector(0.0f, -400.0f, 100.0f));
+            addTierPiece(test, TEXT("Gate_I"), TEXT("GateFamily"), 1, FGameplayTag());
+            UDA_BuildingPieceDefinition* tierTwo = addTierPiece(test, TEXT("Gate_II"), TEXT("GateFamily"), 2, FGameplayTag());
+            tierTwo->requiredBlueprintTag = T_Test_Building_UnlockTierTwo;   // after registration: the copy in the tier ref is now stale
+            UBPC_BuildComponent* builder = NewObject<UBPC_BuildComponent>(player);
+            TestEqual(TEXT("tier II is locked although its tag was set after registering"), builder->getUnlockedTiers(TEXT("GateFamily")).Num(), 1);
+            test.progression->unlockedTags.AddTag(T_Test_Building_UnlockTierTwo);
+            TestEqual(TEXT("unlocked: both tiers"), builder->getUnlockedTiers(TEXT("GateFamily")).Num(), 2);
+        });
+
+        It("applies the same rules to blueprint families", [this](){
+            FBuildingTestWorld test;
+            AInventoryTestPlayerState* player = test.makeBuilder(FVector(0.0f, -400.0f, 100.0f));
+            UDA_BlueprintDefinition* tierOne = NewObject<UDA_BlueprintDefinition>(test.catalog);
+            tierOne->blueprintId = TEXT("Hut_I");
+            tierOne->familyId = TEXT("HutFamily");
+            tierOne->tierNumber = 1;
+            test.catalog->registerBlueprint(tierOne);
+            UDA_BlueprintDefinition* tierTwo = NewObject<UDA_BlueprintDefinition>(test.catalog);
+            tierTwo->blueprintId = TEXT("Hut_II");
+            tierTwo->familyId = TEXT("HutFamily");
+            tierTwo->tierNumber = 2;
+            test.catalog->registerBlueprint(tierTwo);
+            tierTwo->requiredBlueprintTag = T_Test_Building_UnlockTierTwo;   // set after registration, like the piece test
+            UBPC_BuildComponent* builder = NewObject<UBPC_BuildComponent>(player);
+            const TArray<FS_BuildTierRef> first = builder->getUnlockedTiers(TEXT("HutFamily"));
+            TestEqual(TEXT("one blueprint tier while tier II is locked"), first.Num(), 1);
+            if(first.Num() == 1){
+                TestTrue(TEXT("flagged as a blueprint"), first[0].isBlueprint);
+                TestEqual(TEXT("and it is tier I"), first[0].definitionId, FName(TEXT("Hut_I")));
+            }
+            test.progression->unlockedTags.AddTag(T_Test_Building_UnlockTierTwo);
+            TestEqual(TEXT("two after the unlock"), builder->getUnlockedTiers(TEXT("HutFamily")).Num(), 2);
+            TestTrue(TEXT("the family is buildable"), builder->getBuildableFamilies().Contains(FName(TEXT("HutFamily"))));
         });
     });
 }

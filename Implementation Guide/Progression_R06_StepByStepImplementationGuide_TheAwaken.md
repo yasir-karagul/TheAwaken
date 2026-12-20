@@ -1,5 +1,7 @@
 # Progression Framework — Implementation Guide (UE 5.8)
 
+> **AMENDED Dec 2026 for the field tablet (Doc B17 v5).** Two points. (1) **Start Again is removed from the UI**, so the "Start Again by the host" row of the seeding table is **dormant**: keep `seedNewWorld`'s rule for a new WorldID, but no menu reaches it now. (2) **Unlocking is per definition** (one `requiredBlueprintTag` each, Doc B01). The tablet's tiers are separate definitions with their own tags (B01, option A), so unlocking a building does not unlock its higher tiers; each tier needs its own `Progression.Blueprint.*` tag. If the designer wants a building and tier I to arrive together, they share one tag. No code in this guide changes.
+
 Oct 15, 2026
 
 **Amended Oct 17, 2026, after review.** Every change is listed, with old and new text, in `Progression_Guide_Change_Report.md`. Two new PROPOSED decisions (14, 15) and two new open items (15, 16) were added. **Second amendment, Oct 17, 2026:** a Peaceful world now gets unlocks that were added after release (PROPOSED decision 16, Step 9.1), and the Start Again row of Step 8.1 and open items 5, 6 and 15 were updated. Every change of the second amendment is in `Progression_Guide_Change_Report_2.md`.
@@ -958,7 +960,7 @@ if(progression != nullptr){
 | New game | B06 §3.4 steps 2 and 6 | Call `seedNewWorld` after the difficulty is applied (the snippet above). |
 | Continue of a slot that was never saved | B06 §3.4 steps 5 and 6, B13 §3.5 | The same call: it starts exactly as a new game. |
 | Reload after a death in a slot that was never saved | B06 §3.5 | The same call: the death restarts at the opening state. |
-| Start Again by the host, or in single player | B17 §3.15 | The world returns to its starting state under a new WorldID, and the difficulty and the Peaceful options stay (B17 §3.15, B20 §3.12). B20 §3.12 calls the logic "a new path in Doc B06 (PROPOSED)", so it is B06's to write. The path must give the new world a **new GameState** and call `seedNewWorld` on it. That also reapplies the Peaceful grant, because the Peaceful options survive. If the GameState survived instead, `seedNewWorld` would refuse (it is already seeded) and the old unlocks would stay, and this guide builds no reset because R06 has no revoke (open item 6). |
+| **Dormant (Dec 2026: Start Again is removed from the UI).** Start Again by the host, or in single player | B17 §3.15 | The world returns to its starting state under a new WorldID, and the difficulty and the Peaceful options stay (B17 §3.15, B20 §3.12). B20 §3.12 calls the logic "a new path in Doc B06 (PROPOSED)", so it is B06's to write. The path must give the new world a **new GameState** and call `seedNewWorld` on it. That also reapplies the Peaceful grant, because the Peaceful options survive. If the GameState survived instead, `seedNewWorld` would refuse (it is already seeded) and the old unlocks would stay, and this guide builds no reset because R06 has no revoke (open item 6). |
 | A World file with no `Progression` record | B06 §3.6 step 12 | Save restores only what the file holds: the built `USaveSubsystem::restoreWorldParticipant` returns Ok without calling the participant when the file has no snapshot for the key. After step 12, and before `onWorldRestoreFinished`, call `seedNewWorld` when `isReady()` is still false (the snippet below). |
 
 ```cpp

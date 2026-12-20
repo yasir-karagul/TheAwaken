@@ -24,6 +24,8 @@ public:
     /** The id the platform itself vouches for on this connection. Empty when the transport cannot say (Null). EOS: the remote product user id. */
     virtual FString getVerifiedRemoteId(const FString& sourceKey) const;
     virtual void sendInvite(const FString& peerId);
+    /** Step 20b (tablet). Host. The friends that are online now, from both platform lists. Fills out; an empty array when it cannot say. */
+    virtual void getOnlineFriends(TArray<FS_FriendEntry>& out) const;
     virtual FString getHostConnectAddress() const;
 
     // ---- guest ----

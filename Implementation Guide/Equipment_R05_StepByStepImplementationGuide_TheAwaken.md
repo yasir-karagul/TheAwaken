@@ -63,7 +63,7 @@ R05 is a short spec and leaves several mechanics open. These are the choices I m
 | E9 | Old clothes when the new ones come from the bag | Returned to the bag through `grantOrDrop`, so if that type is at its limit they drop at the player's feet | Doc02 §19.5: a full bag means the item drops, never disappears |
 | E10 | Taking clothes off without putting others on | **Not offered.** A character always wears something (R01 3.8), and the default clothes are not an item | No rule describes it; adding it later is one small command |
 | E11 | A piece breaking on the host | The host raises `Equipment.ArmorBroken` (server only) **and** `Equipment.ArmorUnequipped` (local), clients raise `ArmorUnequipped` from replicated state | Clients cannot hear a server-only message; the mesh must disappear on every machine |
-| E12 | Fresh character / Start Again | `resetForNewCharacter()` clears the stack and returns to default clothes. Whoever calls R01's `startNewCharacter` calls it too | R01's function cannot know about R05 |
+| E12 | Fresh character / Start Again (dormant since Dec 2026; the system-given character path still applies) | `resetForNewCharacter()` clears the stack and returns to default clothes. Whoever calls R01's `startNewCharacter` calls it too | R01's function cannot know about R05 |
 | E13 | Saved armor of a player whom Doc B06 leaves Bagless at join (the "world bag wins" case, R13 §3.6) | `discardWornArmor()` for B06 to call | The real pieces are in the bag record; the copies in the old Character file must not come back |
 
 ---

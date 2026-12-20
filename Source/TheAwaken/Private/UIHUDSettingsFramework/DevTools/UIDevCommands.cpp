@@ -107,7 +107,7 @@ static void runLife(const TArray<FString>& args, UWorld* world){
     UE_LOG(LogAwakenUI, Log, TEXT("[%s] Awaken.UI.Life %s -> %d screens open"), *getUIRoleName(world), *state, manager->getOpenScreenCount());
 }
 
-// health 70 100, stamina 20 100, hunger 2, thirst 1, armor 1 0.5
+// health 70 100, stamina 20 100, hunger 38 2 (value, tier), thirst 62, armor 1 0.5
 static void runFeed(const TArray<FString>& args, UWorld* world){
     ULocalUIManager* manager = getLocalManager(world);
     UHUDRootWidget* hud = (manager != nullptr) ? manager->getHudRoot() : nullptr;
@@ -124,9 +124,11 @@ static void runFeed(const TArray<FString>& args, UWorld* world){
     }else if(element == TEXT("stamina")){
         hud->feedNumbers(T_UI_HUD_Stamina, first, second);
     }else if(element == TEXT("hunger")){
-        hud->feedTier(T_UI_HUD_Hunger, FMath::RoundToInt(first));
+        hud->feedNumbers(T_UI_HUD_Hunger, first, 100.0f);
+        hud->feedTier(T_UI_HUD_Hunger, (args.Num() > 2) ? FMath::RoundToInt(second) : 0);
     }else if(element == TEXT("thirst")){
-        hud->feedTier(T_UI_HUD_Thirst, FMath::RoundToInt(first));
+        hud->feedNumbers(T_UI_HUD_Thirst, first, 100.0f);
+        hud->feedTier(T_UI_HUD_Thirst, (args.Num() > 2) ? FMath::RoundToInt(second) : 0);
     }else if(element == TEXT("armor")){
         hud->feedArmor(first > 0.5f, second);
     }else{
@@ -221,7 +223,7 @@ static void runBreak(const TArray<FString>& args, UWorld* world){
     }
 
     FGameplayTag refusal;
-    manager->openScreen(T_UI_Screen_Pause, FGuid(), refusal);
+    manager->openTabletPage(E_TabletPage::Settings);
     manager->openScreen(T_UI_Screen_Bag, FGuid(), refusal);
     manager->openScreen(T_UI_Screen_ChatEntry, FGuid(), refusal);
     manager->setIncapacitated(true);
@@ -253,7 +255,7 @@ static void runBreak(const TArray<FString>& args, UWorld* world){
 
 static FAutoConsoleCommandWithWorldAndArgs openScreenCommand(
     TEXT("Awaken.UI.OpenScreen"),
-    TEXT("Opens a screen by tag. Example: Awaken.UI.OpenScreen UI.Screen.Pause"),
+    TEXT("Opens a screen by tag. Example: Awaken.UI.OpenScreen UI.Screen.Tablet (opens on the page last shown; the B, M and Esc keys choose the page)"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&runOpenScreen));
 
 static FAutoConsoleCommandWithWorldAndArgs closeScreenCommand(
@@ -278,7 +280,7 @@ static FAutoConsoleCommandWithWorldAndArgs lifeCommand(
 
 static FAutoConsoleCommandWithWorldAndArgs feedCommand(
     TEXT("Awaken.UI.Feed"),
-    TEXT("Feeds a HUD element: health 70 100, stamina 20 100, hunger 2, thirst 1, armor 1 0.5."),
+    TEXT("Feeds a HUD element: health 70 100, stamina 20 100, hunger 38 2 (value, then tier), thirst 62, armor 1 0.5."),
     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&runFeed));
 
 static FAutoConsoleCommandWithWorldAndArgs showHudCommand(

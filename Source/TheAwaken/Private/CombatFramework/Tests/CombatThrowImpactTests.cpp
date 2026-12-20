@@ -50,6 +50,17 @@ bool FCombatThrowImpactTest::RunTest(const FString& parameters){
     TestTrue(TEXT("and lost one use"), FMath::IsNearlyEqual(knifeEntry.state.durability, 1.0f));
     TestFalse(TEXT("its last use breaks it: it does not land"), combat->applyThrowImpact_Implementation(target, nullptr, knifeEntry, 0.0f, target->GetActorLocation()));
     TestTrue(TEXT("a missing target lands without a hit"), combat->applyThrowImpact_Implementation(nullptr, nullptr, stoneEntry, 15.0f, FVector::ZeroVector));
+
+    // R03 v1.4 (OI-14): a bomb explodes where it lands, hurts the target through the blast, and is spent.
+    UDA_ItemDefinition* bomb = fixture.addHeavy(TEXT("ThrowBomb"), 1, 5.0f);
+    bomb->explosionRadius = 300.0f;
+    bomb->explosionDamage = 40.0f;
+    FS_InventoryEntry bombEntry;
+    bombEntry.itemId = bomb->itemId;
+    bombEntry.totalQuantity = 1;
+    const float beforeBlast = vitals->getCurrentHP();
+    TestFalse(TEXT("a bomb is spent: it does not land as a loose item"), combat->applyThrowImpact_Implementation(target, nullptr, bombEntry, 0.0f, target->GetActorLocation()));
+    TestTrue(TEXT("and its blast hurt the target"), vitals->getCurrentHP() < beforeBlast);
     return true;
 }
 

@@ -76,6 +76,15 @@ public:
     FString getSelectedSlotName() const{
         return selectedSlotName;
     }
+    /** GUIDE CHOICE, PROPOSED (designer, 2026-12-15): the choices made on W_NewGameSetup for a co-op start. The lobby's Start Server hands them to
+     *  USessionSubsystem::startServer; the offline path does not use them (it calls startNewGame directly). Not saved, not replicated. */
+    UFUNCTION(BlueprintCallable, Category = "GameFlow") void setPendingNewGameSettings(const FS_NewGameSettings& settings){
+        pendingNewGameSettings = settings;
+    }
+    UFUNCTION(BlueprintPure, Category = "GameFlow")
+    FS_NewGameSettings getPendingNewGameSettings() const{
+        return pendingNewGameSettings;
+    }
     bool isLoadAborted() const{
         return loadAborted;
     }
@@ -152,6 +161,7 @@ private:
     FS_ActiveSlotInfo activeSlot;
     FString selectedSlotName;
     FS_NewGameSettings newGameSettings;
+    FS_NewGameSettings pendingNewGameSettings;   // see setPendingNewGameSettings
     FString newGameSettingsSlot;   // the slot newGameSettings belong to (decision D3)
     bool loadIsReload = false;
     bool worldRestoreDone = false;

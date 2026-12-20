@@ -7,6 +7,7 @@
 #include "DA_BlueprintDefinition.generated.h"
 
 class UStaticMesh;
+class UTexture2D;
 
 // B01 9.2: a prebuilt structure (a house). Built in a fixed order into fixed positions (3.9). PrimaryAssetId = BuildingBlueprint:<blueprintId>.
 UCLASS(BlueprintType)
@@ -25,6 +26,14 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FName blueprintId;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FText displayName;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity", meta = (Categories = "Progression.Blueprint")) FGameplayTag requiredBlueprintTag;
+    // PROPOSED T-1: see UDA_BuildingPieceDefinition. A tier of a blueprint family is another blueprint (Wooden Shelter tier II is its own asset with its own tag).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FName familyId;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity", meta = (ClampMin = "1")) int32 tierNumber = 1;
+    // PROPOSED T-2: required for a blueprint (a blueprint has no piece category). Data check in BU3.5.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") FGameplayTag tabletCategoryTag;
+    // PROPOSED T-3: tablet pictures. Both optional.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") TSoftObjectPtr<UTexture2D> thumbnail;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") TSoftObjectPtr<UTexture2D> technicalDrawing;
     // The full-structure preview (3.8).
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look") TSoftObjectPtr<UStaticMesh> previewMesh;
     // Box the whole finished structure occupies, relative to the site. Used for the site's own overlap test.
@@ -41,6 +50,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Line", meta = (EditCondition = "isLine")) FIntPoint lineEndSlotB = FIntPoint(0, 1);
 
     int32 getSlotCount() const;
+    // The family this blueprint belongs to (empty familyId = its own family).
+    FName getFamilyId() const{
+        return familyId.IsNone() ? blueprintId : familyId;
+    }
     const FS_BlueprintSlot* findSlot(int32 stepIndex, int32 slotIndex) const;
     // Everything the finished structure needs, summed per item (the widget of 3.11 subtracts what was deposited).
     TArray<FS_BuildMaterialCost> getTotalMaterials() const;

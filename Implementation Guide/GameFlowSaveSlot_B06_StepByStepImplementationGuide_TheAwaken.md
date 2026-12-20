@@ -6,6 +6,19 @@
 **Reference code:** `TheAwaken.zip` (compiled and built successfully). Every API this guide calls was read from that code, not assumed.
 **Code style:** Doc02 section 20 (camelCase, no `b` prefix, `){` on the same line, `}` alone on its line, `}else{` joined). Names Unreal forces (`Initialize`, `Deinitialize`, `StartPlay`, `_Implementation`, `GetNetMode`, and so on) are used exactly as Unreal defines them (Doc02 20.5).
 
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** What changed in this guide, and nothing else:
+> 1. **Step 6 is rewritten.** The cover is built (B16): `showCover`, `openCoverGate` and `failCover` call the loading screen, B06 listens to the four `Loading.*` messages, and the load completes on `Loading.Finished` (SIM-LOAD-001, SIM-LOAD-002). All `TODO_B16` notes are closed.
+> 2. **The restore order is the code's.** World rows `2b` (server password and ban list), `5` (enemy zones), `5b` (spawn records), `6` (buildings), `7` (processing), `9` (trees), `10` (NPC records), `11b` (carried items, K23) and `12b` (**seen dialogue, SIM-SAVE-004**) now have participants. Player rows `P5a` (survival), `P5b` (**vitals, K9**) and `P5e` (**opening scene done, SIM-SAVE-004**) are real. The two blocks in Step 9 are the code's. `Awaken.GameFlow.CheckParticipants` proves the order both ways.
+> 3. **A new character starts in `restorePlayer`.** A player with no saved character (no file, or a refused file the host chose to replace) is a new character (K5). `restorePlayer` resets the life state (`resetForNewCharacter`), calls `UBFL_InventoryBag::startNewCharacter` (bag and starting kit) and `UEquipmentComponent::resetForNewCharacter`, and only on that path, so a load never wipes a bag.
+> 4. **Guest join and leaving (Doc B20 Step 12 and 16).** `beginGuestJoin`, `completeGuestJoin` and `leaveAsGuest` are the guest's three commands (a guest never loads a slot). `returnToMainMenu(leaveAnyway)` and `canReturnToMainMenu` let the host leave while saves are pending.
+> 5. **New Game settings.** `setPendingNewGameSettings` and `newGameSettingsSlot` carry the New Game screen's choices to the lobby (Doc B17 D-126).
+> 6. **`ToMenu` refuses without a menu level** (SIM-FLOW-001) instead of saying "accepted" and staying in the live world.
+> 7. **`Awaken.GameFlow.Unstick` is built** (it was PROPOSED in the Step 11 note): host or standalone only; nearest Save Point, else the game start; it skips the saved-position rung.
+> 8. **Not changed:** the states, the tags, the settings, decisions D1 to D12 of this guide, the safe-spot rule (D9) and the failure rules (D4).
+> 9. Not yet written into this guide (read the code): `GameFlowSafeSpot` additions, the `Awaken.GameFlow.ContinueAsNewCharacter` and `CheckParticipants` commands' latest wording, and the guest-side tests.
+
+> **AMENDED Dec 2026 for the field tablet (Doc B17 v5).** (1) The "pause menu" is now the Settings page of the field tablet; its Exit entry still calls `returnToMainMenu()` with no save and no warning (3.9), and single player still pauses only while that page is open. (2) **Start Again is removed from the game's menus** and **Restart Checkpoint was proposed and dropped**. B06 never built a Start Again path, so no code here changes; only the sentence about the sealed pocket (Step 11) and two comments. (3) **Open decision for the designer: a player sealed into a pocket now has no way out.** See the note in Step 11.
+
 ### What changed in v2 (from the review of v1)
 
 I checked each point of the review against `TheAwaken.zip` and the B16, B22 and Doc02 specs before changing anything. All of them held.
@@ -78,13 +91,13 @@ The code that is already there, and that B06 is built on:
 | `ASavePoint` (hold to save, B06 3.8) | **Done** (the actor), with `placementOrder` for the tie rule | `SaveFramework/SavePoint.h` |
 | Session Handshake identity (B05, P1) | **Done.** The identity is on the PlayerState before `Super::PostLogin` | `AwakenGameMode.cpp` |
 
-What B06 depends on that is **not built yet** (the folders are empty or stubs). The guide wires B06 so that each of these is a **one-line change later**, and every such place is marked `TODO_<framework>`:
+What B06 depends on that is **not built yet** (amended Dec 18: B16, B02, B03, B07, B08, B10, B12, B14, B20 and the rest of this list are now built; see the banner at the top) (the folders are empty or stubs). The guide wires B06 so that each of these is a **one-line change later**, and every such place is marked `TODO_<framework>`:
 
 | Missing | Why B06 needs it | How this guide handles it |
 |---|---|---|
 | Loading Screen, **B16** (empty) | Cover screen, gates, engine hand-off | One small adapter inside B06 (Step 6). Today it only logs. |
 | UI / HUD / Settings, **B17** (empty) | The slot-selection widget, the confirmation of Delete, the "try again / delete / new game" choice | B06 exposes the commands the widget calls (Step 5). No widget code here. |
-| Session Lobby, **B20** (empty) | Host co-op travel, guest join, host handover, pause menu | Single-player and local-host flow only. Marked `TODO_B20`. |
+| Session Lobby, **B20** (empty) | Host co-op travel, guest join, host handover, the Exit entry of the tablet's Settings page (was: pause menu) | Single-player and local-host flow only. Marked `TODO_B20`. |
 | Checkpoint & Respawn, **B02** (stub) | Calls `requestReloadCurrentSlot()` on single-player death; game-start checkpoint | The entry point exists (Step 5); a dev command stands in for the caller (Dev Tools and Testing). |
 | Building, **B01** (stub) | Buildings (World step 6), Save Points as data records | World step 6 of the order table is a `TODO_B01` row. The Save Point search reads loaded `ASavePoint` actors for now. |
 | Survival Tick **B03**, Stats **R08** timed effects (stubs) | Player step P5 (meters, blood, stats, effects) | `TODO_B03` rows in the player order table. |
@@ -510,8 +523,17 @@ public:
     UFUNCTION(BlueprintCallable, Category = "GameFlow") FS_GameFlowResult requestReloadCurrentSlot();
     /** 3.1: called only after the confirmation of Doc B17 that names the slot. B06 cannot check that the confirmation happened. */
     UFUNCTION(BlueprintCallable, Category = "GameFlow") FS_GameFlowResult deleteSlot(const FString& slotName);
-    /** Decision D6, not in 4.1. Quit to the Main Menu from the pause menu. No warning about unsaved progress (3.9, Index A50). */
-    UFUNCTION(BlueprintCallable, Category = "GameFlow") FS_GameFlowResult returnToMainMenu();
+    /** Decision D6, not in 4.1. Quit to the Main Menu from the Exit entry of the tablet's Settings page (was: the pause menu). No warning about unsaved progress (3.9, Index A50). */
+    UFUNCTION(BlueprintCallable, Category = "GameFlow") FS_GameFlowResult returnToMainMenu(bool leaveAnyway = false);
+    /** Doc B20 Step 16. Invalid tag = the host or offline player may leave now. Otherwise the refusal: NotAuthority, Busy, or Save.FailReason.SaveInProgress. Changes nothing. */
+    FGameplayTag canReturnToMainMenu(bool leaveAnyway) const;
+    // ---- Doc B20 Step 12: the guest's side of a join. A guest never loads a slot, so it has its own three commands. ----
+    /** The guest's join is going to travel: MainMenu to Loading. The cover (B16, reason JoinSession) is shown by the session. */
+    FS_GameFlowResult beginGuestJoin();
+    /** B16's Loading.Finished for the JoinSession cover arrived: Loading to InGame, then GameFlow.ReadyForGameplay on this machine. */
+    void completeGuestJoin();
+    /** The guest leaves (by choice, kicked, or the host ended the session): Loading, then the Main Menu level. No cover (B16 3.7 hides the switch). */
+    FS_GameFlowResult leaveAsGuest();
     /** Decision D6. The Main Menu GameMode calls it from BeginPlay: the menu level is up, the state is MainMenu. */
     UFUNCTION(BlueprintCallable, Category = "GameFlow") void notifyMainMenuReady();
     /** Decision D7. The host's choice for a Character file that failed its check: start this player as a new character. Valid for the next load only.
@@ -553,7 +575,7 @@ public:
     void failLoad(const FGameplayTag& reason, bool reopenMenu);
 
     // ---- Called by the loading screen (Doc B16 3.2) ----
-    /** The cover is fully gone. Doc B16's OnLoadingFinished event calls this (TODO_B16). Sets InGame and raises ReadyForGameplay (decision D12). */
+    /** The cover is fully gone. Doc B16's `Loading.Finished` message calls this (SIM-LOAD-001). Sets InGame and raises ReadyForGameplay (decision D12). */
     void onCoverGone();
 
 #if !UE_BUILD_SHIPPING
@@ -574,7 +596,7 @@ private:
     void setState(E_GameFlowState newState);
     void addTrace(const FString& entry);
 
-    // ---- The cover of Doc B16 (TODO_B16). One small adapter, so B16 is a one-file change later (Step 6). ----
+    // ---- The cover of Doc B16 (SIM-LOAD-001/002). One small adapter around ULoadingScreenSubsystem (Step 6). ----
     void showCover(const TCHAR* reasonTag);
     void openCoverGate(const TCHAR* gateTag);
     void failCover(const FGameplayTag& reason);
@@ -917,31 +939,143 @@ void UGameFlowSubsystem::chooseNewCharacterForRefusedFile(){
 
 ---
 
-## Step 6. The cover adapter (Doc B16, not built yet)
+## Step 6. The cover adapter (Doc B16, built; rewritten Dec 18, 2026 from the code)
 
-B16 (`ULoadingScreenSubsystem`) does not exist in the project. B06 needs three things from it: put the cover up, open a gate, show an error. Put them in **three tiny functions** inside B06 so that, when B16 is built, this is the only place that changes. The tags `Loading.Reason.*` and `Loading.Gate.*` are owned by B16, so B06 passes them as text and does not declare them.
+B16 (`ULoadingScreenSubsystem`) exists now, and this step was rewritten to the code as it is in the project (SIM-LOAD-001, SIM-LOAD-002). The three small functions are no longer stubs: `showCover` calls `showLoading`, `openCoverGate` calls `openGate`, `failCover` calls `failLoading`. B06 also **listens** to B16's four messages (`Loading.Finished`, `Loading.Failed`, `Loading.RetryRequested`, `Loading.ReturnToMenuRequested`) and completes the load on `Loading.Finished` instead of calling `onCoverGone` itself. With no loading screen (a dedicated server, or a reason with no cover) B06 completes at once, as before. The `TODO_B16` markers in the earlier steps are all closed.
+
+`Private/GameFlowSaveSlotFramework/GameFlowSubsystem.cpp`, the cover section:
 
 ```cpp
-// ---- The cover (Doc B16): TODO_B16 ------------------------------------------------------------------------------------
-// B16 is not built. These three functions only log. When ULoadingScreenSubsystem exists, replace the bodies with:
-//   showCover:     loadingScreen->showLoading(FGameplayTag::RequestGameplayTag(FName(reasonTag)));
-//   openCoverGate: loadingScreen->openGate(FGameplayTag::RequestGameplayTag(FName(gateTag)));
-//   failCover:     loadingScreen->failLoading(<reason tag of the load>, reason);
-// and bind B16's OnLoadingFinished event (B16 3.2) to UGameFlowSubsystem::onCoverGone (decision D12). Until then tryCompleteLoad calls onCoverGone itself.
+// ---- The cover (Doc B16, SIM-LOAD-001/002) ---------------------------------------------------------------------------------
+// B06 shows B16's cover for its own loads, opens the gates it owns (SaveRestored, PawnReady, CharacterRestored) and completes the load on
+// Loading.Finished. With no loading screen (a dedicated server, or a reason with no cover) B06 completes at once, as before.
+
+ULoadingScreenSubsystem* UGameFlowSubsystem::getLoading() const{
+    UGameInstance* gameInstance = GetGameInstance();
+    return gameInstance != nullptr ? gameInstance->GetSubsystem<ULoadingScreenSubsystem>() : nullptr;
+}
 
 void UGameFlowSubsystem::showCover(const TCHAR* reasonTag){
-    UE_LOG(LogAwakenGameFlow, Log, TEXT("Cover up (%s). B16 is not built: nothing is shown."), reasonTag);
+    coverReason = FGameplayTag::RequestGameplayTag(FName(reasonTag), false);
+    coverFinished = false;
+    coverShown = false;
+    if(ULoadingScreenSubsystem* loading = getLoading()){
+        loading->showLoading(coverReason);
+        coverShown = loading->isLoading();
+    }
+    UE_LOG(LogAwakenGameFlow, Log, TEXT("Cover up (%s)%s."), reasonTag, coverShown ? TEXT("") : TEXT(": no cover for this reason, the load completes on its own"));
 }
 
 void UGameFlowSubsystem::openCoverGate(const TCHAR* gateTag){
     UE_LOG(LogAwakenGameFlow, Log, TEXT("Gate open: %s"), gateTag);
     addTrace(FString::Printf(TEXT("Gate:%s"), gateTag));
+    if(coverShown){
+        if(ULoadingScreenSubsystem* loading = getLoading()){
+            loading->openGate(FGameplayTag::RequestGameplayTag(FName(gateTag), false));
+        }
+    }
 }
 
 void UGameFlowSubsystem::failCover(const FGameplayTag& reason){
     UE_LOG(LogAwakenGameFlow, Log, TEXT("Cover error: %s"), *reason.ToString());
+    ULoadingScreenSubsystem* loading = coverShown ? getLoading() : nullptr;
+    // B16's own failure (a gate timeout) reaches failLoad through onLoadingFailed: the dialogue is already up, so it is not raised twice.
+    if(loading != nullptr && loading->isLoading() && loading->getState().phase != E_LoadingPhase::Failed){
+        loading->failLoading(coverReason, reason);
+    }
+}
+
+void UGameFlowSubsystem::registerLoadingListeners(){
+    UGameplayMessageSubsystem* messages = getMessages();
+    if(messages == nullptr){
+        return;
+    }
+    // Game instance scope on both sides: the router and this subsystem live as long as each other, so the object form is not needed.
+    const TWeakObjectPtr<UGameFlowSubsystem> weakThis(this);
+    loadingFinishedHandle = messages->RegisterListener<FS_LoadingMessage>(T_Loading_Finished, [weakThis](FGameplayTag, const FS_LoadingMessage&){
+        if(UGameFlowSubsystem* self = weakThis.Get()){ self->onLoadingFinished(); }
+    });
+    loadingFailedHandle = messages->RegisterListener<FS_LoadingMessage>(T_Loading_Failed, [weakThis](FGameplayTag, const FS_LoadingMessage& message){
+        if(UGameFlowSubsystem* self = weakThis.Get()){ self->onLoadingFailed(message.reason, message.failCode); }
+    });
+    loadingRetryHandle = messages->RegisterListener<FS_LoadingMessage>(T_Loading_RetryRequested, [weakThis](FGameplayTag, const FS_LoadingMessage& message){
+        if(UGameFlowSubsystem* self = weakThis.Get()){ self->onLoadingRetryRequested(message.reason); }
+    });
+    loadingReturnHandle = messages->RegisterListener<FS_LoadingMessage>(T_Loading_ReturnToMenuRequested, [weakThis](FGameplayTag, const FS_LoadingMessage& message){
+        if(UGameFlowSubsystem* self = weakThis.Get()){ self->onLoadingReturnToMenuRequested(message.reason); }
+    });
+}
+
+void UGameFlowSubsystem::unregisterLoadingListeners(){
+    loadingFinishedHandle.Unregister();
+    loadingFailedHandle.Unregister();
+    loadingRetryHandle.Unregister();
+    loadingReturnHandle.Unregister();
+}
+
+void UGameFlowSubsystem::onLoadingFinished(){
+    coverFinished = true;
+    if(state == E_GameFlowState::Loading && loadCompleteRaised && !loadAborted){
+        onCoverGone();
+    }
+}
+
+void UGameFlowSubsystem::onLoadingFailed(const FGameplayTag& reason, const FGameplayTag& failCode){
+    // B16 failed B06's own cover (a gate that never opened: SIM-LOAD-001 (c), a load that used to wait forever). B06 fails the load the
+    // normal way; B16's dialogue stays up and its two buttons come back here.
+    if(!coverShown || reason != coverReason || state != E_GameFlowState::Loading || loadAborted || loadCompleteRaised){
+        return;
+    }
+    failLoad(failCode.IsValid() ? failCode : T_GameFlow_FailReason_PlayerRestoreFailed.GetTag(), false);
+}
+
+void UGameFlowSubsystem::onLoadingRetryRequested(const FGameplayTag& reason){
+    // A guest's join is repeated through Doc B20, which has no retry entry yet: Try Again for a join goes back to the menu.
+    if(reason == T_Loading_Reason_JoinSession.GetTag() || retrySlotName.IsEmpty() || !isHostOrOffline()){
+        UE_LOG(LogAwakenGameFlow, Log, TEXT("Try Again for %s: nothing to repeat here, returning to the Main Menu."), *reason.ToString());
+        onLoadingReturnToMenuRequested(reason);
+        return;
+    }
+    const FString slot = retrySlotName;
+    retrySlotName.Reset();
+    if(state != E_GameFlowState::MainMenu){
+        setState(E_GameFlowState::MainMenu);   // failLoad left the flow ready for a new request; make sure of it
+    }
+    // Continue also covers a new game whose first load failed: a slot with no files continues as a new world (R13 3.8).
+    const FS_GameFlowResult result = continueGame(slot);
+    if(!result.success){
+        UE_LOG(LogAwakenGameFlow, Warning, TEXT("Try Again for slot '%s' was refused (%s): returning to the Main Menu."), *slot, *result.failReasonTag.ToString());
+        onLoadingReturnToMenuRequested(reason);
+    }
+}
+
+void UGameFlowSubsystem::onLoadingReturnToMenuRequested(const FGameplayTag& reason){
+    retrySlotName.Reset();
+    if(!isHostOrOffline()){
+        leaveAsGuest();   // Doc B20: a guest goes offline and opens the menu; B16's cover waits for the menu map
+        return;
+    }
+    if(USaveSubsystem* save = getSave()){
+        save->clearAllRestoreMarks();
+        save->unloadSlot();
+    }
+    activeSlot = FS_ActiveSlotInfo();
+    setState(E_GameFlowState::Loading);   // the menu GameMode calls notifyMainMenuReady
+    openMainMenuLevel();
 }
 ```
+
+What the new members mean (all in `GameFlowSubsystem.h`):
+
+| Member | What it is |
+| --- | --- |
+| `coverShown` | B16 accepted the cover: the load completes on `Loading.Finished`, not at once |
+| `coverFinished` | `Loading.Finished` arrived for the current cover |
+| `retrySlotName` | the slot of the last failed load, for B16's Try Again |
+| `registerLoadingListeners` / `unregisterLoadingListeners` | the four listeners, registered with a weak pointer (SIM-AI-001) |
+| `onLoadingFailed` | B16 failed B06's own cover (a gate that never opened): B06 fails the load the normal way and B16's dialogue stays up |
+| `onLoadingRetryRequested` | Try Again repeats `continueGame` for the same slot; a guest's join has no retry and goes back to the menu |
+| `onLoadingReturnToMenuRequested` | a host clears the restore marks, unloads the slot and opens the Main Menu; a guest calls `leaveAsGuest` |
 
 The gates B06 opens (B16 3.3), and where:
 
@@ -1145,7 +1279,7 @@ void UGameFlowSubsystem::tryCompleteLoad(){
     raiseLoadCompleted();   // 3.4 step 7: the cover may begin to lift. It carries usedBackup (D11)
     addTrace(TEXT("LoadCompleted"));
 
-    // TODO_B16: B16 lifts the cover when every gate for the reason is open, then its OnLoadingFinished event calls onCoverGone.
+    // B16 lifts the cover when every gate for the reason is open; its Loading.Finished message then calls onCoverGone (SIM-LOAD-001).
     // Nothing lifts a cover until B16 exists, so B06 calls it at once.
     onCoverGone();
 }
@@ -1242,17 +1376,20 @@ const TArray<FS_GameFlowRestoreStep>& FGameFlowRestoreOrder::world(){
     static const TArray<FS_GameFlowRestoreStep> order = [](){
         TArray<FS_GameFlowRestoreStep> rows;
         rows.Add(makeStep(TEXT("2"),  TEXT("Difficulty and Peaceful options (B13)"), TEXT("Difficulty")));   // before any system that reads difficulty
-        rows.Add(makeStep(TEXT("2b"), TEXT("Server password hash and ban list (B20)"), nullptr));   // TODO_B20
+        rows.Add(makeStep(TEXT("2b"), TEXT("Server password hash and ban list (B20)"), TEXT("Session")));   // Doc B20 G3
         rows.Add(makeStep(TEXT("3"),  TEXT("Time: clock, day count, season, Snowy flag (R12)"), TEXT("Time")));   // first simulation system: every later timer is an absolute time on this clock (Doc02 19.4)
         rows.Add(makeStep(TEXT("4"),  TEXT("Weather and water bodies (B14)"), TEXT("Weather")));
-        rows.Add(makeStep(TEXT("5"),  TEXT("Spawn records and enemy zones (R14, B12)"), nullptr));   // TODO_R14_B12: before any pawn spawns
-        rows.Add(makeStep(TEXT("6"),  TEXT("Buildings: registry, blueprint sites, one integrity pass (B01)"), nullptr));   // TODO_B01
-        rows.Add(makeStep(TEXT("7"),  TEXT("Processing jobs, soil plots, station stacks (B10)"), nullptr));   // TODO_B10
+        rows.Add(makeStep(TEXT("5"),  TEXT("Enemy zones (B12)"), TEXT("AI.Zones")));   // Doc B12 guide Step 23
+        rows.Add(makeStep(TEXT("5b"), TEXT("Spawn records and garrison timers (R14)"), TEXT("Spawn")));   // Doc R14 guide Step 17: records only, actors at WorldRestored
+        rows.Add(makeStep(TEXT("6"),  TEXT("Buildings: registry, blueprint sites, one integrity pass (B01)"), TEXT("Building")));   // Doc B01 guide BU13.4
+        rows.Add(makeStep(TEXT("7"),  TEXT("Processing jobs, soil plots, station stacks (B10)"), TEXT("Processing.World")));   // Doc B10: after Buildings (its stations are B01 pieces)
         rows.Add(makeStep(TEXT("8"),  TEXT("Container contents (R01); rope and slider lines (B09)"), TEXT("Inventory.World")));   // rope and slider lines: TODO_B09
-        rows.Add(makeStep(TEXT("9"),  TEXT("Trees: cut state and regrowth (B08)"), nullptr));   // TODO_B08
-        rows.Add(makeStep(TEXT("10"), TEXT("NPC records by NPCId (R16, B12, R14)"), nullptr));   // TODO_R16
+        rows.Add(makeStep(TEXT("9"),  TEXT("Trees: cut state and regrowth (B08)"), TEXT("Harvest.Trees")));   // Doc B08 HV10: after Time, so regrowth reads the restored clock
+        rows.Add(makeStep(TEXT("10"), TEXT("NPC records by NPCId (B12; R16, R14 read them)"), TEXT("AI.NPCs")));   // Doc B12 guide Step 23
         rows.Add(makeStep(TEXT("11"), TEXT("Bags lying in the world (B02, R01)"), nullptr, true));   // restoreWorldBags, needs Save's bag provider (TODO_B02)
-        rows.Add(makeStep(TEXT("12"), TEXT("Unlocked set and story progression (R06); seen dialogue (R11)"), TEXT("Progression")));   // seen dialogue: TODO_R11
+        rows.Add(makeStep(TEXT("11b"), TEXT("Carried items, back as loose items at the carriers' feet (B07, K23)"), TEXT("Carry")));   // after Time (spoil times) and Inventory
+        rows.Add(makeStep(TEXT("12"), TEXT("Unlocked set and story progression (R06)"), TEXT("Progression")));
+        rows.Add(makeStep(TEXT("12b"), TEXT("Seen dialogue (R11)"), TEXT("DialogueSeen")));   // SIM-SAVE-004: saved in every save, never restored before
         return rows;
     }();
     return order;
@@ -1313,10 +1450,11 @@ const TArray<FS_GameFlowRestoreStep>& FGameFlowRestoreOrder::player(){
         TArray<FS_GameFlowRestoreStep> rows;
         // R04-R08-IG15: timed effects and survival tier effects that lower the maximum stamina restore BEFORE the stats,
         // so a restored current value is clamped to the right maximum. The rest are not ordered (none reads another).
-        rows.Add(makeStep(TEXT("P5a"), TEXT("Timed effects and survival tier effects (B03, R04)"), nullptr));   // TODO_B03
-        rows.Add(makeStep(TEXT("P5b"), TEXT("Survival meters, blood, health, stamina, stats (B03, R08)"), nullptr));   // TODO_B03: R08 has the records, no participant yet
+        rows.Add(makeStep(TEXT("P5a"), TEXT("Survival meters, blood and survival tier effects (B03)"), TEXT("Survival.Character")));
+        rows.Add(makeStep(TEXT("P5b"), TEXT("Timed effects, health, stamina, stats (R04, R08)"), TEXT("Vitals.Character")));   // K9: UVitalsSaveParticipant
         rows.Add(makeStep(TEXT("P5c"), TEXT("Bag contents and hotbar bindings (R01)"), TEXT("Inventory.Character"), false, true));   // skipped when the world bag won (R13 3.6)
         rows.Add(makeStep(TEXT("P5d"), TEXT("Worn armor and clothes (R05)"), TEXT("Equipment.Character")));
+        rows.Add(makeStep(TEXT("P5e"), TEXT("Opening scene done (R17, B19 3.2)"), TEXT("Cinematic")));   // SIM-SAVE-004: saved in every save, never restored before
         return rows;
     }();
     return order;
@@ -1563,7 +1701,9 @@ R13 3.11: "One rule is built once and used by all of them" (a returning player, 
 2. Otherwise the **nearest Save Point in a straight line** from the saved position (a tie goes to the earliest placed). The player is placed *beside* it.
 3. Otherwise the **game-start location**. If that is blocked too, the nearest usable spot within `safeRestoreFallbackRadius`.
 
-No reachability check is run: a sealed pocket is accepted as rare and Start Again is the way out (designer-approved, option A). This is not an oversight; do not add one.
+No reachability check is run: a sealed pocket is accepted as rare (designer-approved, option A). This is not an oversight; do not add one.
+
+> **Dec 2026, OPEN (designer).** This paragraph used to end "and Start Again is the way out". Start Again is removed from the game's menus (Doc B17 v5) and Restart Checkpoint was dropped, so **a player sealed in a pocket currently has no way out.** The options: **(a)** a dev and support command only; **(b)** keep the Start Again code (R13 `startAgain()`, B20 Step 19, both dormant) and bring a button back later; **(c)** accept the risk, because this is a game with friends and a host can remove and re-invite a player. **Until the designer answers, build (a) only (PROPOSED):** a non-Shipping command `Awaken.GameFlow.Unstick` that runs the same `FGameFlowSafeSpot::resolve` as the restore, with `hasWanted` false (nearest Save Point, then the game-start location). It adds no player-facing feature and no reachability check.
 
 **`Public/GameFlowSaveSlotFramework/GameFlowSafeSpot.h`**
 
@@ -2104,7 +2244,7 @@ What is **not** done in this guide, and what blocks it. Every `TODO_` marker in 
 
 | Marker | Open work | Blocked by |
 |---|---|---|
-| `TODO_B16` | Replace the three cover functions (`showCover`, `openCoverGate`, `failCover`); bind B16's `OnLoadingFinished` to `onCoverGone` and delete the direct call in `tryCompleteLoad` (D12); show the one-time "previous save was loaded" notice when `LoadCompleted.usedBackup` is true (D11); B16 opens `MapLoaded`, `GroundReady`, `WorldStateReceived`, `SleepSkipDone`; the gates B06 opens today only log | B16 |
+| `TODO_B16` | **Closed (Dec 18, 2026).** The cover functions call B16 and B06 completes on `Loading.Finished`. Still open: the one-time "previous save was loaded" notice when `LoadCompleted.usedBackup` is true (D11) is B16/B17's to show. |
 | `TODO_B17` | The slot screen and its confirmations; listening to `GameFlow.LoadFailed` for the "try again / delete / new game" choice; the host's choice dialogue for a refused Character file, which calls `chooseNewCharacterForRefusedFile()` (D7) | B17 |
 | `TODO_B20` | Host co-op travel (the `?listen` open options); a guest raising `GameFlow.WorldRestored` where `Loading.Gate.WorldStateReceived` opens; host handover (a new slot name, never an overwrite); the "cancel leave / leave anyway" choice when saves are pending; the kick reason on the join screen; World step 2b (password hash and ban list) | B20 |
 | `TODO_B02` | B02 calls `requestReloadCurrentSlot()` on single-player death; the game-start location becomes B02's Game-Start checkpoint (today: the PlayerStart); a `rejectWaterAndLava` flag on the safe-spot helper for respawn and bag drop; `setBagProvider` (nobody registers a bag provider yet, so World step 11 has nothing to restore) | B02 |
@@ -2361,7 +2501,7 @@ namespace{
             logResult(TEXT("DeleteSlot"), gameFlow->deleteSlot(args[0]));
         }));
 
-    // Awaken.GameFlow.ToMenu: the pause menu's Quit to Main Menu. No save, no warning (3.9).
+    // Awaken.GameFlow.ToMenu: the Settings page's exit entry, Quit to Main Menu. No save, no warning (3.9).
     FAutoConsoleCommandWithWorldAndArgs toMenuCommand(
         TEXT("Awaken.GameFlow.ToMenu"),
         TEXT("Awaken.GameFlow.ToMenu: quit to the Main Menu without saving."),

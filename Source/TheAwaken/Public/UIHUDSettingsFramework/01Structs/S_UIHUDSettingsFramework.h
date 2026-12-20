@@ -17,6 +17,8 @@
 // (Doc02 11): gameplay frameworks still use only Gameplay Messages.
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FD_UITopScreenChanged, FGameplayTag, topScreenTag);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FD_UIInputModeChanged, E_UIInputMode, newMode);
+// v5, PROPOSED: the tablet widget follows the page the manager stores (Step 5.5, 10.11). Raised on open and on every page change.
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FD_UITabletPageChanged, E_TabletPage, newPage);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FD_UINoticeShown, FText, lineText);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FD_UINoticeCleared);
 

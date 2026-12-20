@@ -4,6 +4,12 @@ Nov 16, 2026 · @mohammad
 
 The Cinematic framework is a thin scene player. Its seven scaffold files are empty, so this guide writes them in 10 steps, plus one new relay component, wires the Camera framework, which is already waiting for the scene messages, and ends with the Dev Tools and Testing section that Doc B22 3.10 asks for.
 
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** What changed in this guide, and nothing else:
+> 1. **The protection tag uses two calls, not one (decision 7).** UE 5.8 has no `AddReplicatedLooseGameplayTag`, so `setProtection` adds `AddLooseGameplayTag` (the host's gates read it) and `AddMinimalReplicationGameplayTag` (it reaches the clients; the Ability System is in Mixed mode), and removes both. Every add still has exactly one remove. The old call would not have compiled.
+> 2. **A teardown guard (`tearingDown`).** `UCinematicSubsystem::Deinitialize` sets it first. While it is true the subsystem raises no scene message, sends no `clientStopScene`, reports nothing to the host and retries no waiting request: the router and the controllers may already be gone (the same rule as SIM-CARRY-001).
+> 3. **Not changed:** the records, the end causes, the opening-scene rule, the confirmation and safety timers, the relay.
+> 4. Not yet written into this guide (read the file): the `scenePlainArgs` helper of `CinematicCheatCommands.cpp`.
+
 ## Where the project stands
 
 The Cinematic folders are scaffolded but every file in them is 0 bytes, so nothing about this framework is written yet. The code that already exists is what the framework plugs into.
@@ -47,7 +53,7 @@ Rows 4, 6, 7 and 10 were revised after a review of the first draft. Seven more w
 - **17.** `stopScene` takes the player, because one host serves several players. R17 4 writes `StopScene()` with no argument.
 
 * **18.** A scene that fails to play on the player's machine reports a failure, and the host closes the record with the cause `PlaybackFailed`. A failed scene never sets `OpeningSceneDone`, so the opening scene plays again. Before, every failure reported a normal end, and a client that could not play the opening scene was marked as having seen it.
-* **19.** The code that creates a new character sets `OpeningSceneDone` back to false. The PlayerState outlives a character: a guest's Start Again gives a new character in the same world (Doc B20 3.12), so the flag would stay true and the opening scene would not replay. R17 section 6 owes one sentence for this.
+* **19.** (Dec 2026: Start Again is removed from the UI, so the rule below now matters only for a new guest and a system-given character.) The code that creates a new character sets `OpeningSceneDone` back to false. The PlayerState outlives a character: a guest's Start Again gives a new character in the same world (Doc B20 3.12), so the flag would stay true and the opening scene would not replay. R17 section 6 owes one sentence for this.
 * **20.** The relay passes the controller, not the PlayerState. A joining client may not have its PlayerState yet, so the player's-machine half waits for it with a short retry and reports a failure if it never arrives.
 * **21.** The host safety clock starts when the player's machine confirms it is playing, not when the host opens the record. Until then a longer start limit runs, and a record that never gets the confirmation closes with `StartTimeout`, which does not set `OpeningSceneDone`. An end report is refused before the confirmation, and for a scene that is not skippable it is also refused when it arrives clearly before the scene length has passed.
 * **22.** When a scene starts for a player who is already registered for the group sleep, that player is dropped from the wait (R12: a player in a scene counts as awake). This is designer ruling A of the review.
@@ -665,6 +671,8 @@ private:
     void onSequenceFinished();
 
     bool localActive = false;
+    // True from the start of Deinitialize (SIM-CARRY-001 pattern). A world being torn down raises no message and sends no call (the router and the controllers may already be gone).
+    bool tearingDown = false;
     bool localLocked = false;
     int32 playerStateAttempts = 0;
     FGameplayTag localSceneTag;
@@ -751,6 +759,7 @@ bool UCinematicSubsystem::ShouldCreateSubsystem(UObject* outer) const{
 }
 
 void UCinematicSubsystem::Deinitialize(){
+    tearingDown = true;
     clearAllRecords();
     clearLocalState();
     Super::Deinitialize();
@@ -821,6 +830,9 @@ void UCinematicSubsystem::collectSceneActors(const FGameplayTag& sceneTag, TArra
 }
 
 void UCinematicSubsystem::raiseSceneMessage(const FGameplayTag& channel, const FGameplayTag& sceneTag, const FGameplayTag& sourceTag, const TArray<TWeakObjectPtr<AActor>>& actors, APlayerState* player) const{
+    if(tearingDown){
+        return;   // the router may already be gone (SIM-CARRY-001 pattern)
+    }
     FS_CinematicSceneMessage message;
     message.sceneTag = sceneTag;
     message.sourceTag = sourceTag;
@@ -906,7 +918,7 @@ bool UCinematicSubsystem::isAnyActorInScene(const TArray<TWeakObjectPtr<AActor>>
     return false;
 }
 
-// Decision 7. A replicated, counted loose tag: every add is matched by exactly one remove, because only openRecord adds and only closeRecord removes.
+// Decision 7. A loose tag plus the minimal replication tag (amended Dec 18: 5.8 has no replicated loose tag call). Every add is matched by exactly one remove, because only openRecord adds and only closeRecord removes.
 // Returns true when the tag was added, so closeRecord knows whether there is anything to remove.
 bool UCinematicSubsystem::setProtection(APlayerState* player, bool on){
     UAbilitySystemComponent* abilitySystem = getAbilitySystem(player);
@@ -914,10 +926,14 @@ bool UCinematicSubsystem::setProtection(APlayerState* player, bool on){
         UE_LOG(LogAwakenCinematic, Warning, TEXT("[%s] no Ability System Component for %s: the scene gives no damage protection"), *roleName(), player != nullptr ? *player->GetPlayerName() : TEXT("null"));
         return false;
     }
+    // UE 5.8 has no (Add|Remove)ReplicatedLooseGameplayTag. Same pattern as the low-health tag in VitalsRegenComponent: the loose tag is the host's
+    // state and the minimal replication tag carries it to the clients (the Ability System is in Mixed mode). Every add still has exactly one remove.
     if(on){
-        abilitySystem->AddReplicatedLooseGameplayTag(T_Player_State_Incapacitated);
+        abilitySystem->AddLooseGameplayTag(T_Player_State_Incapacitated);
+        abilitySystem->AddMinimalReplicationGameplayTag(T_Player_State_Incapacitated);
     }else{
-        abilitySystem->RemoveReplicatedLooseGameplayTag(T_Player_State_Incapacitated);
+        abilitySystem->RemoveLooseGameplayTag(T_Player_State_Incapacitated);
+        abilitySystem->RemoveMinimalReplicationGameplayTag(T_Player_State_Incapacitated);
     }
     return true;
 }
@@ -969,14 +985,16 @@ void UCinematicSubsystem::closeRecord(APlayerState* player, E_CinematicEndCause 
     }
     // The player's machine may still be playing in every case except the three where it already ended or is gone (Doc R17 3.2 d, decision 18).
     const bool machineAlreadyEnded = cause == E_CinematicEndCause::ClientReport || cause == E_CinematicEndCause::PlaybackFailed || cause == E_CinematicEndCause::PlayerLeft;
-    if(!machineAlreadyEnded){
+    if(!machineAlreadyEnded && !tearingDown){
         if(UCinematicRelayComponent* relay = getRelay(player)){
             relay->clientStopScene();
         }
     }
     UE_LOG(LogAwakenCinematic, Log, TEXT("[%s] scene %s closed for %s after %.1f s, cause %d"), *roleName(), *closed.sceneTag.ToString(), player != nullptr ? *player->GetPlayerName() : TEXT("null"), FPlatformTime::Seconds() - closed.startRealSeconds, static_cast<int32>(cause));
     // Any closing record can free a waiting request of another player (a shared NPC, decision 10), so every waiting request is tried.
-    retryAllPending();
+    if(!tearingDown){
+        retryAllPending();
+    }
 }
 
 void UCinematicSubsystem::onSafetyLimit(TWeakObjectPtr<APlayerState> player){
@@ -1304,7 +1322,7 @@ void UCinematicSubsystem::finishLocalScene(E_CinematicEndCause cause){
     }
     // Only a normal end and a failure are reported. A stop the host asked for, a cleared state and a teardown are not.
     const bool failed = cause == E_CinematicEndCause::PlaybackFailed;
-    const bool reportToHost = failed || cause == E_CinematicEndCause::ClientReport;
+    const bool reportToHost = !tearingDown && (failed || cause == E_CinematicEndCause::ClientReport);
     // Copy what the end message needs, then clear the state, so nothing a listener does can see a half-ended scene.
     const FGameplayTag sceneTag = localSceneTag;
     const FGameplayTag sourceTag = localSourceTag;
@@ -1818,7 +1836,7 @@ These names and signatures are written from memory of the 5.x API. Open the head
 - `UPrimaryDataAsset::GetPrimaryAssetId` and the `PrimaryAssetTypesToScan` key in `DefaultGame.ini`
 
 * That a mapping in a higher-priority mapping context takes the same key away from lower ones when its Input Action has `bConsumeInput` on. The whole input lock of decision 6 rests on this
-* `UAbilitySystemComponent::AddReplicatedLooseGameplayTag` and `RemoveReplicatedLooseGameplayTag`: authority only, and that two adds (a scene plus Downed) need two removes
+* `UAbilitySystemComponent::AddLooseGameplayTag` with `AddMinimalReplicationGameplayTag` (and the two `Remove` twins): authority only, and that two adds (a scene plus Downed) need two removes. (Amended Dec 18: 5.8 has no `AddReplicatedLooseGameplayTag`.)
 * `FEditorLoadMap`, `FStartPIECommand`, `FEndPlayMapCommand`, `FWaitLatentCommand`, `DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER` and `AutomationCommon::GetAnyGameWorld` (the headers `Tests/AutomationEditorCommon.h` and `Tests/AutomationCommon.h`), used by the tier 2 test
 * `APawn::IsLocallyControlled` on the host's copy of a guest's pawn
 

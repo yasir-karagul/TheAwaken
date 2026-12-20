@@ -1,5 +1,7 @@
 # Dev Tools & Testing Framework: Implementation Guide
 
+> **AMENDED Dec 2026 for the field tablet.** New dev commands and tests from other guides join the milestone table (5.2): `Session.ResetLink` (B20 Step 21) is added to M4. The tablet's own tests `Awaken.UI.TabletPages` and `Awaken.UI.TabletVariants` live in Doc B17 v5 (test table, tests 9 and 9b), and the family and tier data checks run inside `Awaken.Build.Validate` (Doc B01 BU3.5). `Awaken.UI.StartAgainWhileDowned` and the Start Again two-player check are retired (Start Again is removed from the UI). B22's own rules do not change.
+
 Nov 26, 2026 · @silver
 
 Build the B22 toolbox in nine phases: module and build guard, logging, command core, debug views, starter commands, test framework, two-player rig, scenarios and dev menu, then rollout to every framework. Each phase ends with a check you can run. Section references in brackets, such as (B22 3.2), point to Doc B22 in the Framework v14 pack.
@@ -192,7 +194,7 @@ A client's Host command therefore always ends in a refusal, and the check is the
 | M1 Walk around | Time.Set, Time.SetDay, Time.SetSeason, Item.Give, Item.SpawnLoose, Item.ClearBag, Difficulty.Set, Player.Teleport, Save.WriteNow, Save.RoundTrip, Net.Emulate (phase 7) | R12, R01, B13, R07, R13, B06, B20 |
 | M2 Gather, craft, build | Build.CompleteBlueprint, Build.Collapse, Unlock.All, Unlock.Grant, Story.SetPart | B01, R06, B15 |
 | M3 Survive and fight | Time.SkipToMorning, Weather.Set, Player.God, Player.SetMeter, Player.SetStamina, Player.Heal, Player.Kill, Player.Down, Action.Grant, Action.Activate, Action.Cancel, Action.List, Stats.Dump, AI.KillZone, AI.Spawn, AI.Regarrison, AI.Freeze | R12, B14, R08, R03, R07, R04, B12, R14 |
-| M4 Together and death | Death.Force, Bag.DropHere, Bag.SetBagless, Session.SimulateLeave, Session.SimulateJoin (phase 7) | B02, R01, B20 |
+| M4 Together and death | Death.Force, Bag.DropHere, Bag.SetBagless, Session.SimulateLeave, Session.SimulateJoin (phase 7), Session.ResetLink | B02, R01, B20 |
 | M5 Presentation | Language.Set, Language.Pseudo, Cosmetic.Fire, Scene.Play, Loading.Show | R10, B21, R17, B16 |
 
 **5.3 Enforce the approved rules.** These are the designer-approved notes under 3.4 (Index A112):

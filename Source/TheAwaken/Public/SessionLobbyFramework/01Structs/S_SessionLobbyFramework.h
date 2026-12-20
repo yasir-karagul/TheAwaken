@@ -78,6 +78,18 @@ struct THEAWAKEN_API FS_PlayerSlot{
     TWeakObjectPtr<APlayerState> playerState;
 };
 
+/** Step 20b (tablet, PROPOSED). One row of the Server Friends Invite tab. The transport fills everything except isInServer. */
+USTRUCT(BlueprintType)
+struct THEAWAKEN_API FS_FriendEntry{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) FString peerId;        // the id sendInvite takes (EOS product user id)
+    UPROPERTY(BlueprintReadOnly) FString displayName;
+    UPROPERTY(BlueprintReadOnly) FName platformTag;     // Steam or Epic, for the small tag in the row
+    UPROPERTY(BlueprintReadOnly) E_FriendStatus status = E_FriendStatus::Online;
+    UPROPERTY(BlueprintReadOnly) bool isInServer = false;   // filled by USessionSubsystem, not by the transport
+};
+
 /** One entry of the server list and the data of the room (B20 3.3). No save data, never the password. */
 USTRUCT(BlueprintType)
 struct THEAWAKEN_API FS_RoomInfo{

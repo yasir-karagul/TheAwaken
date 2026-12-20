@@ -12,6 +12,20 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 
+// A Stream returns the river tag (B21).
+static FGameplayTag groundTagForWaterKind(E_WaterKind kind){
+    switch(kind){
+        case E_WaterKind::River:
+        case E_WaterKind::Stream:
+            return T_Environment_Ground_River.GetTag();
+        case E_WaterKind::Lake:
+            return T_Environment_Ground_Lake.GetTag();
+        case E_WaterKind::Sea:
+            return T_Environment_Ground_Sea.GetTag();
+    }
+    return FGameplayTag();
+}
+
 UWaterRegistrySubsystem* UWaterRegistrySubsystem::get(const UObject* worldContext){
     const UWorld* world = GEngine ? GEngine->GetWorldFromContextObject(worldContext, EGetWorldErrorMode::ReturnNull) : nullptr;
     return world ? world->GetSubsystem<UWaterRegistrySubsystem>() : nullptr;
@@ -148,6 +162,46 @@ bool UWaterRegistrySubsystem::isFreezing(const FVector& location) const{
 bool UWaterRegistrySubsystem::isFrozenWalkable(const FVector& location) const{
     const AAwakenWaterBody* body = findBodyAt(location);
     return body != nullptr && body->isIceSolidNow();
+}
+
+void UWaterRegistrySubsystem::sampleGroundTypes(const FVector& center, float halfExtentCm, int32 resolution, float northYawDegrees, TArray<FGameplayTag>& out) const{
+    out.Reset();
+    if(resolution < 1 || halfExtentCm <= 0.0f){
+        return;
+    }
+    out.SetNum(resolution * resolution);
+    const float step = (halfExtentCm * 2.0f) / resolution;
+    const bool turned = !FMath::IsNearlyZero(northYawDegrees);
+
+    // containsPoint rejects on the body's world bounds first, so a body far from the picture costs one box test per point.
+    for(int32 row = 0; row < resolution; row++){
+        for(int32 column = 0; column < resolution; column++){
+            // Offset from the centre on the picture: up is +forward, right is +right.
+            const float up = halfExtentCm - (row + 0.5f) * step;
+            const float right = -halfExtentCm + (column + 0.5f) * step;
+            FVector offset(up, right, 0.0f);
+            if(turned){
+                offset = offset.RotateAngleAxis(northYawDegrees, FVector::UpVector);
+            }
+            const float x = center.X + offset.X;
+            const float y = center.Y + offset.Y;
+
+            FGameplayTag tag;
+            bool inWater = false;
+            for(const TWeakObjectPtr<AAwakenWaterBody>& weakBody : bodies){
+                const AAwakenWaterBody* body = weakBody.Get();
+                if(body != nullptr && body->containsPoint(FVector(x, y, body->getSurfaceHeight() - 10.0f))){
+                    tag = groundTagForWaterKind(body->kind);
+                    inWater = true;
+                    break;
+                }
+            }
+            if(!inWater && groundMap != nullptr){
+                tag = groundMap->sampleAt(FVector(x, y, 0.0f));
+            }
+            out[row * resolution + column] = tag;
+        }
+    }
 }
 
 FGameplayTag UWaterRegistrySubsystem::getGroundTypeAt(const FVector& location) const{

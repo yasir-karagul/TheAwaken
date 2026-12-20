@@ -5,7 +5,9 @@
 
 #include "GameFlowSaveSlotFramework/GameFlowSubsystem.h"
 #include "GameFlowSaveSlotFramework/GameFlowRestoreOrder.h"
+#include "GameFlowSaveSlotFramework/GameFlowSafeSpot.h"
 #include "GameFlowSaveSlotFramework/02Tags/T_GameFlowSaveSlotFramework.h"
+#include "CheckpointRespawnFramework/CheckpointSubsystem.h"   // the game-start location, the same source as the P3 restore
 #include "DifficultyFramework/DifficultySubsystem.h"
 #include "DifficultyFramework/00Enums/E_DifficultyFramework.h"
 #include "ItemInventoryFramework/UInventoryRegistrySubsystem.h"
@@ -18,8 +20,10 @@
 #include "GameFramework/Actor.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/GameplayMessageSubsystem.h"
+#include "GameFramework/PawnMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
@@ -171,6 +175,63 @@ namespace{
             if(UGameFlowSubsystem* gameFlow = findGameFlow(world)){
                 logResult(TEXT("ToMenu"), gameFlow->returnToMainMenu());
             }
+        }));
+
+    // Awaken.GameFlow.Unstick: PROPOSED (Doc B06 Step 11 note, Dec 2026, open decision (a)). A dev and support command ONLY: it adds no player-facing
+    // feature and no reachability check (a sealed pocket stays accepted as rare). It moves the first local player's pawn with the same safe-spot
+    // ladder as the restore, but WITHOUT the saved-position rung: the nearest Save Point (straight line from where the pawn stands now), then the
+    // game-start location. Server or standalone only: a client's pawn position is not its own to change.
+    FAutoConsoleCommandWithWorldAndArgs unstickCommand(
+        TEXT("Awaken.GameFlow.Unstick"),
+        TEXT("Awaken.GameFlow.Unstick: moves the first local player's pawn to the nearest usable Save Point, else the game start (dev and support only; host or standalone)."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& args, UWorld* world){
+            if(world == nullptr || world->GetNetMode() == NM_Client){
+                UE_LOG(LogAwakenGameFlow, Warning, TEXT("Unstick: run it on the host or in a single-player game, not on a client."));
+                return;
+            }
+            AGameModeBase* gameMode = world->GetAuthGameMode();
+            APlayerController* controller = world->GetFirstPlayerController();
+            APawn* pawn = controller != nullptr ? controller->GetPawn() : nullptr;
+            if(gameMode == nullptr || pawn == nullptr){
+                UE_LOG(LogAwakenGameFlow, Warning, TEXT("Unstick: needs the game level with a player that has a pawn."));
+                return;
+            }
+
+            // The game-start location: the same two sources as the P3 restore (B02 Game-Start checkpoint, else the map's PlayerStart).
+            const UCheckpointSubsystem* checkpoints = UCheckpointSubsystem::get(gameMode);
+            const AActor* fallbackStart = checkpoints == nullptr ? gameMode->FindPlayerStart(controller) : nullptr;
+            const FTransform gameStartTransform = checkpoints != nullptr ? checkpoints->getGameStartTransform(controller)
+                : (fallbackStart != nullptr ? fallbackStart->GetActorTransform() : FTransform::Identity);
+
+            // Rung 1 (this command's own): the nearest Save Point, measured from where the pawn stands now. resolve() with hasWanted false runs
+            // only its game-start rungs, so the Save Point rung is repeated here with the same two public helpers resolve() itself uses.
+            FS_GameFlowSpotResult spot;
+            FVector savePointLocation = FVector::ZeroVector;
+            FVector usable = FVector::ZeroVector;
+            if(FGameFlowSafeSpot::findNearestSavePoint(world, pawn->GetActorLocation(), savePointLocation)
+                && FGameFlowSafeSpot::findUsableAround(world, savePointLocation, usable)){
+                spot.location = usable;
+                spot.rung = E_GameFlowSpotRung::NearestSavePoint;
+                spot.found = true;
+            }else{
+                // Rungs 2 and 3: the game-start location, then the nearest usable spot around it.
+                spot = FGameFlowSafeSpot::resolve(world, false, FVector::ZeroVector, gameStartTransform.GetLocation());
+            }
+            if(!spot.found){
+                UE_LOG(LogAwakenGameFlow, Error, TEXT("Unstick: no usable spot, not even at the game start. The pawn was not moved."));
+                return;
+            }
+
+            // Same call the project uses to place a pawn on a spot it has already tested (CheckpointSubsystemDeath.cpp): no second encroachment test.
+            if(!pawn->TeleportTo(spot.location, pawn->GetActorRotation(), false, true)){
+                UE_LOG(LogAwakenGameFlow, Warning, TEXT("Unstick: the teleport was refused. The pawn was not moved."));
+                return;
+            }
+            if(UPawnMovementComponent* movement = pawn->GetMovementComponent()){
+                movement->StopMovementImmediately();   // no leftover fall speed from the pocket
+            }
+            UE_LOG(LogAwakenGameFlow, Log, TEXT("Unstick: %s moved to (%.0f, %.0f, %.0f), rung %s."), *GetNameSafe(pawn),
+                spot.location.X, spot.location.Y, spot.location.Z, *UEnum::GetValueAsString(spot.rung));
         }));
 
     // Awaken.GameFlow.FailStep <number|off>: break the next restore on purpose

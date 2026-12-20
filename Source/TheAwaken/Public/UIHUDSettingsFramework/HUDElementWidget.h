@@ -38,6 +38,10 @@ public:
     UFUNCTION(BlueprintImplementableEvent, Category="HUD")
     void onHoldCancelled(const FText& reasonText);
 
+    // The warning state of the element changed. Only color and opacity change in it (Step 7.7, D-74).
+    UFUNCTION(BlueprintImplementableEvent, Category="HUD")
+    void onWarningChanged(bool warning);
+
     // The sender and the text are shown as received (one of the two allowed exceptions to "every text is a key").
     UFUNCTION(BlueprintImplementableEvent, Category="HUD")
     void onChatLine(const FString& senderName, const FString& messageText);

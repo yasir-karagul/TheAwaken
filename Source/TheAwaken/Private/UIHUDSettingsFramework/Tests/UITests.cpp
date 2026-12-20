@@ -9,6 +9,8 @@
 #include "UIHUDSettingsFramework/LocalUIManager.h"
 #include "UIHUDSettingsFramework/AwakenUISettings.h"
 #include "UIHUDSettingsFramework/DA_UIConfig.h"
+#include "UIHUDSettingsFramework/DA_HUDElement.h"
+#include "UIHUDSettingsFramework/HUDMinimapController.h"
 #include "UIHUDSettingsFramework/00Enums/E_UIHUDSettingsFramework.h"
 #include "UIHUDSettingsFramework/01Structs/S_UIHUDSettingsFramework.h"
 
@@ -172,6 +174,125 @@ bool FAwakenUINoticeQueueTest::RunTest(const FString& parameters){
     }
 
     manager->Deinitialize();
+    return true;
+}
+
+
+// ---------------------------------------------------------------------------
+// Awaken.UI.HUDWarningState
+// The warning state of a HUD element (Step 7.7, D-74): a fraction warns at or below its limit, a tier warns
+// at its limit or worse, and an asset left at the defaults never warns (older assets keep their look).
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAwakenUIHUDWarningStateTest, "Awaken.UI.HUDWarningState", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FAwakenUIHUDWarningStateTest::RunTest(const FString& Parameters){
+    UDA_HUDElement* element = NewObject<UDA_HUDElement>(GetTransientPackage());
+
+    // Defaults: never warns.
+    TestFalse(TEXT("default fraction never warns, even at zero"), element->warnsAtFraction(0.0f, 100.0f));
+    TestFalse(TEXT("default tier never warns, even at a high tier"), element->warnsAtTier(10));
+
+    // Fractions (health, stamina, armor wear).
+    element->warningFraction = 0.25f;
+    TestFalse(TEXT("above the limit does not warn"), element->warnsAtFraction(26.0f, 100.0f));
+    TestTrue(TEXT("at the limit warns"), element->warnsAtFraction(25.0f, 100.0f));
+    TestTrue(TEXT("below the limit warns"), element->warnsAtFraction(10.0f, 100.0f));
+    TestTrue(TEXT("empty warns"), element->warnsAtFraction(0.0f, 100.0f));
+    TestFalse(TEXT("a zero maximum never warns (no divide by zero)"), element->warnsAtFraction(0.0f, 0.0f));
+    TestTrue(TEXT("armor wear is passed as a fraction over 1"), element->warnsAtFraction(0.2f, 1.0f));
+    TestFalse(TEXT("full armor wear does not warn"), element->warnsAtFraction(1.0f, 1.0f));
+
+    // Tiers (hunger, thirst).
+    element->warningTier = 2;
+    TestFalse(TEXT("a better tier does not warn"), element->warnsAtTier(1));
+    TestTrue(TEXT("the limit tier warns"), element->warnsAtTier(2));
+    TestTrue(TEXT("a worse tier warns"), element->warnsAtTier(3));
+    element->warningTier = 0;
+    TestTrue(TEXT("a zero tier limit warns from the first tier"), element->warnsAtTier(0));
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Awaken.UI.MinimapMarker
+// Where a friend's ring is drawn (Step 7.13): north is up, a friend inside the range sits where he is, a friend out of range
+// (or inside the rim band) is pinned to the rim in his direction.
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAwakenUIMinimapMarkerTest, "Awaken.UI.MinimapMarker", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FAwakenUIMinimapMarkerTest::RunTest(const FString& Parameters){
+    const float range = 15000.0f;   // 150 m
+    const float canvas = 140.0f;
+    const float rim = 0.943f;
+    bool pinned = false;
+    bool outOfRange = false;
+
+    // On top of the player: the centre.
+    FVector2D p = UHUDMinimapController::computeMarkerPosition(FVector2D(0.0, 0.0), 0.0f, range, canvas, rim, pinned, outOfRange);
+    TestTrue(TEXT("at the player: x is the centre"), FMath::IsNearlyEqual(p.X, 70.0, 0.01));
+    TestTrue(TEXT("at the player: y is the centre"), FMath::IsNearlyEqual(p.Y, 70.0, 0.01));
+    TestFalse(TEXT("at the player: not pinned"), pinned);
+
+    // 75 m north (world +X) is half way up.
+    p = UHUDMinimapController::computeMarkerPosition(FVector2D(7500.0, 0.0), 0.0f, range, canvas, rim, pinned, outOfRange);
+    TestTrue(TEXT("north is up"), FMath::IsNearlyEqual(p.Y, 35.0, 0.01) && FMath::IsNearlyEqual(p.X, 70.0, 0.01));
+    TestFalse(TEXT("half way is not pinned"), pinned);
+    TestFalse(TEXT("half way is in range"), outOfRange);
+
+    // 75 m east (world +Y) is half way to the right.
+    p = UHUDMinimapController::computeMarkerPosition(FVector2D(0.0, 7500.0), 0.0f, range, canvas, rim, pinned, outOfRange);
+    TestTrue(TEXT("east is right"), FMath::IsNearlyEqual(p.X, 105.0, 0.01) && FMath::IsNearlyEqual(p.Y, 70.0, 0.01));
+
+    // 400 m west is out of range: pinned at the rim (66 of 70), to the left.
+    p = UHUDMinimapController::computeMarkerPosition(FVector2D(0.0, -40000.0), 0.0f, range, canvas, rim, pinned, outOfRange);
+    TestTrue(TEXT("far friend is pinned"), pinned);
+    TestTrue(TEXT("far friend is out of range"), outOfRange);
+    TestTrue(TEXT("far west friend sits on the left rim"), FMath::IsNearlyEqual(p.X, 70.0 - 70.0 * rim, 0.01) && FMath::IsNearlyEqual(p.Y, 70.0, 0.01));
+
+    // 148 m: inside the range but inside the rim band, so pinned yet not out of range.
+    p = UHUDMinimapController::computeMarkerPosition(FVector2D(14800.0, 0.0), 0.0f, range, canvas, rim, pinned, outOfRange);
+    TestTrue(TEXT("rim band is pinned"), pinned);
+    TestFalse(TEXT("rim band is still in range"), outOfRange);
+
+    // A different north yaw turns the picture: with north at yaw 90 (world +Y), a friend to the world +Y is up.
+    p = UHUDMinimapController::computeMarkerPosition(FVector2D(0.0, 7500.0), 90.0f, range, canvas, rim, pinned, outOfRange);
+    TestTrue(TEXT("north yaw 90: world +Y is up"), FMath::IsNearlyEqual(p.Y, 35.0, 0.05) && FMath::IsNearlyEqual(p.X, 70.0, 0.05));
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Awaken.UI.TabletRules
+// The pure rules of the field tablet (B17 v5, Step 5.5, 5.6, 9.1): a Downed, Restrained, Arriving or dead player may use only the
+// Settings page; only the Settings page pauses; a page key lowers its own page, switches to another, and does nothing when the
+// tablet is not on top or the chat is open. The page keys in a running game are tested by hand (Awaken.UI.TabletPages, B22).
+// ---------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAwakenUITabletRulesTest, "Awaken.UI.TabletRules", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FAwakenUITabletRulesTest::RunTest(const FString& Parameters){
+    const E_TabletPage pages[] = { E_TabletPage::Blueprints, E_TabletPage::Map, E_TabletPage::Settings };
+
+    // Incapacitated: only Settings. Healthy: every page.
+    for(int32 index = 0; index < 3; index++){
+        TestTrue(TEXT("a healthy player may use every page"), ULocalUIManager::isTabletPageAllowed(pages[index], false));
+        TestEqual(TEXT("an incapacitated player may use only Settings"), ULocalUIManager::isTabletPageAllowed(pages[index], true), pages[index] == E_TabletPage::Settings);
+    }
+
+    // Pause: only an open tablet on Settings.
+    for(int32 index = 0; index < 3; index++){
+        TestFalse(TEXT("a closed tablet never pauses"), ULocalUIManager::isPausePage(false, pages[index]));
+        TestEqual(TEXT("an open tablet pauses only on Settings"), ULocalUIManager::isPausePage(true, pages[index]), pages[index] == E_TabletPage::Settings);
+    }
+
+    // Keys. Closed: any page key opens. Open and on top: the shown page's key lowers, another page's key switches.
+    for(int32 shown = 0; shown < 3; shown++){
+        for(int32 pressed = 0; pressed < 3; pressed++){
+            TestEqual(TEXT("closed: a page key opens"), ULocalUIManager::pickTabletKeyAction(false, pages[shown], pages[pressed], false, false), E_TabletKeyAction::OpenOrSwitch);
+            const E_TabletKeyAction expected = (shown == pressed) ? E_TabletKeyAction::Lower : E_TabletKeyAction::OpenOrSwitch;
+            TestEqual(TEXT("open on top: same page lowers, another page switches"), ULocalUIManager::pickTabletKeyAction(true, pages[shown], pages[pressed], true, false), expected);
+            TestEqual(TEXT("open but not on top: the key does nothing"), ULocalUIManager::pickTabletKeyAction(true, pages[shown], pages[pressed], false, false), E_TabletKeyAction::Ignore);
+            TestEqual(TEXT("chat open: the key does nothing, open or closed"), ULocalUIManager::pickTabletKeyAction(false, pages[shown], pages[pressed], false, true), E_TabletKeyAction::Ignore);
+            TestEqual(TEXT("chat open: the key does nothing on top"), ULocalUIManager::pickTabletKeyAction(true, pages[shown], pages[pressed], true, true), E_TabletKeyAction::Ignore);
+        }
+    }
     return true;
 }
 

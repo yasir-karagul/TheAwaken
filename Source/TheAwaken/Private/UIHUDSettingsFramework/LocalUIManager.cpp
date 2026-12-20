@@ -137,8 +137,9 @@ FString ULocalUIManager::getRoleName() const{
     return getUIRoleName((localPlayer != nullptr) ? localPlayer->GetWorld() : nullptr);
 }
 
+// v5: the pause menu is the Settings page of the tablet. Blueprints and Map never pause.
 bool ULocalUIManager::isPauseOpen() const{
-    return screenOrder.Contains(T_UI_Screen_Pause.GetTag());
+    return isPausePage(isTabletOpen(), tabletPage);
 }
 
 // ---------------------------------------------------------------------------
@@ -429,6 +430,7 @@ void ULocalUIManager::handlePeerJoinRejected(FGameplayTag channel, const FS_Peer
     if(!message.localToRejectedPeer){
         return;
     }
+    lastJoinFailReason = message.failReasonTag;   // read by the join-failed screen when it opens
     FGameplayTag refusal;
     openScreen(T_UI_Screen_JoinFailed, FGuid(), refusal);
 }
@@ -534,6 +536,7 @@ void ULocalUIManager::attachToController(APlayerController* controller){
     pendingConfirms.Reset();
     topScreenTag = FGameplayTag();
     singlePlayerPaused = false;
+    tabletPage = E_TabletPage::Settings;
 
     UGameLayoutWidget* newLayout = CreateWidget<UGameLayoutWidget>(controller, layoutClass);
     if(newLayout == nullptr){
@@ -694,15 +697,18 @@ void ULocalUIManager::closeScreensForIncapacitation(){
         return;
     }
 
-    // B17 3.2: every Screen-stack entry closes except the pause menu and the screens opened from it.
-    // A screen stays if the registry allows it while incapacitated AND (the pause menu is below it, or it is
-    // not a pause-family screen, such as the chat entry). Known blueprints opened from the bag has no pause
-    // menu below it, so it closes with the bag.
+    // B17 3.2: every Screen-stack entry closes except the tablet's Settings page and what was opened from it.
+    // v5: the tablet stays only on its Settings page; Blueprints and Map close with it. A screen stays if the
+    // registry allows it while incapacitated AND (the tablet is below it, or it is not a pause-family screen,
+    // such as the chat entry). A screen opened from the bag has no tablet below it, so it closes with the bag.
     bool pauseBelow = false;
     TArray<FGameplayTag> toClose;
     for(int32 index = 0; index < screenOrder.Num(); index++){
         const FGameplayTag tag = screenOrder[index];
-        if(tag == T_UI_Screen_Pause){
+        if(tag == T_UI_Screen_Tablet.GetTag()){
+            if(tabletPage != E_TabletPage::Settings){
+                toClose.Add(tag);
+            }
             pauseBelow = true;
             continue;
         }
@@ -863,10 +869,10 @@ void ULocalUIManager::refreshTop(){
         onTopScreenChanged.Broadcast(topScreenTag);
     }
 
-    // The HUD hides while the pause menu is open, while a scene plays and while the loading cover is up
-    // (B17 3.5, 3.9). The prompt hides while any Screen-stack screen is open or a scene plays.
+    // The HUD hides while the field tablet is up on any page, while a scene plays and while the loading cover is up
+    // (B17 3.5, 3.9; v5, D-110). The prompt hides while any Screen-stack screen is open or a scene plays.
     if(hudRoot.IsValid()){
-        hudRoot->setHiddenByContext(isPauseOpen() || sceneActive || loadingActive);
+        hudRoot->setHiddenByContext(isTabletOpen() || sceneActive || loadingActive);
         hudRoot->setPromptSuppressed(screenOrder.Num() > 0 || sceneActive);
         hudRoot->setChatEntryOpen(screenOrder.Contains(T_UI_Screen_ChatEntry.GetTag()));
     }
@@ -877,6 +883,7 @@ void ULocalUIManager::refreshTop(){
 }
 
 // B17 3.5: in single player the pause menu pauses the world (the only pause); in co-op the world keeps running.
+// v5: the pause menu is the Settings page of the tablet, so the world pauses only while that page is shown (isPauseOpen).
 // Doc B20 Step 20: "single player" is the answer of the session, not the net mode: a co-op host is a listen server, a guest is a client.
 void ULocalUIManager::updatePause(){
     ULocalPlayer* localPlayer = getOwningLocalPlayer();
@@ -933,7 +940,7 @@ void ULocalUIManager::pauseKeyPressed(){
     if(sleepSkipActive){
         return;
     }
-    toggleByKey(T_UI_Screen_Pause);
+    toggleTabletByKey(E_TabletPage::Settings);
 }
 
 void ULocalUIManager::bagKeyPressed(){
@@ -958,9 +965,112 @@ void ULocalUIManager::bagKeyPressed(){
 
 void ULocalUIManager::mapKeyPressed(){
     noteInputActivity();
-    // OWNER WIRING (Step 10.5): before toggleByKey add the map checks, with the same refusal line:
-    // the map is in the bag (Doc R01 query) and the player is not swimming (Doc R07 state).
-    toggleByKey(T_UI_Screen_Map);
+    toggleTabletByKey(E_TabletPage::Map);
+}
+
+void ULocalUIManager::blueprintsKeyPressed(){
+    noteInputActivity();
+    toggleTabletByKey(E_TabletPage::Blueprints);
+}
+
+bool ULocalUIManager::isTabletOpen() const{
+    return screenOrder.Contains(T_UI_Screen_Tablet.GetTag());
+}
+
+// ---- Tablet rules (pure, no world) ----
+bool ULocalUIManager::isTabletPageAllowed(E_TabletPage page, bool incapacitatedNow){
+    return !incapacitatedNow || page == E_TabletPage::Settings;
+}
+
+bool ULocalUIManager::isPausePage(bool tabletOpen, E_TabletPage page){
+    return tabletOpen && page == E_TabletPage::Settings;
+}
+
+E_TabletKeyAction ULocalUIManager::pickTabletKeyAction(bool tabletOpen, E_TabletPage shownPage, E_TabletPage pressedPage, bool tabletOnTop, bool chatOpen){
+    if(chatOpen){
+        return E_TabletKeyAction::Ignore;
+    }
+    if(!tabletOpen){
+        return E_TabletKeyAction::OpenOrSwitch;
+    }
+    // B17 3.2: the open key of a screen that is not on top does nothing.
+    if(!tabletOnTop){
+        return E_TabletKeyAction::Ignore;
+    }
+    return (shownPage == pressedPage) ? E_TabletKeyAction::Lower : E_TabletKeyAction::OpenOrSwitch;
+}
+// ---- end of the tablet rules ----
+
+// One key per page. The key of the page that is up lowers the tablet; another page's key switches the page.
+void ULocalUIManager::toggleTabletByKey(E_TabletPage page){
+    if(loadingActive || sceneActive){
+        return;
+    }
+
+    // Behind the Main Menu the tablet keys do nothing.
+    if(isScreenOpen(T_UI_Screen_MainMenu)){
+        return;
+    }
+
+    const E_TabletKeyAction action = pickTabletKeyAction(
+        isTabletOpen(),
+        tabletPage,
+        page,
+        topScreenTag == T_UI_Screen_Tablet.GetTag(),
+        screenOrder.Contains(T_UI_Screen_ChatEntry.GetTag()));
+
+    if(action == E_TabletKeyAction::Lower){
+        closeScreen(T_UI_Screen_Tablet);
+    }else if(action == E_TabletKeyAction::OpenOrSwitch){
+        openTabletPage(page);
+    }
+}
+
+// The one place for a condition on a tablet page. D-107 (does the tablet need the Map item or a bag) is open:
+// build with no check, and add it here only when the designer answers.
+bool ULocalUIManager::canOpenTabletPage(E_TabletPage page, FGameplayTag& reason) const{
+    reason = FGameplayTag();
+    return true;
+}
+
+bool ULocalUIManager::openTabletPage(E_TabletPage page){
+    // While Downed, Restrained, Arriving or dead only the Settings page is allowed (Step 9.1).
+    if(!isTabletPageAllowed(page, incapacitated)){
+        showRefusal(T_Reason_UI_TabletPageBlocked.GetTag());
+        return false;
+    }
+
+    FGameplayTag reason;
+    if(!canOpenTabletPage(page, reason)){
+        if(reason.IsValid()){
+            showRefusal(reason);
+        }
+        return false;
+    }
+
+    const bool wasOpen = isTabletOpen();
+    const E_TabletPage previousPage = tabletPage;
+    // The page is stored before the screen opens, so the widget reads the right page when it activates.
+    tabletPage = page;
+
+    if(!wasOpen){
+        FGameplayTag refusal;
+        if(!openScreen(T_UI_Screen_Tablet, FGuid(), refusal)){
+            tabletPage = previousPage;
+            if(refusal.IsValid()){
+                showRefusal(refusal);
+            }
+            return false;
+        }
+    }else if(previousPage != page){
+        // Switching from Settings to another page resumes the world; switching to Settings pauses it again.
+        refreshTop();
+    }
+
+    if(!wasOpen || previousPage != page){
+        onTabletPageChanged.Broadcast(page);
+    }
+    return true;
 }
 
 void ULocalUIManager::chatKeyPressed(){
@@ -1331,6 +1441,7 @@ FString ULocalUIManager::describeState() const{
     for(int32 index = 0; index < inputOverlayOrder.Num(); index++){
         text += inputOverlayOrder[index].ToString() + TEXT(" ");
     }
+    text += FString::Printf(TEXT("\ntablet %d  page %d"), isTabletOpen() ? 1 : 0, static_cast<int32>(tabletPage));
     text += FString::Printf(TEXT("\npaused %d  incapacitated %d  scene %d  loading %d  dialogue %d  build %d  sleepSkip %d\n"),
         singlePlayerPaused ? 1 : 0, incapacitated ? 1 : 0, sceneActive ? 1 : 0, loadingActive ? 1 : 0,
         dialogueActive ? 1 : 0, buildToolActive ? 1 : 0, sleepSkipActive ? 1 : 0);

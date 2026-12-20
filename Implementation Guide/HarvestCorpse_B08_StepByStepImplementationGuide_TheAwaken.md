@@ -17,6 +17,13 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints
 Companion to: *TheAwaken_DocB08_HarvestCorpseFramework_ImplementationSpec* (the spec wins on any conflict). It uses the same format, task-id style and rules as the R01, R05, B07, R02, B01, B09 and B10 guides. Like the B10 guide, it is written against the **real project as it is today** (module `TheAwaken`, macro `THEAWAKEN_API`, the six empty `HarvestCorpseFramework` files, and the real classes of the frameworks already built: R01, B07, B18/B11, R03, R12, R13, B21, B19). Section 0.4 lists every outside name it calls.
 
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** Optimization decisions D2, D3 and FIX-4, FIX-5, FIX-10 and FIX-17 changed this framework. What changed in this guide, and nothing else:
+> 1. **The cut-tree carrier sends changes, not the whole list (FIX-17, OPT-CLS-003).** `UCutTreesCarrierComponent` now holds a fast array (`FS_CutTreeList` of `FS_CutTreeItem`, each wrapping one `FS_CutTreeView`). A cut or a regrowth stage replicates only the trees that changed. The old `TArray<FS_CutTreeView>` with `OnRep_cutTrees` is gone. A client applies the batch in `onListReceived`, which calls `UHarvestSubsystem::applyCutTreeViews` with the new and the previous views. HV10.4 is rewritten from the code. The list is still `COND_None`, because a late joiner needs all of it.
+> 2. **A settled corpse goes network dormant (D2, FIX-4, OPT-HRV-001).** New settings in `UHarvestSettings`: `corpseRestMode` (`E_NetRestMode`, default `Sleep`; `LowRate` is the per-class fallback), `corpseLowRateHz` (2) and `corpseCullDistanceCm` (6500, a starting value, D3). `corpseNetUpdateFrequency` (10) is now the rate **while moving**. Every write to a settled corpse wakes it first (`AwakenNet::wakeForWrite`, FIX-5): harvest, carry and pick-up.
+> 3. **A far corpse syncs its ragdoll less (FIX-10, D6):** every machine decides from its own view, and skips the bones when the corpse is not drawn.
+> 4. **Not changed:** the deterministic harvest, carrying, the despawn timer, felling and regrowth, saving.
+> 5. Not yet written into this guide (the code has them): the corpse actor's `netRest` component (`UAwakenNetRestComponent`, `notifyRested`) and the preload entry (OPT-HRV-002). Read `HarvestableCorpseActor.cpp` for them until this guide is extended.
+
 ---
 
 ## How to use this guide
@@ -45,7 +52,7 @@ Companion to: *TheAwaken_DocB08_HarvestCorpseFramework_ImplementationSpec* (the 
 | Keyword spacing and braces | `if(x){` … `}else{` … closing `}` alone on its line, braces always | `if (x) {`, `} else {`, `if(x) return;` |
 | Indent | 4 spaces | tabs |
 
-Names Unreal forces on us that are new in this guide (Doc02 §20.5): `OnConstruction`, `PostInitializeComponents`, `IsAnyRigidBodyAwake`, `SetSkeletalMeshAsset`, `OnRep_meshAsset` (corpse and falling trunk) / `OnRep_corpseState` / `OnRep_hasSettled` / `OnRep_cutTrees` (the replication-notify rule), `DoesSupportWorldType`, `GetServerWorldTimeSeconds`, `RequestDirectParent`. Everything else PascalCase in the code is already on the R01/B07/B10 lists (`BeginPlay`, `EndPlay`, `Initialize`, `Deinitialize`, `OnWorldBeginPlay`, `GetLifetimeReplicatedProps`, `_Implementation`, `IsDataValid`, `GetPrimaryAssetId`, the macros).
+Names Unreal forces on us that are new in this guide (Doc02 §20.5): `OnConstruction`, `PostInitializeComponents`, `IsAnyRigidBodyAwake`, `SetSkeletalMeshAsset`, `OnRep_meshAsset` (corpse and falling trunk) / `OnRep_corpseState` / `OnRep_hasSettled` / `PostReplicatedReceive` (the fast array's notify, FIX-17) (the replication-notify rule), `DoesSupportWorldType`, `GetServerWorldTimeSeconds`, `RequestDirectParent`. Everything else PascalCase in the code is already on the R01/B07/B10 lists (`BeginPlay`, `EndPlay`, `Initialize`, `Deinitialize`, `OnWorldBeginPlay`, `GetLifetimeReplicatedProps`, `_Implementation`, `IsDataValid`, `GetPrimaryAssetId`, the macros).
 
 > The spec writes names the old way (`BeginHarvestInteraction`, `CompleteHarvest`, `BeginCarryCorpse`, `S_HarvestYieldEntry`, `DA_HarvestProfile`, `ItemID`, `ToolYieldMultiplier`). In code they become `beginHarvestInteraction`, `completeHarvest`, `beginCarryCorpse`, `FS_HarvestYieldEntry`, `UDA_HarvestProfile`, `itemId`, `toolYieldMultiplier`. Same thing, Doc02 §20 spelling.
 
@@ -237,6 +244,11 @@ public:
     UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "0.1")) float spawnedMessageWindowSeconds = 2.0f;
     // HD5: how often a corpse sends its position while its ragdoll moves. Low on purpose (Doc02 19.7).
     UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "1")) float corpseNetUpdateFrequency = 10.0f;
+    // D2 (FIX-4, OPT-HRV-001): Sleep = dormant once the ragdoll has settled; LowRate = never dormant, corpseLowRateHz once settled.
+    UPROPERTY(Config, EditAnywhere, Category = "Corpse") E_NetRestMode corpseRestMode = E_NetRestMode::Sleep;
+    UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "1", Units = "Hz")) float corpseLowRateHz = 2.0f;
+    // D3: net cull distance of a corpse (starting value, to be tested).
+    UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "0", Units = "cm")) float corpseCullDistanceCm = 6500.0f;
     // HD5: seconds between the host's "has the ragdoll come to rest" checks.
     UPROPERTY(Config, EditAnywhere, Category = "Corpse", meta = (ClampMin = "0.1")) float settleCheckSeconds = 0.5f;
     // HD14: a lifetime that ends while the corpse is still held re-arms for this long.
@@ -3857,19 +3869,55 @@ bool UHarvestSubsystem::contributeToSlotHeader_Implementation(const FS_SaveSlotH
 
 Delete the Section 9 TEMPORARY block at the end of `HarvestSubsystem.cpp` (`registerTreeActor`, `unregisterTreeActor`, `recordTreeCut`, `removeRoot`, `removeRootById` and its `#include`).
 
-### HV10.4 — Fill B19's `UCutTreesCarrierComponent` (owner: Doc B19, Mohamed; the file is a constructor today)
+### HV10.4 — Fill B19's `UCutTreesCarrierComponent` (owner: Doc B19, Mohamed; amended Dec 18, 2026: a fast array, FIX-17)
+
+The text below is the pair of files as they are in the project. It replaces the version with `TArray<FS_CutTreeView>` and `OnRep_cutTrees`.
 
 `Public/GameFrameworkClassTable/CutTreesCarrierComponent.h`
 
 ```cpp
-// Public/GameFrameworkClassTable/CutTreesCarrierComponent.h
 #pragma once
 #include "Components/ActorComponent.h"
+#include "Net/Serialization/FastArraySerializer.h"
 #include "HarvestCorpseFramework/01Structs/S_HarvestCorpseFramework.h"
 #include "CutTreesCarrierComponent.generated.h"
 
+// FIX-17 (OPT-CLS-003): one replicated entry per cut tree. A cut or a regrowth stage sends only the trees that changed, never the whole
+// list (which grows with every tree cut since the world began), and a client applies only what arrived.
+USTRUCT()
+struct FS_CutTreeItem : public FFastArraySerializerItem{
+    GENERATED_BODY()
+
+    UPROPERTY() FS_CutTreeView view;
+};
+
+USTRUCT()
+struct FS_CutTreeList : public FFastArraySerializer{
+    GENERATED_BODY()
+
+    UPROPERTY() TArray<FS_CutTreeItem> items;
+
+    // Client: runs once after each batch of changes has arrived. Not a UPROPERTY, so it never replicates.
+    FSimpleDelegate onReceived;
+
+    bool NetDeltaSerialize(FNetDeltaSerializeInfo& deltaParameters){
+        return FFastArraySerializer::FastArrayDeltaSerialize<FS_CutTreeItem, FS_CutTreeList>(items, deltaParameters, *this);
+    }
+
+    void PostReplicatedReceive(const FFastArraySerializer::FPostReplicatedReceiveParameters& parameters){
+        onReceived.ExecuteIfBound();
+    }
+};
+
+template<>
+struct TStructOpsTypeTraits<FS_CutTreeList> : public TStructOpsTypeTraitsBase2<FS_CutTreeList>{
+    enum{
+        WithNetDeltaSerializer = true
+    };
+};
+
 // Doc B19: "Cut trees — which trees are cut, so clients show them correctly (Doc B08 3.6)". Doc02 19.1: the one replicated carrier
-// of this shared world state. The host's UHarvestSubsystem writes it; every client's OnRep re-applies the tree actors (HD22).
+// of this shared world state. The host's UHarvestSubsystem writes it; every client re-applies the tree actors (HD22).
 UCLASS(ClassGroup=(Awaken), meta=(BlueprintSpawnableComponent))
 class THEAWAKEN_API UCutTreesCarrierComponent : public UActorComponent{
     GENERATED_BODY()
@@ -3877,27 +3925,30 @@ public:
     UCutTreesCarrierComponent();
 
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    virtual void BeginPlay() override;
 
-    // Host.
+    // Host. Makes the replicated list equal to views and marks only the trees that changed.
     void setCutTrees(const TArray<FS_CutTreeView>& views);
+    // The list as plain views (the host's last set, or a client's last received).
     const TArray<FS_CutTreeView>& getCutTrees() const{
-        return cutTrees;
+        return cutTreesView;
     }
 
 protected:
-    // COND_None: every client, late joiners included, needs the whole list (Doc02 19.1).
-    UPROPERTY(ReplicatedUsing = OnRep_cutTrees)
-    TArray<FS_CutTreeView> cutTrees;
+    // COND_None: every client, late joiners included, needs the whole list (Doc02 19.1). The delta carries only what changed.
+    UPROPERTY(Replicated)
+    FS_CutTreeList cutTrees;
 
-    UFUNCTION()
-    void OnRep_cutTrees(const TArray<FS_CutTreeView>& previous);
+    // Not replicated: the plain views, rebuilt from the list.
+    TArray<FS_CutTreeView> cutTreesView;
+
+    void onListReceived();
 };
 ```
 
 `Private/GameFrameworkClassTable/CutTreesCarrierComponent.cpp`
 
 ```cpp
-// Private/GameFrameworkClassTable/CutTreesCarrierComponent.cpp
 #include "GameFrameworkClassTable/CutTreesCarrierComponent.h"
 #include "HarvestCorpseFramework/HarvestSubsystem.h"
 #include "Net/UnrealNetwork.h"
@@ -3912,22 +3963,56 @@ void UCutTreesCarrierComponent::GetLifetimeReplicatedProps(TArray<FLifetimePrope
     DOREPLIFETIME(UCutTreesCarrierComponent, cutTrees);
 }
 
+void UCutTreesCarrierComponent::BeginPlay(){
+    Super::BeginPlay();
+    cutTrees.onReceived.BindUObject(this, &UCutTreesCarrierComponent::onListReceived);
+}
+
 void UCutTreesCarrierComponent::setCutTrees(const TArray<FS_CutTreeView>& views){
     if(GetOwner() == nullptr || !GetOwner()->HasAuthority()){
         return;
     }
-    cutTrees = views;
-    GetOwner()->ForceNetUpdate();
+    TMap<FGuid, int32> indexById;
+    for(int32 index = 0; index < cutTrees.items.Num(); index++){
+        indexById.Add(cutTrees.items[index].view.treeId, index);
+    }
+    TSet<FGuid> wanted;
+    for(const FS_CutTreeView& view : views){
+        wanted.Add(view.treeId);
+        if(const int32* found = indexById.Find(view.treeId)){
+            FS_CutTreeItem& item = cutTrees.items[*found];
+            if(item.view.state != view.state || item.view.stage != view.stage){
+                item.view = view;
+                cutTrees.MarkItemDirty(item);
+            }
+        }else{
+            FS_CutTreeItem& item = cutTrees.items.AddDefaulted_GetRef();
+            item.view = view;
+            cutTrees.MarkItemDirty(item);
+        }
+    }
+    const int32 removed = cutTrees.items.RemoveAll([&wanted](const FS_CutTreeItem& item){
+        return !wanted.Contains(item.view.treeId);
+    });
+    if(removed > 0){
+        cutTrees.MarkArrayDirty();
+    }
+    cutTreesView = views;
 }
 
-void UCutTreesCarrierComponent::OnRep_cutTrees(const TArray<FS_CutTreeView>& previous){
+void UCutTreesCarrierComponent::onListReceived(){
+    const TArray<FS_CutTreeView> previous = cutTreesView;
+    cutTreesView.Reset(cutTrees.items.Num());
+    for(const FS_CutTreeItem& item : cutTrees.items){
+        cutTreesView.Add(item.view);
+    }
     if(UHarvestSubsystem* harvest = UHarvestSubsystem::get(this)){
-        harvest->applyCutTreeViews(cutTrees, previous);
+        harvest->applyCutTreeViews(cutTreesView, previous);
     }
 }
 ```
 
-> A replicated `TArray` of small structs sends only the changed elements after the first send. With a few hundred cut trees the list stays small; if a map ever has thousands, switch it to a Fast Array (`FFastArraySerializer`) without changing anything outside this file.
+> Why a fast array: the list grows with every tree cut since the world began. A plain replicated array resends changed elements as one property; a fast array marks each changed tree dirty (`MarkItemDirty`) and sends only those, and `PostReplicatedReceive` runs once per batch. `setCutTrees` compares each view with the entry it already has (state and stage), so a push that changes nothing marks nothing. The host keeps `cutTreesView` as a plain copy, so `UHarvestSubsystem` still reads `getCutTrees()` as before.
 
 ### Verify (Section 10)
 
@@ -4019,16 +4104,16 @@ Tell Mohamed about HV11.1, HV11.3 and HV11.4 (his files). HV11.2 (= HV1.6) is in
 
 # SECTION 12 — Networking Summary (Doc02 19.1, 19.2, 19.6)
 
-**Carrier (rule 1).** Corpses: none needed; each corpse is its own replicated actor (state, mesh, archetype, settled flag; movement and attachment by the engine). Trees: **`UCutTreesCarrierComponent`** on the GameState, one `TArray<FS_CutTreeView>`, `COND_None`. Tree actors and `UHarvestSubsystem` do not replicate.
+**Carrier (rule 1).** Corpses: none needed; each corpse is its own replicated actor (state, mesh, archetype, settled flag; movement and attachment by the engine). Trees: **`UCutTreesCarrierComponent`** on the GameState, one fast array of the cut trees (`FS_CutTreeList`, FIX-17: only the changed trees are sent), `COND_None`. Tree actors and `UHarvestSubsystem` do not replicate.
 
 | Property | Owner | Condition |
 | --- | --- | --- |
 | `AHarvestableCorpseActor::meshAsset`, `archetypeTag` | corpse | `COND_InitialOnly` |
 | `AHarvestableCorpseActor::corpseState`, `hasSettled` | corpse | `COND_None` |
 | `AHarvestableCorpseActor::spawnServerSeconds` | corpse | `COND_InitialOnly` |
-| corpse movement, attachment | engine | low `NetUpdateFrequency` (settings), `ForceNetUpdate` on each change |
+| corpse movement, attachment | engine | `corpseNetUpdateFrequency` while moving; **dormant once settled** (`corpseRestMode` `Sleep`, or `corpseLowRateHz` in the `LowRate` fallback); `AwakenNet::wakeForWrite` before every write to a settled corpse (D2, FIX-4, FIX-5); `corpseCullDistanceCm` (D3) |
 | `AFallingTreeActor::meshAsset` | trunk | `COND_InitialOnly` |
-| `UCutTreesCarrierComponent::cutTrees` | GameState | `COND_None` |
+| `UCutTreesCarrierComponent::cutTrees` (`FS_CutTreeList`, fast array) | GameState | `COND_None` |
 | `UInteractionLockComponent` (on the corpse) | B18 | B18's own |
 
 **Messages (rule 2).**

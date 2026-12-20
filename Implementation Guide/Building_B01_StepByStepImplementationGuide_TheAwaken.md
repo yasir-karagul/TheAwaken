@@ -26,6 +26,27 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 Prepared for Yasir · Target: Unreal Engine 5.8 · C++ core with a thin layer of Blueprints
 Companion to: *TheAwaken_DocB01_BuildingFramework_ImplementationSpec* (the spec wins on any conflict). It uses the same format, task-id style and rules as the R01, R05, B07 and R02 guides, but unlike those it is written against the **real project as it is today** (module `TheAwaken`, macro `THEAWAKEN_API`, the existing empty Building files, and the real classes of the frameworks already built). Section 0.4 lists every outside name it calls.
 
+
+> **AMENDED Dec 18, 2026 to match the code (the code is the source of truth).** Optimization decisions D3, D7, D8 (cards FIX-4, FIX-5, FIX-8, FIX-12, FIX-13, FIX-22, FIX-23) and finding SIM-BUILD-001 changed this framework. What changed in this guide, and nothing else:
+> 1. **A collapse is taken down over frames (D7, FIX-12, OPT-BLD-001).** The **records** of a whole collapse go at once (so the support graph is never half collapsed). The **views** (actors, contents, debris damage, recovered materials, the message, the cosmetic event) are queued and drained `UBuildingSettings::takedownsPerFrame` at a time (16: 200 pieces take 13 frames). While views are still going, build requests are refused with `Building.FailReason.InUse` (`isCollapseInProgress`, D7 rule 8). BU6.3 is the code's file.
+> 2. **Debris is local on every machine (D7 rule 3).** `ABuildingDebrisActor` does **not** replicate: `bReplicates = false`. Each machine spawns its own debris from the collapse cosmetic event (piece id, impulse, yaw). A machine spawns none for a piece farther than `debrisMaxDistanceCm` (10000) from its local player (rule 6). BU6.2 is the code's pair of files.
+> 3. **Collapse recovery.** New `E_CollapseOutcome` (`Break`, `Recover`) with `collapseOutcome` and `collapseRecoverPercent` on `UDA_BuildingPieceDefinition`. A `Recover` piece gives its materials back as loose items when it **collapses**, never more than a demolish refund (`recoverMaterials`). A piece destroyed by damage is always `Break`.
+> 4. **The integrity score stays on the host (D8, FIX-13, OPT-BLD-003).** `currentIntegrityScore` is **not replicated**. Guests get `integrityState` only. The build preview asks the host with `serverRequestIntegrityScores` (owner only, range-checked, at most 64 ids, at most 20 a second, unreliable); the host answers `clientIntegrityScores`; the client keeps the answer in `receiveClientScores` and drops it with `forgetClientScore` when the piece changes state. A cascade after a removal only recomputes the connected group (`BuildingSupportGraph`).
+> 5. **Placed pieces sleep (D3, FIX-4, FIX-5, FIX-22 follow-up).** A piece and its lines have a net cull distance (`pieceCullDistanceCm`, 20000), run at a low net rate (`pieceNetUpdateFrequency`, 1 Hz) and go network dormant 2 s after a change. `wakeForChange` flushes dormancy and forces an update. A blueprint site wakes before a deposit (`AwakenNet::wakeForWrite`). Only a change of **state** wakes a piece; a score change alone does not.
+> 6. **Navigation and shadows (FIX-23).** `affectsNavigation` (default true) on the definition: decor, lights and small props set it false. `lightCastsShadows` (default false) on light pieces. Debris never affects navigation.
+> 7. **A moved piece is respawned (SIM-BUILD-001, OPT-BLD-005).** A dormant piece does not replicate its transform, so `movePiece` now ends with `spawnViewFor(*record)` instead of moving the actor.
+> 8. **`hasPlayerBasePieceWithin`** (FIX-8): the host query that AI uses instead of a physics overlap. It reads the records and the spatial index.
+> 9. **Not changed:** placement, cost, the support graph's rules, tiers (the Dec 17 amendment above), prebuilt blueprints, lights and fuel, ropes, ladders, saving.
+> 10. Appendix E (new, at the end) lists every changed member with its code. Not yet written into this guide: the preload entry (OPT-BLD-004) and `BuildingLineActor` dormancy details. Read those files.
+
+> **AMENDED Dec 2026 for the field tablet (Doc B17 v5, Steps 10.10 to 10.19).** What changed in this guide, and nothing else:
+> 1. **Tiers (decision D-104, option A).** A tier is its own definition with its own `requiredBlueprintTag`. Both `UDA_BuildingPieceDefinition` and `UDA_BlueprintDefinition` get `familyId` and `tierNumber`. A higher tier is a **fresh build**, not an upgrade of a placed piece: no upgrade function exists and none is to be added.
+> 2. **Locked tiers are never shown.** The catalog lists every tier of a family; `UBPC_BuildComponent::getUnlockedTiers` filters by unlock. Nothing may return a locked tier to the UI, not even as a greyed tile.
+> 3. **Tablet data.** Both definitions get `thumbnail`, `technicalDrawing` and `tabletCategoryTag` (BU3.2, BU3.3). The in-game preview keeps using `previewMesh` / `mesh`.
+> 4. **New queries** `getBuildableFamilies` and `getUnlockedTiers` (Step 12), and `UBuildingCatalogSubsystem::getFamilyTiers` (BU3.4), plus family data checks (BU3.5).
+> 5. **Not changed:** unlocking stays per definition (one tag each); placement, cost, blueprint sites, save records and refunds are untouched. The old build menu and the known-blueprints page are replaced by the tablet (Doc B17), which only reads the queries above.
+>
+> Marked **PROPOSED (T-1 to T-5)** where the guide chose; the list is in Appendix C, points 15 to 18.
 ---
 
 ## How to use this guide
@@ -82,7 +103,7 @@ B01 is a long spec and most rules are written, but many mechanisms are PROPOSED 
 | BD16 | Repair (§4.1 "consumes materials to restore durability toward max") | One repair restores to full and costs `ceil(line × missingFraction × repairCostFraction)` of the manual cost, at least 1 per line (setting `repairCostFraction = 0.5`), paid like a placement: hands first, then the bag | A number nobody fixed; it is data |
 | BD17 | Light fuel units | Fuel is **game seconds of burning**. `fuelBurnDuration` is a full load; one fuel item adds `fuelSecondsPerItem`. The record stores `currentFuelRemaining` valid at `savedGameTime`; while lit, remaining = that − (now − savedGameTime). Extinguish is scheduled with R12's `UTimeSubsystem::scheduleAt` | 3.7 / Doc02 19.4: absolute time, no tick |
 | BD18 | Lights and interaction | Light pieces use `ABuildingLightPieceActor` (B18 `IBPI_Interactable` + B11 `IBPI_InteractableToggle`). Press = toggle; refuel is its own request (`serverRefuelLight`) | B11's toggle pattern; a wall must not become focusable |
-| BD19 | Collapse debris "simulated on each machine, not replicated body by body" (B01-05) | The piece actor is destroyed at once (so B18's lock, R02's station and R01's container screens clean up in their own `EndPlay`), and the host spawns one `ABuildingDebrisActor`: replicated once (definition and transform), movement **not** replicated, physics simulated locally on every machine, destroyed by the host after `debrisLifetimeSeconds`. The record is removed at once | No per-body network traffic, late joiners still see it, and every user of the piece is released by the engine's normal teardown |
+| BD19 | Collapse debris "simulated on each machine, not replicated body by body" (B01-05) | **Amended Dec 18 (D7 rule 3):** the piece actor is destroyed (so B18's lock, R02's station and R01's container screens clean up in their own `EndPlay`) and the record is removed at once. The debris is **not** an actor the host replicates: every machine spawns its own `ABuildingDebrisActor` from the collapse cosmetic event, and none for a piece far from its local player | No debris traffic at all; every user of the piece is released by the engine's normal teardown |
 | BD20 | Debris damage (3.12, amount and area are data) | On the server, at the start of a collapse: every pawn overlapping the piece's box extended down by `debrisDamageDepth` takes `debrisDamage` (definition, else setting) through `UCombatLibrary::applyDamage` with `DamageType.Debris` | R03 owns the damage order |
 | BD21 | The two-point line actor (3.13). B09's `TransportLinkActor.h` is empty | `ABuildingLineActor`: a replicated actor with two points and a stretched mesh. B09 later subclasses it and points the definition's `lineActorClass` at its class, for travel | Building owns placing, checking, building and saving a line; B09 owns what it does |
 | BD22 | "The first point is held on the server" (3.13) | `serverFixLineStart(definitionId, point)` stores it per player (never saved); the full request must name a first point within `lineStartTolerance` of it. Each end must touch a placed piece (3.13: "builds a supported log on both sides"); a rope end on bare ground is refused | 3.13 S4-F33 |
@@ -1575,6 +1596,7 @@ struct THEAWAKEN_API FS_BlueprintStep{
 class ABuildingLineActor;
 class ABuildingPieceActor;
 class UStaticMesh;
+class UTexture2D;
 
 // B01 9.1: one asset per placeable piece. A new piece, a refined ladder, a torch that burns forever: a new asset, never new
 // code (§14). PrimaryAssetId = BuildingPiece:<pieceId> (BD2).
@@ -1598,6 +1620,15 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FText displayName;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") E_BuildPieceCategory pieceCategory = E_BuildPieceCategory::Wall;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") E_BuildMaterialTier materialTier = E_BuildMaterialTier::Wood;
+    // PROPOSED T-1 (tablet, Doc B17): tiers are separate definitions of one family. A tier is a sturdier, better-looking version that needs
+    // more refined or harder-to-find materials. Empty familyId = the piece is its own family, tier 1. Two definitions of one family never share a tierNumber (BU3.5).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FName familyId;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity", meta = (ClampMin = "1")) int32 tierNumber = 1;
+    // PROPOSED T-2: the tablet's category column. Empty = getCategoryTag() (the piece category). The final category list is a designer decision (Appendix C, 17).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") FGameplayTag tabletCategoryTag;
+    // PROPOSED T-3: pictures for the tablet list and the dimensioned drawing. Both optional; the widget shows a plain frame while one is empty.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") TSoftObjectPtr<UTexture2D> thumbnail;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") TSoftObjectPtr<UTexture2D> technicalDrawing;
 
     // ---- look and actor (BD13) ----
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look") TSoftObjectPtr<UStaticMesh> mesh;
@@ -1682,6 +1713,11 @@ public:
         return emitsLight && !requiresFuel;
     }
 
+    // The family this piece belongs to (empty familyId = its own family).
+    FName getFamilyId() const{
+        return familyId.IsNone() ? pieceId : familyId;
+    }
+
     float getDebrisDamage() const;
     // The category tag that mirrors pieceCategory (§7).
     FGameplayTag getCategoryTag() const;
@@ -1755,6 +1791,9 @@ EDataValidationResult UDA_BuildingPieceDefinition::IsDataValid(FDataValidationCo
     if(pieceId.IsNone()){
         fail(TEXT("pieceId is empty (Doc02 19.8)."));
     }
+    if(tierNumber < 1){
+        fail(TEXT("tierNumber must be 1 or higher (tablet tiers, T-1)."));
+    }
     if(mesh.IsNull()){
         fail(TEXT("mesh is empty."));
     }
@@ -1813,6 +1852,7 @@ EDataValidationResult UDA_BuildingPieceDefinition::IsDataValid(FDataValidationCo
 #include "DA_BlueprintDefinition.generated.h"
 
 class UStaticMesh;
+class UTexture2D;
 
 // B01 9.2: a prebuilt structure (a house). Built in a fixed order into fixed positions (3.9). PrimaryAssetId = BuildingBlueprint:<blueprintId>.
 UCLASS(BlueprintType)
@@ -1831,6 +1871,14 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FName blueprintId;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FText displayName;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity", meta = (Categories = "Progression.Blueprint")) FGameplayTag requiredBlueprintTag;
+    // PROPOSED T-1: see UDA_BuildingPieceDefinition. A tier of a blueprint family is another blueprint (Wooden Shelter tier II is its own asset with its own tag).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity") FName familyId;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Identity", meta = (ClampMin = "1")) int32 tierNumber = 1;
+    // PROPOSED T-2: required for a blueprint (a blueprint has no piece category). Data check in BU3.5.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") FGameplayTag tabletCategoryTag;
+    // PROPOSED T-3: tablet pictures. Both optional.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") TSoftObjectPtr<UTexture2D> thumbnail;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tablet") TSoftObjectPtr<UTexture2D> technicalDrawing;
     // The full-structure preview (3.8).
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look") TSoftObjectPtr<UStaticMesh> previewMesh;
     // Box the whole finished structure occupies, relative to the site. Used for the site's own overlap test.
@@ -1847,6 +1895,9 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Line", meta = (EditCondition = "isLine")) FIntPoint lineEndSlotB = FIntPoint(0, 1);
 
     int32 getSlotCount() const;
+    FName getFamilyId() const{
+        return familyId.IsNone() ? blueprintId : familyId;
+    }
     const FS_BlueprintSlot* findSlot(int32 stepIndex, int32 slotIndex) const;
     // Everything the finished structure needs, summed per item (the widget of 3.11 subtracts what was deposited).
     TArray<FS_BuildMaterialCost> getTotalMaterials() const;
@@ -1913,6 +1964,12 @@ EDataValidationResult UDA_BlueprintDefinition::IsDataValid(FDataValidationContex
     if(blueprintId.IsNone()){
         fail(TEXT("blueprintId is empty (Doc02 19.8)."));
     }
+    if(tierNumber < 1){
+        fail(TEXT("tierNumber must be 1 or higher (tablet tiers, T-1)."));
+    }
+    if(!tabletCategoryTag.IsValid()){
+        fail(TEXT("a blueprint needs tabletCategoryTag: the tablet has no other way to place it in a category (T-2)."));
+    }
     if(steps.Num() == 0 || getSlotCount() == 0){
         fail(TEXT("a blueprint needs at least one step with one slot (3.9)."));
     }
@@ -1946,10 +2003,23 @@ Same pattern as R02's `UCraftingRecipeSubsystem`: a game-instance subsystem that
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "GameplayTagContainer.h"
 #include "BuildingCatalogSubsystem.generated.h"
 
 class UDA_BuildingPieceDefinition;
 class UDA_BlueprintDefinition;
+
+// PROPOSED T-1: one tier of a family, as the tablet needs it. A family holds pieces or blueprints, never both (BU3.5).
+USTRUCT(BlueprintType)
+struct FS_BuildTierRef{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) FName definitionId;
+    UPROPERTY(BlueprintReadOnly) bool isBlueprint = false;
+    UPROPERTY(BlueprintReadOnly) int32 tierNumber = 1;
+    // Copied from the definition so a caller can ask the unlock question without loading it.
+    UPROPERTY(BlueprintReadOnly) FGameplayTag requiredBlueprintTag;
+};
 
 // Finds piece and blueprint definitions by id (BD2). Static content: identical on every machine (Doc00 §5).
 UCLASS()
@@ -1967,6 +2037,13 @@ public:
     const TMap<FName, TObjectPtr<UDA_BlueprintDefinition>>& getAllBlueprints() const;
     const TArray<FName>& getDuplicateIds() const;
 
+    // PROPOSED T-1 (tablet): every tier of a family, lowest tierNumber first, locked or not. Unlocking is not the catalog's business:
+    // UBPC_BuildComponent::getUnlockedTiers filters, and a locked tier must never reach the UI.
+    TArray<FS_BuildTierRef> getFamilyTiers(FName familyId) const;
+    TArray<FName> getAllFamilyIds() const;
+    // Problems found while building the families (a repeated tierNumber, a family that mixes pieces and blueprints). Read by BU3.5.
+    const TArray<FString>& getTierProblems() const;
+
     // Tests only: an empty catalog, then the definitions a test adds.
     void resetForTest();
     void registerPiece(UDA_BuildingPieceDefinition* definition);
@@ -1978,6 +2055,10 @@ private:
     UPROPERTY() TMap<FName, TObjectPtr<UDA_BuildingPieceDefinition>> pieces;
     UPROPERTY() TMap<FName, TObjectPtr<UDA_BlueprintDefinition>> blueprints;
     TArray<FName> duplicateIds;
+
+    void addTier(FName familyId, const FS_BuildTierRef& tier);
+    TMap<FName, TArray<FS_BuildTierRef>> families;
+    TArray<FString> tierProblems;
 };
 ```
 
@@ -2031,6 +2112,12 @@ void UBuildingCatalogSubsystem::registerPiece(UDA_BuildingPieceDefinition* defin
         return;
     }
     pieces.Add(definition->pieceId, definition);
+    FS_BuildTierRef tier;
+    tier.definitionId = definition->pieceId;
+    tier.isBlueprint = false;
+    tier.tierNumber = definition->tierNumber;
+    tier.requiredBlueprintTag = definition->requiredBlueprintTag;
+    addTier(definition->getFamilyId(), tier);
 }
 
 void UBuildingCatalogSubsystem::registerBlueprint(UDA_BlueprintDefinition* definition){
@@ -2044,12 +2131,53 @@ void UBuildingCatalogSubsystem::registerBlueprint(UDA_BlueprintDefinition* defin
         return;
     }
     blueprints.Add(definition->blueprintId, definition);
+    FS_BuildTierRef tier;
+    tier.definitionId = definition->blueprintId;
+    tier.isBlueprint = true;
+    tier.tierNumber = definition->tierNumber;
+    tier.requiredBlueprintTag = definition->requiredBlueprintTag;
+    addTier(definition->getFamilyId(), tier);
+}
+
+void UBuildingCatalogSubsystem::addTier(FName familyId, const FS_BuildTierRef& tier){
+    TArray<FS_BuildTierRef>& tiers = families.FindOrAdd(familyId);
+    for(const FS_BuildTierRef& existing : tiers){
+        if(existing.isBlueprint != tier.isBlueprint){
+            tierProblems.Add(FString::Printf(TEXT("family %s mixes pieces and blueprints (%s)"), *familyId.ToString(), *tier.definitionId.ToString()));
+            return;
+        }
+        if(existing.tierNumber == tier.tierNumber){
+            tierProblems.Add(FString::Printf(TEXT("family %s has two definitions at tier %d (%s and %s)"), *familyId.ToString(), tier.tierNumber, *existing.definitionId.ToString(), *tier.definitionId.ToString()));
+            return;
+        }
+    }
+    tiers.Add(tier);
+    tiers.Sort([](const FS_BuildTierRef& a, const FS_BuildTierRef& b){
+        return a.tierNumber < b.tierNumber;
+    });
+}
+
+TArray<FS_BuildTierRef> UBuildingCatalogSubsystem::getFamilyTiers(FName familyId) const{
+    const TArray<FS_BuildTierRef>* tiers = families.Find(familyId);
+    return tiers != nullptr ? *tiers : TArray<FS_BuildTierRef>();
+}
+
+TArray<FName> UBuildingCatalogSubsystem::getAllFamilyIds() const{
+    TArray<FName> ids;
+    families.GetKeys(ids);
+    return ids;
+}
+
+const TArray<FString>& UBuildingCatalogSubsystem::getTierProblems() const{
+    return tierProblems;
 }
 
 void UBuildingCatalogSubsystem::resetForTest(){
     pieces.Reset();
     blueprints.Reset();
     duplicateIds.Reset();
+    families.Reset();
+    tierProblems.Reset();
 }
 
 const UDA_BuildingPieceDefinition* UBuildingCatalogSubsystem::getPiece(FName pieceId) const{
@@ -2219,6 +2347,10 @@ int32 UBFL_BuildingValidation::validateCatalog(const UObject* worldContext, TArr
     for(const FName& duplicate : catalog->getDuplicateIds()){
         outErrors.Add(FString::Printf(TEXT("duplicate id %s"), *duplicate.ToString()));
     }
+    // PROPOSED T-1: the tablet's family rules.
+    for(const FString& problem : catalog->getTierProblems()){
+        outErrors.Add(problem);
+    }
     for(const TPair<FName, TObjectPtr<UDA_BuildingPieceDefinition>>& entry : catalog->getAllPieces()){
         const UDA_BuildingPieceDefinition* piece = entry.Value;
         for(const FS_BuildMaterialCost& line : piece->materialCost){
@@ -2271,6 +2403,9 @@ int32 UBFL_BuildingValidation::validateCatalog(const UObject* worldContext, TArr
         FString problem;
         if(!checkStepSupport(worldContext, *blueprint, problem)){
             outErrors.Add(FString::Printf(TEXT("blueprint %s: %s"), *entry.Key.ToString(), *problem));
+        }
+        if(!blueprint->tabletCategoryTag.IsValid()){
+            outErrors.Add(FString::Printf(TEXT("blueprint %s: tabletCategoryTag is empty (T-2)"), *entry.Key.ToString()));
         }
     }
     for(const FString& error : outErrors){
@@ -3042,7 +3177,8 @@ protected:
 
     // ---- replicated to everyone (COND_None, §12) ----
     UPROPERTY(ReplicatedUsing = OnRep_currentDurability) float currentDurability = 0.0f;
-    UPROPERTY(Replicated) float currentIntegrityScore = 0.0f;
+    // D8 (FIX-13, OPT-BLD-003): the score stays on the host. Guests get integrityState only; the build preview asks the host for scores.
+    UPROPERTY() float currentIntegrityScore = 0.0f;
     UPROPERTY(ReplicatedUsing = OnRep_integrityState) E_PieceIntegrityState integrityState = E_PieceIntegrityState::Stable;
     UPROPERTY(ReplicatedUsing = OnRep_objectState) int32 objectState = 0;
 
@@ -3090,7 +3226,6 @@ void ABuildingPieceActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
     DOREPLIFETIME_CONDITION(ABuildingPieceActor, isAnchorPiece, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(ABuildingPieceActor, placedServerSeconds, COND_InitialOnly);
     DOREPLIFETIME(ABuildingPieceActor, currentDurability);
-    DOREPLIFETIME(ABuildingPieceActor, currentIntegrityScore);
     DOREPLIFETIME(ABuildingPieceActor, integrityState);
     DOREPLIFETIME(ABuildingPieceActor, objectState);
 }
@@ -3983,7 +4118,7 @@ Pieces can be placed by code. Nothing removes them yet. `canPlaceAt` is ready fo
 - **Before** the graph starts a new cut, a recompute still running is finished and its results are read (its fallen pieces are queued). No result is ever lost.
 - Fallen pieces are taken down **in one batch**, then **one** more recompute runs for the batch (the cascade). This repeats until nothing more falls.
 - A **collapse or a destruction** (nobody chose it, 3.6): no refund; contents drop as loose items at the piece's position; a crafting session at a station is closed (staged items return, Doc R02 3.8); B18 locks, container screens and the Save Point are released because the piece actor is destroyed (their own `EndPlay` runs); a collapse hurts pawns underneath with `DamageType.Debris` (BD20, BD32). Doc B10 jobs, sleepers (R12), climbers (R07) and line riders (B09) are told by `Building.Piece.Collapsed` / `.Destroyed` (handoffs).
-- Debris is cosmetic (BD19): one replicated `ABuildingDebrisActor` per fallen piece, simulated locally on every machine.
+- Debris is cosmetic (BD19, amended Dec 18, D7 rule 3): nothing replicates. Every machine spawns its own `ABuildingDebrisActor` from the collapse cosmetic event.
 
 ### Files
 
@@ -3993,7 +4128,7 @@ Public/BuildingFramework/BuildingDebrisActor.h               Private/BuildingFra
 Private/CombatFramework/CombatComponent.cpp                  (patch, owner R03)
 ```
 
-### BU6.1 — Header additions to `UBuildingSubsystem`
+### BU6.1 — Header additions to `UBuildingSubsystem` (amended Dec 18, 2026: `takeDownPiece` and `pendingCollapses` are replaced by the queued takedown; see Appendix E.5)
 
 Public:
 
@@ -4048,7 +4183,9 @@ Add `#include "Containers/Ticker.h"` to the header, and in `Deinitialize` (befor
     }
 ```
 
-### BU6.2 — The debris actor (BD19)
+### BU6.2 — The debris actor (BD19; amended Dec 18, 2026: local, never replicated)
+
+The two files below are the files as they are in the project.
 
 `Public/BuildingFramework/BuildingDebrisActor.h`
 
@@ -4096,8 +4233,7 @@ protected:
 
 ABuildingDebrisActor::ABuildingDebrisActor(){
     PrimaryActorTick.bCanEverTick = false;
-    bReplicates = true;
-    SetReplicatingMovement(false);   // B01-05: not replicated body by body
+    bReplicates = false;   // D7 rule 3 (B01-05): each machine spawns its own debris from the collapse cosmetic event; nothing replicates
     mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
     SetRootComponent(mesh);
     mesh->SetMobility(EComponentMobility::Movable);
@@ -4127,16 +4263,20 @@ void ABuildingDebrisActor::BeginPlay(){
     mesh->SetCollisionProfileName(settings->collapseCollisionProfile);
     mesh->SetSimulatePhysics(true);
     mesh->AddImpulse(FVector(startImpulse), NAME_None, true);
-    if(HasAuthority()){
-        SetLifeSpan(settings->debrisLifetimeSeconds);   // Doc02 19.7: a lifetime held in data, no global cap (A102 ST-03)
-    }
+    SetLifeSpan(settings->debrisLifetimeSeconds);   // Doc02 19.7: a lifetime held in data (every machine owns its local debris)
+    mesh->SetCanEverAffectNavigation(false);   // OPT-BLD-008: debris that moves for seconds never dirties the nav mesh
 }
 ```
 
-### BU6.3 — `BuildingSubsystemIntegrity.cpp` (new file)
+### BU6.3 — `BuildingSubsystemIntegrity.cpp` (amended Dec 18, 2026: the file as built)
+
+This is the whole file as it is in the project. It replaces the version that took every fallen piece down in one pass. It includes `movePiece` (BU6.6 below is superseded by it and kept only as the explanation), the queued takedown (`takeDownRecord`, `finishTakedown`, `drainTakedowns`), `recoverMaterials` and the local debris from the cosmetic event.
 
 ```cpp
 #include "BuildingFramework/BuildingSubsystem.h"
+#include "GameFramework/PlayerController.h"
+#include "CosmeticEventsEnvironmentPresentationFramework/01Structs/S_CosmeticEventsEnvironmentPresentationFramework.h"
+#include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEventSubsystem.h"
 #include "BuildingFramework/BuildingDebrisActor.h"
 #include "BuildingFramework/BuildingLog.h"
 #include "BuildingFramework/BuildingPieceActor.h"
@@ -4196,11 +4336,19 @@ bool UBuildingSubsystem::isIntegrityBusy() const{
 }
 
 void UBuildingSubsystem::flushIntegrity(){
+    // D7 rule 8: settle the RECORDS (recompute and cascade) now; the queued views keep draining 16 per frame and are never forced through.
+    drainViewsInTick = false;
     while(tickIntegrity(0.0f)){
+        if(!isIntegrityBusy()){
+            break;   // only the view queue is left
+        }
     }
-    if(integrityTicker.IsValid()){
+    drainViewsInTick = true;
+    if(integrityTicker.IsValid() && takedownQueue.Num() == 0){
         FTSTicker::GetCoreTicker().RemoveTicker(integrityTicker);
         integrityTicker.Reset();
+    }else if(takedownQueue.Num() > 0){
+        ensureIntegrityTicker();
     }
 }
 
@@ -4237,6 +4385,10 @@ bool UBuildingSubsystem::tickIntegrityFromTicker(float deltaTime){
 }
 
 bool UBuildingSubsystem::tickIntegrity(float deltaTime){
+    // D7: the views of earlier collapses, takedownsPerFrame at a time (16: 200 pieces take 13 frames).
+    if(drainViewsInTick && takedownQueue.Num() > 0){
+        drainTakedowns(UBuildingSettings::get()->takedownsPerFrame);
+    }
     if(graph.isRecomputing()){
         if(!graph.stepRecompute(UBuildingSettings::get()->recomputeNodesPerFrame)){
             return true;   // next frame
@@ -4249,22 +4401,62 @@ bool UBuildingSubsystem::tickIntegrity(float deltaTime){
         pendingCollapses.Reset();
         TArray<FGuid> batchIds;
         for(const TPair<FGuid, FGuid>& fallen : batch){
-            takeDownPiece(fallen.Key, E_PieceRemovalReason::Collapsed, fallen.Value);
+            // D7 rule 2: the records of the whole batch go now, so the support graph and the building truth are never half-collapsed;
+            // the views follow over the next frames, cascade level by cascade level (queue order).
+            FQueuedTakedown takedown;
+            if(takeDownRecord(fallen.Key, E_PieceRemovalReason::Collapsed, fallen.Value, FGameplayTag(), takedown)){
+                takedownQueue.Add(MoveTemp(takedown));
+            }
             batchIds.Add(fallen.Key);
             recomputeCause = fallen.Value;   // the cascade inherits the batch's cause
         }
         graph.removeNodesAndBeginRecompute(batchIds);
         return true;
     }
-    return false;   // done
+    return takedownQueue.Num() > 0;   // done when the view queue is empty too
+}
+
+bool UBuildingSubsystem::drainTakedowns(int32 maxCount){
+    const int32 count = FMath::Min(FMath::Max(1, maxCount), takedownQueue.Num());
+    for(int32 queueIndex = 0; queueIndex < count; queueIndex++){
+        finishTakedown(takedownQueue[queueIndex]);
+    }
+    takedownQueue.RemoveAt(0, count, EAllowShrinking::No);
+    if(count > 0){
+        BUILD_LOG(Verbose, this, "Collapse: %d piece view(s) taken down, %d left", count, takedownQueue.Num());
+    }
+    return takedownQueue.Num() > 0;
 }
 
 void UBuildingSubsystem::takeDownPiece(const FGuid& pieceId, E_PieceRemovalReason reason, const FGuid& removedByPlayerId, const FGameplayTag& reasonTag){
+    // One piece (demolish, destroyed, removed): the record and the view in the same call, as before.
+    FQueuedTakedown takedown;
+    if(takeDownRecord(pieceId, reason, removedByPlayerId, reasonTag, takedown)){
+        finishTakedown(takedown);
+    }
+}
+
+bool UBuildingSubsystem::takeDownRecord(const FGuid& pieceId, E_PieceRemovalReason reason, const FGuid& removedByPlayerId, const FGameplayTag& reasonTag, FQueuedTakedown& outTakedown){
     const FS_PieceSaveRecord* found = findPieceRecord(pieceId);
     if(found == nullptr){
-        return;
+        return false;
     }
-    const FS_PieceSaveRecord record = *found;
+    outTakedown.record = *found;
+    outTakedown.reason = reason;
+    outTakedown.removedByPlayerId = removedByPlayerId;
+    outTakedown.reasonTag = reasonTag;
+    removeLinesAttachedTo(pieceId);   // 3.13: a line whose end goes away is removed (Section 9)
+    cancelLightTimer(pieceId);        // Section 10
+    unregisterPieceRecord(pieceId);
+    return true;
+}
+
+void UBuildingSubsystem::finishTakedown(const FQueuedTakedown& takedown){
+    const FS_PieceSaveRecord& record = takedown.record;
+    const FGuid& pieceId = record.pieceId;
+    const E_PieceRemovalReason reason = takedown.reason;
+    const FGuid& removedByPlayerId = takedown.removedByPlayerId;
+    const FGameplayTag& reasonTag = takedown.reasonTag;
     const UDA_BuildingPieceDefinition* definition = getPieceDefinition(record.definitionId);
     const FVector location = record.transform.GetLocation();
     const bool choseIt = reason == E_PieceRemovalReason::Demolished;
@@ -4279,16 +4471,17 @@ void UBuildingSubsystem::takeDownPiece(const FGuid& pieceId, E_PieceRemovalReaso
         dropContents(record);   // 3.6 A92: whatever it held drops loose at its position, no refund
     }
     if(reason == E_PieceRemovalReason::Collapsed && definition != nullptr){
-        applyDebrisDamage(record, *definition);   // 3.12, BD32: only a collapse hurts people below
+        applyDebrisDamage(record, *definition);   // 3.12, BD32: only a collapse hurts people below (host only; debris on guests is visual)
+        if(definition->collapseOutcome == E_CollapseOutcome::Recover){
+            recoverMaterials(record, *definition);   // D7: a Destroyed piece is always Break, so only Collapsed reaches this
+        }
     }
-    removeLinesAttachedTo(pieceId);   // 3.13: a line whose end goes away is removed (Section 9)
-    cancelLightTimer(pieceId);        // Section 10
-    unregisterPieceRecord(pieceId);
     // Destroying the actor runs the EndPlay of B18's lock, R01's container and R13's Save Point companion: they release themselves.
     removeView(pieceId);
 
     if(!choseIt && reason != E_PieceRemovalReason::Removed && definition != nullptr){
-        spawnDebris(record, *definition);
+        // D7 rule 3: no replicated debris actor. The cosmetic event below carries the piece id, the impulse and the yaw, and every machine
+        // (this host included) spawns its own debris in onCosmeticReceived.
         FS_BuildPieceMessage message;
         message.pieceId = pieceId;
         message.definitionId = record.definitionId;
@@ -4297,7 +4490,19 @@ void UBuildingSubsystem::takeDownPiece(const FGuid& pieceId, E_PieceRemovalReaso
         message.reasonTag = reasonTag;
         message.location = location;
         broadcast(reason == E_PieceRemovalReason::Destroyed ? T_Building_Piece_Destroyed : T_Building_Piece_Collapsed, message);
-        raiseCosmetic(T_Cosmetic_Event_Building_PieceCollapsed, location, nullptr);
+        UCosmeticEventSubsystem* cosmetics = UCosmeticEventSubsystem::get(this);
+        if(cosmetics != nullptr){
+            const float strength = UBuildingSettings::get()->collapseImpulse;
+            FS_CosmeticEvent event;
+            event.eventTag = T_Cosmetic_Event_Building_PieceCollapsed;
+            event.location = location;
+            event.instigator = UCosmeticEventSubsystem::makeInstigatorId(nullptr);
+            event.magnitude = 1.0f;
+            event.detailId = record.definitionId;
+            event.detailVector = FVector(FMath::FRandRange(-strength, strength), FMath::FRandRange(-strength, strength), FMath::FRandRange(0.0f, strength * 0.5f));
+            event.detailYaw = record.transform.Rotator().Yaw;
+            cosmetics->raiseCosmeticEvent(event);
+        }
     }
     BUILD_LOG(Log, this, "Piece %s (%s) removed: %s", *pieceId.ToString(), *record.definitionId.ToString(), *UEnum::GetValueAsString(reason));
 }
@@ -4349,6 +4554,71 @@ void UBuildingSubsystem::applyDebrisDamage(const FS_PieceSaveRecord& record, con
     }
 }
 
+void UBuildingSubsystem::recoverMaterials(const FS_PieceSaveRecord& record, const UDA_BuildingPieceDefinition& definition){
+    const UInventoryServices* services = UInventoryServices::get(this);
+    if(services == nullptr){
+        return;
+    }
+    // D7: the materials, never the piece. Never more than a demolish refund: the demolish refund is computed the same way (a blueprint
+    // structure through its ledger, so a structure never gives back more than its fraction in total), then scaled by the recover percent.
+    const UBuildingSettings* settings = UBuildingSettings::get();
+    TArray<FS_BuildMaterialCost> refund;
+    if(record.builtFromBlueprint && record.structureId.IsValid()){
+        FS_StructureRefundRecord& ledger = getCarrier()->structures.FindOrAdd(record.structureId);
+        ledger.structureId = record.structureId;
+        refund = computeStructureRefund(ledger, record.spentMaterials, settings->blueprintRefundFraction);
+    }else{
+        refund = computeRefund(record.spentMaterials, record.builtFromBlueprint, definition.demolishRefundPercent, settings->blueprintRefundFraction);
+    }
+    const float share = FMath::Clamp(definition.collapseRecoverPercent / 100.0f, 0.0f, 1.0f);
+    const FVector centre = record.transform.GetLocation() + FVector(0.0f, 0.0f, 50.0f);
+    int32 line = 0;
+    for(const FS_BuildMaterialCost& cost : refund){
+        const int32 quantity = FMath::FloorToInt(cost.quantity * share + KINDA_SMALL_NUMBER);
+        if(quantity <= 0){
+            continue;
+        }
+        // One loose item per material line, with a count, on spread points (they share the 16-per-frame takedown step).
+        const FVector offset = FRotator(0.0f, line * 70.0f, 0.0f).Vector() * 40.0f;
+        services->spawnLooseItem(nullptr, makeStackEntry(cost.itemId, quantity), centre + offset);
+        line++;
+    }
+}
+
+void UBuildingSubsystem::onCosmeticReceived(FGameplayTag channel, const FS_CosmeticEvent& event){
+    if(event.eventTag != T_Cosmetic_Event_Building_PieceCollapsed || event.detailId.IsNone()){
+        return;
+    }
+    UWorld* world = GetWorld();
+    if(world == nullptr || world->GetNetMode() == NM_DedicatedServer){
+        return;   // nobody looks at debris on a dedicated server
+    }
+    // D7 rule 6: a machine spawns no debris for a piece far from its local player (the piece still goes).
+    const float maxDistance = UBuildingSettings::get()->debrisMaxDistanceCm;
+    if(maxDistance > 0.0f){
+        const APlayerController* controller = world->GetFirstPlayerController();
+        const APawn* pawn = controller != nullptr ? controller->GetPawn() : nullptr;
+        if(pawn != nullptr && FVector::DistSquared(pawn->GetActorLocation(), FVector(event.location)) > FMath::Square(maxDistance)){
+            return;
+        }
+    }
+    FS_PieceSaveRecord record;
+    record.definitionId = event.detailId;
+    record.transform = FTransform(FRotator(0.0f, event.detailYaw, 0.0f), FVector(event.location));
+    const UDA_BuildingPieceDefinition* definition = getPieceDefinition(event.detailId);
+    if(definition == nullptr){
+        return;
+    }
+    if(!isAreaLoaded(record.transform.GetLocation())){
+        return;   // Doc02 19.7: debris exists only where the area is loaded
+    }
+    ABuildingDebrisActor* debris = world->SpawnActorDeferred<ABuildingDebrisActor>(ABuildingDebrisActor::StaticClass(), record.transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if(debris != nullptr){
+        debris->setup(record.definitionId, FVector(event.detailVector));
+        debris->FinishSpawning(record.transform);
+    }
+}
+
 void UBuildingSubsystem::spawnDebris(const FS_PieceSaveRecord& record, const UDA_BuildingPieceDefinition& definition){
     UWorld* world = GetWorld();
     if(world == nullptr || !isAreaLoaded(record.transform.GetLocation())){
@@ -4364,12 +4634,68 @@ void UBuildingSubsystem::spawnDebris(const FS_PieceSaveRecord& record, const UDA
     debris->FinishSpawning(record.transform);
 }
 
-void UBuildingSubsystem::removeLinesAttachedTo(const FGuid& pieceId){
-    // Section 9 fills this.
-}
 
-void UBuildingSubsystem::cancelLightTimer(const FGuid& pieceId){
-    // Section 10 fills this.
+FS_BuildValidationResult UBuildingSubsystem::movePiece(APlayerState* player, const FGuid& pieceId, const FTransform& newTransform, const FS_BuildCheckOptions& options){
+    FS_BuildValidationResult result;
+    const FS_PieceSaveRecord* found = findPieceRecord(pieceId);
+    const UDA_BuildingPieceDefinition* definition = found != nullptr ? getPieceDefinition(found->definitionId) : nullptr;
+    if(found == nullptr || definition == nullptr){
+        result.failReasonTag = T_Building_FailReason_NotFound;
+        return result;
+    }
+    flushIntegrity();
+    // Check the new spot like a placement, without the piece itself (out of the index for the check) and without a cost.
+    const FS_BuildingBox oldBox = pieceBoxes.FindRef(pieceId);
+    removeFromIndex(pieceId);
+    FS_BuildPlacementRequest request;
+    request.definitionId = found->definitionId;
+    request.proposedTransform = newTransform;
+    FS_BuildCheckOptions moveOptions = options;
+    moveOptions.skipCost = true;
+    moveOptions.skipUnlock = true;
+    result = validatePlacement(player, request, moveOptions);
+    if(!result.isValid){
+        addToIndex(pieceId, oldBox);   // nothing changed
+        return result;
+    }
+    // Detach at the old place (3.3), finished at once, then attach at the new one.
+    removeLinesAttachedTo(pieceId);   // a moved end breaks its line
+    graph.removeNodeAndBeginRecompute(pieceId);
+    graph.stepRecompute(MAX_int32);
+    const TArray<FGuid> lostSupport = graph.getFallingNodes();
+    const TArray<FGuid> changedByDetach = graph.getChangedScores();
+    FS_PieceSaveRecord* record = findPieceRecordMutable(pieceId);
+    record->transform = result.resolvedTransform;
+    record->parentPieceId = result.resolvedParentPieceId;
+    record->isAnchor = result.isAnchor;
+    record->restsOnGround = result.restsOnGround;
+    addToIndex(pieceId, makePieceBox(*definition, record->transform));
+    graph.addNode(makeNode(*record, *definition));
+    connectEdges(pieceId);
+    TArray<FGuid> changed;
+    graph.computeOnAttach(pieceId, changed);
+    for(const FGuid& changedId : changedByDetach){
+        syncIntegrityToActor(changedId);
+    }
+    for(const FGuid& changedId : changed){
+        syncIntegrityToActor(changedId);
+    }
+    // What the piece held at its old place and is not held again now falls by the normal rules.
+    for(const FGuid& fallenId : lostSupport){
+        const FS_BuildingSupportNode* node = graph.find(fallenId);
+        if(node != nullptr && !node->isAnchor && node->score <= node->collapseThreshold){
+            pendingCollapses.Add(fallenId, getCharacterIdOf(player));
+        }
+    }
+    // SIM-BUILD-001 / OPT-BLD-005: a piece is dormant and replicates neither movement nor its transform, so moving the actor moved it on the
+    // host only. The view is respawned instead, as a restore does: every machine gets the new place, and attachedParentPieceId comes from the
+    // updated record. The companion (a Save Point) and the station id are made again by spawnViewFor; a station session on the old view ends
+    // when that view is destroyed.
+    spawnViewFor(*record);
+    if(pendingCollapses.Num() > 0 && tickIntegrity(0.0f)){
+        ensureIntegrityTicker();
+    }
+    return result;
 }
 ```
 
@@ -4407,7 +4733,7 @@ bool UCombatComponent::routeHitToObject(AActor* hitActor, const FS_DamageEvent& 
 
 `UCombatLibrary::applyExplosion` says "damage to building pieces goes to Doc B01 (not built)". Leave it: whether a bomb damages pieces is a design question (Appendix C) and R03's to change.
 
-### BU6.6 — Moving a piece (`movePiece`, S4-F21)
+### BU6.6 — Moving a piece (`movePiece`, S4-F21) (superseded: the version in BU6.3 is the code; it ends by respawning the view, SIM-BUILD-001)
 
 Add to `BuildingSubsystemIntegrity.cpp` (it needs Section 5's `validatePlacement`, which is why it is here and not in Section 4):
 
@@ -6905,6 +7231,10 @@ public:
     // 3.5: only the pieces whose blueprint tag is unlocked. A newly found blueprint appears with no Building change.
     UFUNCTION(BlueprintPure, Category = "Awaken|Building") TArray<FName> getBuildablePieces() const;
     UFUNCTION(BlueprintPure, Category = "Awaken|Building") TArray<FName> getBuildableBlueprints() const;
+    // PROPOSED T-1 (tablet, Doc B17 Step 10.12): the families with at least one unlocked tier, and the unlocked tiers of one family, lowest first.
+    // A locked tier is never returned. FS_BuildTierRef lives in BuildingCatalogSubsystem.h; include it in this header.
+    UFUNCTION(BlueprintPure, Category = "Awaken|Building") TArray<FName> getBuildableFamilies() const;
+    UFUNCTION(BlueprintPure, Category = "Awaken|Building") TArray<FS_BuildTierRef> getUnlockedTiers(FName familyId) const;
     UFUNCTION(BlueprintPure, Category = "Awaken|Building") FS_BuildValidationResult getPreviewResult() const;
     UFUNCTION(BlueprintPure, Category = "Awaken|Building") ABuildingPieceActor* findTargetedPiece() const;
 
@@ -7139,6 +7469,46 @@ TArray<FName> UBPC_BuildComponent::getBuildableBlueprints() const{
     for(const TPair<FName, TObjectPtr<UDA_BlueprintDefinition>>& blueprint : catalog->getAllBlueprints()){
         if(blueprint.Value != nullptr && building->isUnlocked(blueprint.Value->requiredBlueprintTag)){
             result.Add(blueprint.Key);
+        }
+    }
+    result.Sort([](const FName& first, const FName& second){
+        return first.LexicalLess(second);
+    });
+    return result;
+}
+
+TArray<FS_BuildTierRef> UBPC_BuildComponent::getUnlockedTiers(FName familyId) const{
+    TArray<FS_BuildTierRef> result;
+    const UBuildingCatalogSubsystem* catalog = UBuildingCatalogSubsystem::get(this);
+    const UBuildingSubsystem* building = UBuildingSubsystem::get(this);
+    if(catalog == nullptr || building == nullptr){
+        return result;
+    }
+    for(const FS_BuildTierRef& tier : catalog->getFamilyTiers(familyId)){
+        if(!building->isUnlocked(tier.requiredBlueprintTag)){
+            continue;
+        }
+        if(!tier.isBlueprint){
+            // A slot-only piece (BD38) is never a tier the player can pick.
+            const UDA_BuildingPieceDefinition* piece = catalog->getPiece(tier.definitionId);
+            if(piece == nullptr || !piece->manuallyBuildable){
+                continue;
+            }
+        }
+        result.Add(tier);
+    }
+    return result;
+}
+
+TArray<FName> UBPC_BuildComponent::getBuildableFamilies() const{
+    TArray<FName> result;
+    const UBuildingCatalogSubsystem* catalog = UBuildingCatalogSubsystem::get(this);
+    if(catalog == nullptr){
+        return result;
+    }
+    for(const FName& familyId : catalog->getAllFamilyIds()){
+        if(getUnlockedTiers(familyId).Num() > 0){
+            result.Add(familyId);
         }
     }
     result.Sort([](const FName& first, const FName& second){
@@ -8800,6 +9170,10 @@ The spec's §17 names `S_BuildPlacementRequest.h`, `S_BuildValidationResult.h`, 
 9. Do explosions (R03 `applyExplosion`) damage pieces?
 10. Debris damage amount and shape (A94: "data, not decided"): default 25 in a box 3 m below the piece.
 11. A `Building.Piece.Demolished` message does not exist in §11. Should hand demolition raise one (for Save "mark dirty", audio)?
+15. **T-1 (tablet tiers, decided option A).** `familyId` and `tierNumber` on both definitions; unlocking stays one tag per definition; locked tiers are never listed; a higher tier is a fresh build. Open: does a family's tier I stay buildable once tier II is unlocked? (Default: yes, nothing hides a lower tier.)
+16. **T-3 (tablet pictures).** `thumbnail` and `technicalDrawing` are texture fields. Open: are the drawings hand-made textures, or drawn from the mesh at edit time? (Default: textures.)
+17. **T-2 (tablet categories).** Pieces have nine `E_BuildPieceCategory` values and blueprints have none. The tablet shows six categories in its preview, which are placeholders. Open: the final category list and which definitions go in each. (Default: `tabletCategoryTag`, empty on a piece = its piece category.)
+18. **Blueprint unlock, as the designer wrote it.** The designer said the framework unlocks "the building as a building (full blueprint)". The code unlocks per definition. With option A each tier has its own tag, so a building and its tiers are not unlocked together. If you want tier I and the base building to come as one, give both the same `requiredBlueprintTag`.
 
 **Handoffs to other owners:**
 
@@ -8815,15 +9189,161 @@ The spec's §17 names `S_BuildPlacementRequest.h`, `S_BuildValidationResult.h`, 
 | R12 | Sleeping in a bed piece: `registerUse` on the bed; wake the sleeper on `Collapsed` |
 | R13 | Name Building (key `Building`) as a World snapshot source in Doc R13 (§13 IMPLEMENTATION REQUIRED) |
 | B12 | Read `Building.Flag.PlayerBase` via `IGameplayTagAssetInterface`; update the nav mesh around placed/collapsed pieces while loaded (A104) |
-| B17 | Piece and blueprint lists, the reason line, the totals widget (`onTotalsChanged`), the deposit prompt, the fuel bar; final key map with R04 |
+| B17 | Tablet Blueprints page (replaces the build menu and the known-blueprints page): `getBuildableFamilies`, `getUnlockedTiers`, `getFamilyTiers`, the definitions' thumbnail, drawing and category; the reason line, the totals widget (`onTotalsChanged`), the deposit prompt, the fuel bar; final key map with R04 |
 | B21 (Mohamed) | `DT_CosmeticEvents` rows for `PiecePlaced`, `PieceCollapsed`, `BlueprintStep` |
 | Doc02 18.1 | A streaming manager that calls `spawnViewFor` / `removeView` per area (BD25) |
 
 # Appendix D — Definition of done
 
 - Clean Editor Development build, no new warnings; whole-module unity stress build clean (`-StressTestUnity -DisableAdaptiveUnity`).
+- **Tablet (T-1 to T-3):** `Awaken.Building.Validate` reports no tier problem; with tiers I and II of one family and only I unlocked, `getUnlockedTiers` returns one entry, and after unlocking II it returns two, lowest first; a family with no unlocked tier is absent from `getBuildableFamilies`.
 - `Awaken.Building` automation all green, and the other groups unchanged (R01 36/36, R05 12/12, B07 10/10, R02 13/13).
 - `Awaken.Build.Validate` = 0 errors on the content.
 - BU14.7 steps 1–8 verified from the log; BU14.8 done or recorded as open.
 - Doc02 §20.7 checklist: no PascalCase project names, no `b` prefixes, `E_/FS_/BPI_/FD_/T_` everywhere, braces per 20.4.
 - After finishing (the project's framework routine): add the **Doc B01 Building** section to `Implementation Guide/IMPLEMENTATION_STATUS.md` (sections table BU0–BU14, deviations, open/handoffs, build/test log, imported FAB assets — same format as R01/R05/B07/R02), run `graphify update .`, then commit and push to `yasir`.
+
+# Appendix E — As built, Dec 18, 2026: the members the optimization pass added
+
+These are excerpts of the project's files. Each one is also reflected in the steps above where the banner says so.
+
+### E.1 `E_CollapseOutcome` (D7, FIX-12)
+
+`Public/BuildingFramework/00Enums/E_BuildingFramework.h`
+
+```cpp
+// D7 (FIX-12): what a piece gives back when it COLLAPSES. A Destroyed piece (durability zero) is always Break.
+UENUM(BlueprintType)
+enum class E_CollapseOutcome : uint8{
+    Break,      // nothing comes back (the B01 default)
+    Recover     // its materials come back as loose items, never more than a demolish refund
+};
+```
+
+### E.2 `UDA_BuildingPieceDefinition` additions (FIX-12, FIX-23)
+
+```cpp
+    // D7 (FIX-12): a collapsed piece of this kind breaks (default) or gives its materials back as loose items (Recover).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure") E_CollapseOutcome collapseOutcome = E_CollapseOutcome::Break;
+    // D7: for Recover, the share of the demolish refund that comes back, in percent. Never more than the demolish refund.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0", ClampMax = "100", Units = "Percent")) float collapseRecoverPercent = 100.0f;
+    // FIX-23 (OPT-BLD-008): whether placing or removing this piece changes the navigation mesh. Walls, floors and stairs: true.
+    // Decor, lights and small props: false, so they do not rebuild nav tiles on the host.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure") bool affectsNavigation = true;
+    // ... in the Light category:
+    // FIX-23 (OPT-BLD-007): a dynamic shadow per lit piece costs GPU time with no cap. Off by default; turn it on for the few big lights.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light", meta = (EditCondition = "emitsLight")) bool lightCastsShadows = false;
+```
+
+### E.3 `UBuildingSettings` additions (D3, D7, FIX-22 follow-up)
+
+```cpp
+    // D3 (FIX-4): net cull distance of a placed piece and its lines. A base that pops in late is very visible, so it is long. Starting value.
+    UPROPERTY(Config, EditAnywhere, Category = "Network", meta = (ClampMin = "0", Units = "cm")) float pieceCullDistanceCm = 20000.0f;
+    // FIX-22 follow-up: how often the host checks a placed piece for changes. A piece is dormant and its changes force an update at once,
+    // so a low rate only lowers the host cost of pieces far away (measured: about half at 1 Hz, same bytes). Starting value.
+    UPROPERTY(Config, EditAnywhere, Category = "Network", meta = (ClampMin = "0.1", Units = "Hz")) float pieceNetUpdateFrequency = 1.0f;
+    // ... in the Collapse category:
+    // D7 (FIX-12, OPT-BLD-001): pieces taken down per frame in a collapse. Records go at once; actors, debris, damage and messages follow.
+    UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "1")) int32 takedownsPerFrame = 16;
+    // D7: a machine spawns no local debris for a piece farther than this from its local player (the piece still goes). 0 = always.
+    UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "0", Units = "cm")) float debrisMaxDistanceCm = 10000.0f;
+```
+
+### E.4 `UBPC_BuildComponent`: the score request (D8, FIX-13)
+
+```cpp
+    // D8 (FIX-13): the build preview asks the host for the integrity scores of pieces near the preview. Owner only, range-checked, at most 64
+    // ids and 20 requests a second; the host answers with clientIntegrityScores. Unreliable: a lost answer is asked for again.
+    UFUNCTION(Server, Unreliable) void serverRequestIntegrityScores(const TArray<FGuid>& pieceIds);
+    UFUNCTION(Client, Unreliable) void clientIntegrityScores(const TArray<FGuid>& pieceIds, const TArray<float>& scores);
+    // ... protected:
+    double lastScoreRequestTime = -1.0;   // D8: the host's rate limit for serverRequestIntegrityScores
+```
+
+### E.5 `UBuildingSubsystem` additions (D7, D8, FIX-8, FIX-12)
+
+```cpp
+    /** D7 rule 8: a collapse's views are still being taken down; build requests are refused until it ends (the client can retry). */
+    bool isCollapseInProgress() const{
+        return takedownQueue.Num() > 0;
+    }
+    /** QUERY, host. FIX-8 (OPT-AI-003): is any piece that counts as a player base within radius of location? Reads the records and the
+     *  spatial index, no physics query, so its cost follows the pieces near the point, not every primitive in the scene. */
+    bool hasPlayerBasePieceWithin(const FVector& location, float radiusCm) const;
+    // ---- D8 (FIX-13): the client's copy of scores the host sent for its build preview ----
+    /** Client. Stores the host's answer to a preview request. */
+    void receiveClientScores(const TArray<FGuid>& pieceIds, const TArray<float>& scores);
+    /** Client. Drops a cached score (its piece changed state). */
+    void forgetClientScore(const FGuid& pieceId);
+    // ... protected:
+    // ---- D7 (FIX-12, OPT-BLD-001): a collapse takes its records down at once and its views over frames ----
+    struct FQueuedTakedown{
+        FS_PieceSaveRecord record;
+        E_PieceRemovalReason reason = E_PieceRemovalReason::Collapsed;
+        FGuid removedByPlayerId;
+        FGameplayTag reasonTag;
+    };
+    TArray<FQueuedTakedown> takedownQueue;
+    bool drainViewsInTick = true;   // false while flushIntegrity settles the records: the view queue never runs in one frame
+    /** Records part (at once): lines, light timer, record, index, carrier. Returns false when the piece has no record. */
+    bool takeDownRecord(const FGuid& pieceId, E_PieceRemovalReason reason, const FGuid& removedByPlayerId, const FGameplayTag& reasonTag, FQueuedTakedown& outTakedown);
+    /** View part (queued for collapses): station, contents, debris damage, recovered materials, the actor, the message, the cosmetic event. */
+    void finishTakedown(const FQueuedTakedown& takedown);
+    /** Runs up to maxCount queued takedowns. Returns true while some remain. */
+    bool drainTakedowns(int32 maxCount);
+    /** D7 collapse recovery: the piece's materials as loose items, at most its demolish refund. */
+    void recoverMaterials(const FS_PieceSaveRecord& record, const UDA_BuildingPieceDefinition& definition);
+    /** D7 local debris: every machine spawns its own, from the collapse cosmetic event. */
+    void onCosmeticReceived(FGameplayTag channel, const struct FS_CosmeticEvent& event);
+    FGameplayMessageListenerHandle cosmeticListener;
+    // ... data:
+    // D8: scores the host sent to this client, with the time they arrived, and the ids waiting to be asked for (one request per frame).
+    struct FClientScore{
+        float score = 0.0f;
+        double time = 0.0;
+    };
+    mutable TMap<FGuid, FClientScore> clientScores;
+```
+
+### E.6 `ABuildingPieceActor`: sleeping (D3, FIX-4, FIX-22 follow-up, FIX-23)
+
+The host branch of `BeginPlay` and the dormancy functions, as in `Private/BuildingFramework/BuildingPieceActor.cpp`:
+
+```cpp
+void ABuildingPieceActor::BeginPlay(){
+    Super::BeginPlay();
+    applyDefinitionLook();
+    UBuildingSubsystem* building = UBuildingSubsystem::get(this);
+    const UDA_BuildingPieceDefinition* definition = findDefinition();
+    if(definition != nullptr && mesh != nullptr){
+        mesh->SetCanEverAffectNavigation(definition->affectsNavigation);   // FIX-23
+    }
+    if(building != nullptr && definition != nullptr && !definition->keepOutExtent.IsNearlyZero()){
+        building->registerKeepOut(this);   // on every machine, so the client's preview is red there too
+    }
+    if(HasAuthority()){
+        SetNetCullDistanceSquared(FMath::Square(UBuildingSettings::get()->pieceCullDistanceCm));   // D3 (FIX-4): a long distance, a late base pops
+        SetNetUpdateFrequency(UBuildingSettings::get()->pieceNetUpdateFrequency);   // FIX-22 follow-up: 1 Hz; wakeForChange forces the update
+        SetMinNetUpdateFrequency(FMath::Min(GetMinNetUpdateFrequency(), GetNetUpdateFrequency()));
+        goDormant();
+        return;
+    }
+    ...
+}
+
+void ABuildingPieceActor::wakeForChange(){
+    FlushNetDormancy();   // B01-07: dormant until durability or state changes
+    ForceNetUpdate();     // the piece runs at a low net rate (FIX-22 follow-up): send this change now, not at the next 1 Hz slot
+    goDormant();
+}
+
+void ABuildingPieceActor::goDormant(){
+    // A short delay first, so the change reaches every client before the channel sleeps again.
+    if(UWorld* world = GetWorld()){
+        world->GetTimerManager().SetTimer(dormancyTimer, FTimerDelegate::CreateWeakLambda(this, [this](){
+            SetNetDormancy(DORM_DormantAll);
+        }), 2.0f, false);
+    }
+}
+```

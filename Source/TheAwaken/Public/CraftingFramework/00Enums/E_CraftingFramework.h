@@ -3,12 +3,12 @@
 #include "CoreMinimal.h"
 #include "E_CraftingFramework.generated.h"
 
-// R02 3.4, §6 (names PROPOSED, Index A115). The three states of a craft button.
+// R02 3.4, §6 (names PROPOSED, Index A115). The two states of a craft button.
+// A staged item type the recipe does not use does not matter any more: it stays staged and is not consumed.
 UENUM(BlueprintType)
 enum class E_RecipeListState : uint8{
-    Craftable,     // green: nothing missing, nothing extra. The only state that can be pressed
-    ExtraItems,    // white: nothing missing, but an item type the recipe does not use is staged
-    Missing        // red: an ingredient quantity or the station is missing. Red wins over white
+    Craftable,     // green: nothing missing. The only state that can be pressed
+    Missing        // red: an ingredient quantity or the station is missing
 };
 
 // R02 3.8: why a session ended (K11). The screen uses it to choose its notice.

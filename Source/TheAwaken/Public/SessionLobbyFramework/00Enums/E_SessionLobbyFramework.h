@@ -50,6 +50,13 @@ enum class E_SlotState : uint8{
     Away
 };
 
+/** Step 20b (tablet, PROPOSED). What the Server Friends Invite tab may do with a listed friend. */
+UENUM(BlueprintType)
+enum class E_FriendStatus : uint8{
+    Online,           // can be invited
+    InAnotherGame     // listed, but the Invite button is off
+};
+
 /** Host handover (Step 18). Host side runs None, Requested, Exporting, Offered, Copying. */
 UENUM(BlueprintType)
 enum class E_HandoverPhase : uint8{

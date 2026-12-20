@@ -12,6 +12,7 @@ class UHUDRootWidget;
 class UPlayerNameTagWidget;
 class UInputMappingContext;
 class UInputAction;
+class UTexture2D;
 
 // Every UI tuning number ("Numbers are data"). All values are starting data, tuned later (Doc00 2.7).
 UCLASS(BlueprintType)
@@ -51,6 +52,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input")
     TSoftObjectPtr<UInputAction> openMapAction;
 
+    // v5 (Step 5.2): IA_OpenBlueprints, the B key. Opens the field tablet on the Blueprints page.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input")
+    TSoftObjectPtr<UInputAction> openBlueprintsAction;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input")
     TSoftObjectPtr<UInputAction> chatAction;
 
@@ -87,6 +92,62 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="HUD")
     float chatBoxFadeSeconds = 6.0f;
+
+    // How often the HUD reads the hunger and thirst values (Step 7.11). The survival code announces only tier changes,
+    // and the two meter rings follow the value one point at a time.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="HUD", meta=(ClampMin="0.1"))
+    float survivalPollSeconds = 0.5f;
+
+    // ---- The minimap (Step 7.13). PROPOSED starting values, tuned later ----
+    // How far the map sees, from the player to the edge of the circle, in metres.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap", meta=(ClampMin="10.0"))
+    float minimapRangeMeters = 150.0f;
+
+    // The ground picture is a square texture of this many texels (a circle is cut out of it). 64 texels over 300 m is about 4.7 m per texel.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap", meta=(ClampMin="16", ClampMax="512"))
+    int32 minimapTextureSize = 64;
+
+    // The picture is redrawn only after the player moved this far, or when a water body streamed in or out.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap", meta=(ClampMin="0.5"))
+    float minimapRedrawDistanceMeters = 4.0f;
+
+    // How often the arrow and the friend rings are updated (a short low-rate timer, Doc02 5).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap", meta=(ClampMin="0.03"))
+    float minimapRefreshSeconds = 0.1f;
+
+    // The world yaw (degrees) that points up on the map. 0 means world +X is north and +Y is east. A yaw of 0 on the arrow points up.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap")
+    float minimapNorthYawDegrees = 0.0f;
+
+    // Friend rings: 9 units across, 6 when the friend is out of range, pinned at this share of the radius (66 of 70 in the design).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap", meta=(ClampMin="1.0"))
+    float minimapFriendSize = 9.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap", meta=(ClampMin="1.0"))
+    float minimapFriendFarSize = 6.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap", meta=(ClampMin="0.5", ClampMax="1.0"))
+    float minimapRimFraction = 0.943f;
+
+    // The size of Canvas_Friends in design units. Used only until the canvas has been laid out.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap", meta=(ClampMin="1.0"))
+    float minimapCanvasFallbackSize = 140.0f;
+
+    // T_UI_HUD_FriendRing (a hollow ring). The ring takes the colour below.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap")
+    TSoftObjectPtr<UTexture2D> minimapFriendTexture;
+
+    // HUD_Text, #C9C2B6.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap")
+    FColor minimapMarkerColor = FColor(0xC9, 0xC2, 0xB6);
+
+    // Colours of the ground picture, by Environment.Ground.* tag. A tag with no entry uses the built-in stand-in colour
+    // (grass, mountain, lake and river, sea). Stand-ins of the preview page, not decided.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap")
+    TMap<FGameplayTag, FColor> minimapGroundColors;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Minimap")
+    FColor minimapDefaultGroundColor = FColor(0x2A, 0x2F, 0x2A);
 
     // The lower limit of the screen effect intensity setting, above zero (B17 3.13, S7-F27, D12).
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Settings")

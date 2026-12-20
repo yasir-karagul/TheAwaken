@@ -106,6 +106,10 @@ void AAwakenPlayerController::SetupInputComponent(){
     if(map != nullptr){
         enhanced->BindAction(map, ETriggerEvent::Started, manager, &ULocalUIManager::mapKeyPressed);
     }
+    UInputAction* blueprints = config->openBlueprintsAction.LoadSynchronous();
+    if(blueprints != nullptr){
+        enhanced->BindAction(blueprints, ETriggerEvent::Started, manager, &ULocalUIManager::blueprintsKeyPressed);
+    }
     UInputAction* chat = config->chatAction.LoadSynchronous();
     if(chat != nullptr){
         enhanced->BindAction(chat, ETriggerEvent::Started, manager, &ULocalUIManager::chatKeyPressed);

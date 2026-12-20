@@ -45,7 +45,7 @@ namespace{
     constexpr float lineEndInset = 1.0f;
 
     template<typename TPayload>
-    void raiseMessage(const UActorComponent* component, const FGameplayTag& channel, const TPayload& payload){
+    void raiseInteractionMessage(const UActorComponent* component, const FGameplayTag& channel, const TPayload& payload){
         const UWorld* world = component->GetWorld();
         UGameInstance* gameInstance = world != nullptr ? world->GetGameInstance() : nullptr;
         UGameplayMessageSubsystem* messages = gameInstance != nullptr ? gameInstance->GetSubsystem<UGameplayMessageSubsystem>() : nullptr;
@@ -429,7 +429,7 @@ void UInteractionComponent::setFocus(AActor* newTarget){
     FS_InteractionFocusMessage message;
     message.player = GetOwner();
     message.target = newTarget;
-    raiseMessage(this, T_Interaction_FocusChanged, message);
+    raiseInteractionMessage(this, T_Interaction_FocusChanged, message);
 }
 
 FS_InteractionPrompt UInteractionComponent::buildPrompt(AActor* target) const{
@@ -986,7 +986,7 @@ void UInteractionComponent::finishHold(){
     FS_InteractionCompletedMessage message;
     message.interactionTag = completedTag;
     message.instigator = owner;
-    raiseMessage(this, T_Interaction_HoldToActivateCompleted, message);
+    raiseInteractionMessage(this, T_Interaction_HoldToActivateCompleted, message);
 
     reportNoise(pendingNoise);
     clearHoldState();
@@ -1144,7 +1144,7 @@ void UInteractionComponent::raiseHoldMessage(const FGameplayTag& channel, AActor
     message.player = GetOwner();
     message.target = target;
     message.cancelReason = reason;
-    raiseMessage(this, channel, message);
+    raiseInteractionMessage(this, channel, message);
 }
 
 void UInteractionComponent::raiseHoldMessageOnServer(const FGameplayTag& channel, AActor* target, E_InteractionHoldCancelReason reason) const{

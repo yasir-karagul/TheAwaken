@@ -82,6 +82,12 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult removePlayer(const FString& identityId);
     UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult banPlayer(const FString& identityId);
     UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult unbanPlayer(const FString& identityId);
+    /** Step 20b (tablet, PROPOSED). Host. A new secret: every link given out before stops working. Players already in the server stay. Read the new link with getInviteLink(). */
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult resetInviteLink();
+    /** Step 20b (tablet, PROPOSED). Host. The online friends, with isInServer set for those already seated. Empty for a guest. */
+    UFUNCTION(BlueprintCallable, Category = "Session") TArray<FS_FriendEntry> getInvitableFriends() const;
+    /** Step 20b (tablet, PROPOSED). Host. Sends a platform invitation to a friend the transport listed. */
+    UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult inviteFriend(const FString& peerId);
     UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult requestHostHandover(const FString& identityId);
     /** The host may cancel while it waits for the answer or during the copy. The old session is untouched. */
     UFUNCTION(BlueprintCallable, Category = "Session") FS_SessionResult cancelHandover();

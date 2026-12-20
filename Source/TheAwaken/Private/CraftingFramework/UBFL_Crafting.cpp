@@ -25,22 +25,13 @@ FS_AvailableRecipeOption UBFL_Crafting::evaluateRecipe(const UDA_CraftingRecipe&
     // A station recipe is red away from the station (R02 3.9).
     option.isStationMissing = recipe.requiredStationTag.IsValid() && !stationTags.HasTag(recipe.requiredStationTag);
 
-    // What is staged that the recipe does not use. Extra QUANTITY of a used item is not an extra item.
-    for(const TPair<FName, int32>& staged : stagedQuantities){
-        if(staged.Value > 0 && !recipe.usesItem(staged.Key)){
-            option.extraItems.Add(staged.Key);
-        }
-    }
-    option.extraItems.Sort([](const FName& left, const FName& right){
-        return left.LexicalLess(right);
-    });
-
-    // Red wins over white (R02 3.4).
+    // Only what is missing decides the state. A staged item type the recipe does not use is ignored:
+    // it stays staged and is not consumed (R02 3.4).
     if(option.missingIngredients.Num() > 0 || option.isStationMissing || recipe.requirementList.Num() == 0){
         option.state = E_RecipeListState::Missing;
         option.maxCraftableCount = 0;
     }else{
-        option.state = option.extraItems.Num() > 0 ? E_RecipeListState::ExtraItems : E_RecipeListState::Craftable;
+        option.state = E_RecipeListState::Craftable;
         option.maxCraftableCount = craftableCount;
     }
     return option;
@@ -48,7 +39,6 @@ FS_AvailableRecipeOption UBFL_Crafting::evaluateRecipe(const UDA_CraftingRecipe&
 
 TArray<FS_AvailableRecipeOption> UBFL_Crafting::buildRecipeList(const UObject* worldContext, const TMap<FName, int32>& stagedQuantities, const FGameplayTagContainer& stationTags){
     TArray<FS_AvailableRecipeOption> green;
-    TArray<FS_AvailableRecipeOption> white;
     TArray<FS_AvailableRecipeOption> red;
     const UCraftingRecipeSubsystem* recipes = UCraftingRecipeSubsystem::get(worldContext);
     const UCraftingServices* services = UCraftingServices::get(worldContext);
@@ -73,8 +63,6 @@ TArray<FS_AvailableRecipeOption> UBFL_Crafting::buildRecipeList(const UObject* w
             const FS_AvailableRecipeOption option = evaluateRecipe(*recipe, stagedQuantities, stationTags);
             if(option.state == E_RecipeListState::Craftable){
                 green.Add(option);
-            }else if(option.state == E_RecipeListState::ExtraItems){
-                white.Add(option);
             }else{
                 red.Add(option);
             }
@@ -86,16 +74,14 @@ TArray<FS_AvailableRecipeOption> UBFL_Crafting::buildRecipeList(const UObject* w
         return left.recipeId.LexicalLess(right.recipeId);
     };
     green.Sort(byRecipeId);
-    white.Sort(byRecipeId);
     red.Sort([](const FS_AvailableRecipeOption& left, const FS_AvailableRecipeOption& right){
         const int32 leftMissing = left.getMissingCount();
         const int32 rightMissing = right.getMissingCount();
         return leftMissing != rightMissing ? leftMissing < rightMissing : left.recipeId.LexicalLess(right.recipeId);
     });
 
-    // Every green and every white is always listed; reds only fill what is left of the cap (R02 3.4).
+    // Every green is always listed; reds only fill what is left of the cap (R02 3.4).
     TArray<FS_AvailableRecipeOption> list = MoveTemp(green);
-    list.Append(white);
     const int32 placesLeft = UCraftingSettings::get()->maxVisibleRecipes - list.Num();
     for(int32 index = 0; index < red.Num() && index < placesLeft; index++){
         list.Add(red[index]);

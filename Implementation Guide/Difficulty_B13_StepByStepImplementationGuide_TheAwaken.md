@@ -15,6 +15,12 @@ This section was added by the fix pass of 2026-12-11 (branch `yasir`). The code 
 
 ## Overview
 
+> **AMENDED Dec 2026 for the field tablet (Doc B17 v5).** The designer decided: **difficulty is chosen only when the server is created** (the main menu's New Game Setup, and the Continue screen before the world opens). It is **not** changed in game, and **nothing in game shows it** (no label, not even for a guest). What this means for this guide:
+> - The tablet's old Difficulty page (`W_Difficulty`) is deleted. No in-game widget calls `requestChangeDifficulty`.
+> - **`requestChangeDifficulty` stays.** Doc B06 still uses it for a difficulty picked on the Continue screen (Step 9), and the dev command uses it. Only its callers in the game UI are gone. Do not remove the function, the lock, or `Difficulty.Changed`; the consumers still listen to the message.
+> - Step 8 item 1 (guest label), the UI row of Step 11, case 10 (guest label) and case 13 (Start Again) are changed below. The Dev Tools command text is changed too.
+> - Peaceful options and the Peaceful lock are unchanged.
+
 The Difficulty framework (Doc B13 of *The Awaken*, Unreal Engine 5.8) is built from four data assets and one subsystem that every other framework queries. This guide takes you from empty folder to a tested system in 12 steps. It is written from Doc B13 and from the specs that consume it (B06, B12, R14, R03, R08, B03, R06, R13, B17, B20, B22), under the rules of Doc00 and Doc02.
 
 **PROPOSED** marks a point where the specs are silent and this guide chose a default (Doc00 §2.6 and §6). Each one should be logged in the Unresolved Items Index. Anything not marked comes from Doc B13 or the specs that consume it.
@@ -194,7 +200,7 @@ Doc02 §19.1 says shared world state has one replicated carrier: the subsystem i
 
 This is the only way to change difficulty after the game has started. Apply these checks in order:
 
-1. Authority only: the host, or the local player offline (Doc00 §5.1). Guests see a read-only label (Doc B17, PROPOSED), so no client request path is needed; if you add a Server RPC anyway, the host validates it (Doc02 §19.6). A refusal returns `Difficulty.FailReason.NotAuthority`.
+1. Authority only: the host, or the local player offline (Doc00 §5.1). No in-game screen shows or changes the difficulty (designer, Dec 2026), so no client request path is needed; if you add a Server RPC anyway, the host validates it (Doc02 §19.6). The callers of this function are Doc B06 (the Continue pick, Step 9) and the dev command only. A refusal returns `Difficulty.FailReason.NotAuthority`.
 2. If the new value equals the current one, return. Nothing happens, no message is sent, and no failure is returned.
 3. If the current or the new value is Peaceful, refuse with `Difficulty.FailReason.PeacefulLocked`. Peaceful is locked in both directions.
 4. Otherwise set `currentDifficulty`, write the carrier and broadcast `Difficulty.Changed` with `oldDifficulty` and `newDifficulty` (the `FS_DifficultyChanged` payload).
@@ -244,7 +250,7 @@ You expose the data; the other frameworks apply it. Review each consumer once th
 | Weather (Doc B14) | `isMeterActive(Illness)` | Cold exposure and freezing-water immersion feed no Illness source when the meter is off |
 | Area Trigger Volumes (Doc B15) | `questsEnabled` | Story volumes do nothing when false; Discovery volumes are unaffected |
 | Dialogue (Doc R11 3.1), NPC (Doc R16) | `questsEnabled`, `unlockEverything` | On Peaceful story-only NPCs are not spawned and HostOnly story grants are ignored; helper NPCs are unchanged and all present at the start |
-| UI (Doc B17), Lobby (Doc B20) | `Difficulty.Changed`, `getDifficulty()`, `requestChangeDifficulty()` | The new-game and lobby screens choose difficulty and Peaceful options before Create Server. The pause menu is host-only and Peaceful shows locked. Continue offers Normal, Hard and Survival in a normal world and no choice in a Peaceful one. A guest sees the value read-only (PROPOSED) |
+| UI (Doc B17), Lobby (Doc B20) | `Difficulty.Changed`, `getDifficulty()`, `requestChangeDifficulty()` | The new-game and lobby screens choose difficulty and Peaceful options before Create Server. **Dec 2026: there is no in-game change and no in-game label; the tablet's Settings page has no Difficulty entry (Doc B17 v5).** Continue offers Normal, Hard and Survival in a normal world and no choice in a Peaceful one |
 | Session Handshake (Doc B05) | The carrier | Soft dependency: clients receive the host's difficulty through replication |
 
 **Done when** a search of the codebase finds no hard-coded multiplier, guard count or respawn count outside the four assets, and no consumer compares against `E_Difficulty::Peaceful` (or any other value) where a profile field or query exists.
@@ -270,10 +276,10 @@ The system is done when the fourteen cases below pass, in a single-player world 
 | 7 | Peaceful damage | Player health stops at 1; an Essential NPC stops at 1 and recovers; wildlife can still die |
 | 8 | Guards at a clear base | 2, 3 and 4 appear on Normal, Hard and Survival; `enemyCountMultiplier` is not applied to them, `enemyHealthMultiplier` is |
 | 9 | Save, quit, Continue | Same difficulty and Peaceful options; restore step 2 runs before Time; a never-saved slot asks the New Game choices again |
-| 10 | Client joins, then the host switches | Client shows the host's value and raises no `Difficulty.Changed` on join; after the host switches Hard to Survival the client raises exactly one; the client has no way to change difficulty (the guest label is read-only, Doc B17) |
+| 10 | Client joins, then the host switches | Client shows the host's value and raises no `Difficulty.Changed` on join; after the host switches Hard to Survival the client raises exactly one; the client has no way to change difficulty and no screen shows it in game (Dec 2026, Doc B17 v5) |
 | 11 | Continue a Normal world and pick Survival; continue a Peaceful world | The Normal world loads on Survival and the lock holds; the Peaceful world offers no choice |
 | 12 | Essential NPC takes lethal damage on Normal or Survival | Health stops at 1; it recovers after about one in-game hour out of combat (data, Doc B12 3.21); no respawn record is written (Doc R14 3.6) |
-| 13 | Host uses Start Again | The server keeps its difficulty and Peaceful options (Doc B20 3.12, Doc B17 3.15) |
+| 13 | *Dormant (Dec 2026): Start Again is removed from the UI, Doc B17 v5.* If a reset of this kind is ever built again: the server keeps its difficulty and Peaceful options (Doc B20 3.12). Skip this case until then | none |
 | 14 | Client reads a meter after the host picked Peaceful with illness off | The client's `isMeterActive(Illness)` is false (Doc B13 3.7, client-side prediction of meters) |
 
 **Roll out in this order**, so a failure points at one layer:
@@ -310,7 +316,7 @@ These problems sit in the specs, not in this guide. Resolve them in the owning d
 | --- | --- | --- | --- |
 | 1 | `healthFloor` is defined as the floor "when death is not allowed", but Essential NPCs use "the same floor" on every difficulty and no spec says where that number comes from | Doc B13 3.2; Doc R03 3.7 step 7; Doc B12 3.21 | State in B13 3.2 that the floor also serves Essential NPCs, with 1 on all four profiles (as this guide does) |
 | 2 | Two places clamp health at the Peaceful floor: R03 step 7 and R08 (ModifyHP). R03 also floors spoiled-food HP loss at 1 on Peaceful | Doc R03 3.7 and its dependency list; Doc R08 | Pick one owner for the clamp, which is a designer or architect decision, and make the other call it |
-| 3 | A difficulty picked on the Continue screen has no defined path into the world | Doc B20 3.2; Doc B06 3.4 and 3.6; Doc R13 | Adopt the flow in step 9 (apply the saved value, then `requestChangeDifficulty(pick)`) or choose another |
+| 3 | A difficulty picked on the Continue screen has no defined path into the world. **Dec 2026: still needed and still open.** It is the only remaining caller of `requestChangeDifficulty` | Doc B20 3.2; Doc B06 3.4 and 3.6; Doc R13 | Adopt the flow in step 9 (apply the saved value, then `requestChangeDifficulty(pick)`) or choose another |
 | 4 | A switch made but not yet saved: whether it survives a host handover is not stated. R13 3.9 implies it is lost | Doc B20 3.10; Doc R13 3.9 | Add one sentence to B20 3.10 |
 | 5 | Peaceful options listed as three (no hunger) in one place and four in others; B03 3.6 still calls hunger "assumed (open)" | Doc B13 3.1 against 3.4; Doc B03 3.6 | Edit B13 3.1 and B03 3.6 to say four |
 | 6 | Guard counts for Hard and Survival are called "proposed" although confirmed | Doc B12 3.20 against B13 3.6, R14 3.3 | Edit B12 3.20 to say confirmed |
@@ -326,7 +332,7 @@ Doc B22 3.10 requires every implementation guide to end with this section.
 
 | Command | Runs | What it does |
 | --- | --- | --- |
-| `Awaken.Difficulty.Set <name>` | Host | Calls `requestChangeDifficulty` exactly as the host menu does: same lock, same-value rule and message. Running it twice gives the same result |
+| `Awaken.Difficulty.Set <name>` | Host | Calls `requestChangeDifficulty` exactly as the Continue pick does (Step 9): same lock, same-value rule and message. There is no in-game host menu that calls it any more (Dec 2026). Running it twice gives the same result |
 | `Awaken.Difficulty.Dump` (PROPOSED) | Local | Prints, on this machine, the subsystem difficulty, the carrier difficulty, `peacefulOptions` and the active profile's values. A subsystem and carrier that disagree are the quickest sign of a replication fault. Changes nothing |
 
 The case most likely to break: `Awaken.Difficulty.Set Hard` while enemies are alive, then `Awaken.Difficulty.Set Peaceful` from a Normal world, which must be refused.
