@@ -41,7 +41,7 @@ New test `Awaken.GameFlow.MissingProgressionRecord`. It runs the real restore fu
 **Limits of these runs**
 
 - **The new test can be marked failed in a freshly started editor.** The missing difficulty profiles raise an `ensure` (`DifficultySubsystem.cpp:111`) once per editor process, and the first test that creates a game instance gets it. It hit the "before" run, so the "after" run was free of it. The test does not hide it, because that could hide a real `ensure`. It stops when the profiles exist. Judge by the `Expected ...` lines.
-- **No full build yet.** The fix was compiled with Live Coding because the editor was open. Close the editor and build once, or the next start uses the old DLL.
+- **Full build done later the same day**, with the editor closed: succeeded, no warnings. In a new headless process: Progression 6/6, Save 14/14, Game Flow 3/6. The new test was marked failed there by the `ensure` alone, with no failed check.
 - **Not tried in play** with a real old save file on disk.
 
 ## 4. Files
@@ -59,4 +59,5 @@ Deleted: none. No asset was changed.
 
 ## 5. Open
 
-- The docs hub (`empty_project/`) was not edited. Its Game Flow page still shows the old `GameFlowSubsystem.h` and `.cpp`, and its test download is the old file.
+- A try in play with a real old save file.
+- Done since: the docs hub Game Flow page shows the new code (`DocR06_Progression_Documentation_Corrections_Report.md`).
