@@ -74,7 +74,7 @@ There are no overridable events. Nothing here has behavior a Blueprint needs to 
 | Difficulty (Doc B13) | Soft | `bUnlockEverything` for the Peaceful bulk grant (Step 8.3) and `bQuestsEnabled` for the refusal of story grants (Step 5.2). Both are real reads of the loaded difficulty profile, one function each. |
 | Time (Doc R12) | Soft | `getDaysPassed()` for a story row's minimum days, read in one function (Step 5.2). Time is built. |
 | Game Flow (Doc B06) | Calls in | Calls `seedNewWorld` for a new world, after Time's new-world call and before `onWorldRestoreFinished` (Step 8.4); calls Save's `restoreWorldParticipant` for a loaded one (Step 9). |
-| Building, Crafting, Equipment (B01, R02, R05) | Depend on this | Building and Crafting call `isUnlocked`. No Equipment code does yet. |
+| Building, Crafting, Equipment (B01, R02, R05) | Depend on this | Building and Crafting call `isUnlocked`. Equipment does not, on purpose (decided Dec 22, 2026): a player may equip and use an item they found before its blueprint is unlocked, but nobody in that world can craft it until it is. |
 | Trigger volumes, Dialogue (B15, R11) | Call in | Call `grantUnlock`. Listen to `Progression.UnlockGranted`. |
 | Ability and Action (Doc R04) | Listens, and reads | The host-side `AAwakenPlayerState` listens to `Progression.UnlockGranted`, calls its `onUnlockGranted`, and reads `isUnlocked` to catch up a late joiner (Step 11.2). |
 | Dev tools (Doc B22) | Call in | `Awaken.Unlock.All`, `Awaken.Unlock.Grant`, `Awaken.Story.SetPart` (Dev Tools and Testing, open item 12). |
