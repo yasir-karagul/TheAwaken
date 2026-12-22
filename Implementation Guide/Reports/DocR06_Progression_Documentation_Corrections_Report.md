@@ -61,7 +61,8 @@ Deleted: none.
 
 ## 5. Open
 
-- Decide whether Equipment should check unlocks, and whether Discovery unlocks should show the "New Blueprint Learned" notice (today they do).
+- Decide whether Equipment should check unlocks.
+- Decided later the same day: Discovery unlocks show no "New Blueprint Learned" notice (`LocalUIManager.cpp`, R06 open item 16, B17 guide). The unlock sound still plays for them.
 - The R06, R11 and B15 specs still say `DA_StoryChain`.
 - "How to Extend" on the Progression page is empty; it waits for the owner's text.
 - The load fix has not been tried in play with a real old save.

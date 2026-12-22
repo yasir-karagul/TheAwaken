@@ -360,8 +360,8 @@ void ULocalUIManager::handleSkipEnded(FGameplayTag channel, const FS_TimeSkipEnd
 }
 
 void ULocalUIManager::handleUnlockGranted(FGameplayTag channel, const FS_ProgressionUnlockMessage& message){
-    // Story unlocks are announced by the story, not by a notice line (B17 3.8).
-    if(message.unlockedTag.MatchesTag(T_Progression_Story.GetTag())){
+    // Story unlocks are announced by the story, not by a notice line (B17 3.8). A discovery shows no notice (R06 open item 16).
+    if(message.unlockedTag.MatchesTag(T_Progression_Story.GetTag()) || message.unlockedTag.MatchesTag(T_Progression_Discovery.GetTag())){
         return;
     }
     FS_UINoticeRequest request;
