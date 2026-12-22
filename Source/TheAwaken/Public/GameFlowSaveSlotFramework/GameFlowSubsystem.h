@@ -116,6 +116,8 @@ public:
 #endif
 
 private:
+    friend class FGameFlowMissingProgressionRecordTest;   // Awaken.GameFlow.MissingProgressionRecord runs the real runWorldRestoreSteps
+
     // ---- Authority, services, messages ----
     bool isHostOrOffline() const;
     USaveSubsystem* getSave() const;
