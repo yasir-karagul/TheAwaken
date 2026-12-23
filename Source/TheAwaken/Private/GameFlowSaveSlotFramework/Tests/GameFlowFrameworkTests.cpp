@@ -16,6 +16,15 @@
 #include "GameFlowSaveSlotFramework/GameFlowRestoreOrder.h"
 #include "GameFlowSaveSlotFramework/GameFlowPositionSaveParticipant.h"
 #include "GameFlowSaveSlotFramework/01Structs/S_GameFlowSaveSlotFramework.h"
+#include "GameFlowSaveSlotFramework/GameFlowSubsystem.h"
+#include "GameFrameworkClassTable/AwakenGameState.h"
+#include "ProgressionFramework/DA_StartingUnlocks.h"
+#include "ProgressionFramework/ProgressionComponent.h"
+#include "ProgressionFramework/01Structs/S_ProgressionFramework.h"
+#include "SaveFramework/AwakenSaveGame.h"
+#include "SaveFramework/SaveParticipantComponent.h"
+#include "SaveFramework/SaveSubsystem.h"
+#include "UObject/UnrealType.h"
 
 namespace{
     FS_GameFlowSpotCandidate makeCandidate(double x, double y, int64 placementOrder){
@@ -299,6 +308,78 @@ bool FGameFlowSafeSpotWorldTest::RunTest(const FString& parameters){
     FVector found = FVector::ZeroVector;
     TestTrue(TEXT("a free spot is found around a blocked centre"), FGameFlowSafeSpot::findUsableAround(world, FVector(500.0, 0.0, 0.0), found));
     TestTrue(TEXT("and it is outside the block"), FMath::Abs(found.X - 500.0) > 60.0 || FMath::Abs(found.Y) > 60.0);
+    return true;
+}
+
+// ---- Test 6 (tier 2): a World file with no Progression record is seeded (R06 guide 8.1 and 8.4) ---------------------------
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameFlowMissingProgressionRecordTest, "Awaken.GameFlow.MissingProgressionRecord", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGameFlowMissingProgressionRecordTest::RunTest(const FString& parameters){
+    const FGameplayTag sawmill = FGameplayTag::RequestGameplayTag(FName(TEXT("Progression.Blueprint.Building.Sawmill")), false);
+    const FGameplayTag stoneWall = FGameplayTag::RequestGameplayTag(FName(TEXT("Progression.Blueprint.Building.StoneWall")), false);
+    if(!sawmill.IsValid() || !stoneWall.IsValid()){
+        AddWarning(TEXT("Skipped: the content tags Progression.Blueprint.Building.Sawmill and StoneWall are needed."));
+        return true;
+    }
+
+    // Setup data other frameworks still miss in this project. It is logged when the game instance and the GameState start and has nothing to do with
+    // this test. -1 = ignored when it comes, not required.
+    const TCHAR* foreignErrors[] = {TEXT("Difficulty data check failed"), TEXT("Survival Tick framework"), TEXT("no meter data"), TEXT("DA_UIConfig"), TEXT("DA_SettingsConfig")};
+    for(const TCHAR* foreignError : foreignErrors){
+        AddExpectedError(foreignError, EAutomationExpectedErrorFlags::Contains, -1, false);
+    }
+
+    // One loaded world: a fresh GameState whose starting set is Sawmill, and a World file with or without a Progression record.
+    auto runCase = [&](bool fileHasRecord){
+        const FString label = fileHasRecord ? TEXT("with a record: ") : TEXT("without a record: ");
+        FGameFlowTestWorld fixture(*this);
+        UGameInstance* gameInstance = fixture.world()->GetGameInstance();
+        UGameFlowSubsystem* gameFlow = gameInstance->GetSubsystem<UGameFlowSubsystem>();
+        USaveSubsystem* save = gameInstance->GetSubsystem<USaveSubsystem>();
+        fixture.world()->SpawnActor<AAwakenGameState>();
+        UProgressionComponent* progression = UProgressionComponent::findProgression(gameInstance);
+        FObjectPropertyBase* loadedWorld = FindFProperty<FObjectPropertyBase>(USaveSubsystem::StaticClass(), TEXT("loadedWorld"));
+        FObjectPropertyBase* startingUnlocks = FindFProperty<FObjectPropertyBase>(UProgressionComponent::StaticClass(), TEXT("loadedStartingUnlocks"));
+        if(!TestTrue(label + TEXT("the test world is complete"), gameFlow != nullptr && save != nullptr && progression != nullptr && loadedWorld != nullptr && startingUnlocks != nullptr)){
+            return;
+        }
+
+        UDA_StartingUnlocks* startingSet = NewObject<UDA_StartingUnlocks>(progression);
+        startingSet->startingTags.AddTag(sawmill);
+        startingUnlocks->SetObjectPropertyValue_InContainer(progression, startingSet);
+
+        UAwakenWorldSave* file = NewObject<UAwakenWorldSave>(save);
+        if(fileHasRecord){
+            FS_ProgressionSaveRecord record;
+            record.unlockedTags.Add(stoneWall.GetTagName());
+            file->setSnapshot(TEXT("Progression"), 1, FInstancedStruct::Make(record));
+        }
+        loadedWorld->SetObjectPropertyValue_InContainer(save, file);
+
+        TestFalse(label + TEXT("not ready before the restore"), progression->isReady());
+        TestTrue(label + TEXT("the World restore succeeds"), gameFlow->runWorldRestoreSteps());
+        TestTrue(label + TEXT("the unlocked set is ready after the restore"), progression->isReady());
+        TestTrue(label + TEXT("the starting set is unlocked"), progression->isUnlocked(sawmill));
+        TestEqual(label + TEXT("StoneWall is unlocked only when the file says so"), progression->isUnlocked(stoneWall), fileHasRecord);
+        if(!fileHasRecord){
+            TestTrue(label + TEXT("a grant is accepted"), progression->grantUnlock(stoneWall).success);
+        }
+        TestEqual(label + TEXT("the set holds exactly the two tags"), progression->getAllUnlocked().Num(), 2);
+        // The participant refuses to write an unseeded set, so the next save would have no record either.
+        FInstancedStruct snapshot;
+        const AAwakenGameState* gameState = fixture.world()->GetGameState<AAwakenGameState>();
+        USaveParticipantComponent* participant = nullptr;
+        for(UActorComponent* component : gameState->GetComponents()){
+            USaveParticipantComponent* candidate = Cast<USaveParticipantComponent>(component);
+            if(candidate != nullptr && IBPI_SaveParticipant::Execute_getSaveKey(candidate) == FName(TEXT("Progression"))){
+                participant = candidate;
+            }
+        }
+        TestTrue(label + TEXT("the next save writes a Progression record"), participant != nullptr && IBPI_SaveParticipant::Execute_getSnapshotForSave(participant, snapshot));
+    };
+    runCase(false);
+    runCase(true);
     return true;
 }
 

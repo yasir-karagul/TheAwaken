@@ -6,6 +6,40 @@
 #include "WeatherFramework/00Enums/E_WeatherFramework.h"
 #include "DA_WeatherTuning.generated.h"
 
+// The fog chances of one season, 0 to 1.
+USTRUCT(BlueprintType)
+struct FS_FogSeasonChances{
+    GENERATED_BODY()
+
+    // Morning, dry sky.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="1"))
+    float morning = 0.0f;
+
+    // Morning after recent rain.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="1"))
+    float wetMorning = 0.0f;
+
+    // Rain stops, sky turns Clear or Cloudy.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="1"))
+    float rainStopped = 0.0f;
+
+    // Rain starts.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="1"))
+    float rainStarted = 0.0f;
+
+    // Whole foggy day, checked once a day.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="1"))
+    float longDay = 0.0f;
+
+    // Snow starts.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="1"))
+    float snowStarted = 0.0f;
+
+    // Snow stops, sky turns Clear or Cloudy.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="1"))
+    float snowStopped = 0.0f;
+};
+
 UCLASS(BlueprintType)
 class THEAWAKEN_API UDA_WeatherTuning : public UPrimaryDataAsset{
     GENERATED_BODY()
@@ -41,6 +75,38 @@ public:
     // Real seconds between host steps. Engineering value, not a design value. [W-IG3]
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Periods")
     float weatherStepSeconds = 5.0f;
+
+    // ---- Fog. Starting values, tune in playtest ----
+    // Every chance, per season. A season with no entry has no random fog.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog")
+    TMap<E_WeatherSeasonKey, FS_FogSeasonChances> fogChancesBySeason;
+
+    // The morning window, in hours of the day.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="23"))
+    float fogMorningStartHour = 5.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="23"))
+    float fogMorningLatestStartHour = 7.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0", ClampMax="24"))
+    float fogMorningEndHour = 9.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0"))
+    float fogWetGroundHours = 12.0f;
+
+    // A foggy day lifts at an hour between these two.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog")
+    float fogLongDayEndMinHour = 17.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog")
+    float fogLongDayEndMaxHour = 20.0f;
+
+    // How long a fog after rain or during rain or snow lasts, in in-game hours.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0.1"))
+    float fogEventMinHours = 1.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Fog", meta=(ClampMin="0.1"))
+    float fogEventMaxHours = 3.0f;
 
     // ---- River [SPEC B14 3.7, A100] ----
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="River")

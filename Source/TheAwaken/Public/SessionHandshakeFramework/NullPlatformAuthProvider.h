@@ -16,6 +16,14 @@ public:
     UPROPERTY(Transient)
     bool neverAnswers = false;
 
+    /** True: the name lookup never answers, while ownership still does (guide case 12: the join is accepted with a placeholder name). */
+    UPROPERTY(Transient)
+    bool nameNeverAnswers = false;
+
+    /** How many times releasePeer ran (guide case 13: once, at the moment an admission expires). */
+    UPROPERTY(Transient)
+    int32 releaseCount = 0;
+
     /** When not empty, ownership returns this id instead of the peer id: a test of the rule that the two must be equal. */
     UPROPERTY(Transient)
     FString accountIdOverride;
@@ -31,4 +39,5 @@ public:
     virtual void requestLocalAuthToken(TFunction<void(const FString& authToken)> onDone) override;
     virtual void verifyPeerOwnership(const FString& peerId, const FS_PeerAuthToken& claim, TFunction<void(const FS_OwnershipResult& ownership)> onDone) override;
     virtual void queryDisplayName(const FString& peerId, TFunction<void(const FString& displayName)> onDone) override;
+    virtual void releasePeer(const FString& peerId) override;
 };

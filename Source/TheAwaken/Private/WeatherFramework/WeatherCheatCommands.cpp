@@ -35,6 +35,17 @@ namespace{
             report(TEXT("Awaken.Weather.Set"), weather->devForceWeather(static_cast<E_WeatherType>(value), FCString::Atof(*args[1])));
         }));
 
+    FAutoConsoleCommandWithWorldAndArgs cmdFog(TEXT("Awaken.Weather.Fog"), TEXT("Awaken.Weather.Fog <amount 0 to 1> <in-game hours>. Lays fog over the current weather. 0 clears it."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& args, UWorld* world){
+            UWeatherSubsystem* weather = weatherOf(world);
+            if(!weather || args.Num() < 1){
+                UE_LOG(LogAwakenWeather, Warning, TEXT("Usage: Awaken.Weather.Fog <amount 0 to 1> <in-game hours>"));
+                return;
+            }
+            const float hours = args.Num() > 1 ? FCString::Atof(*args[1]) : 2.0f;
+            report(TEXT("Awaken.Weather.Fog"), weather->devForceFog(FCString::Atof(*args[0]), hours));
+        }));
+
     FAutoConsoleCommandWithWorldAndArgs cmdDump(TEXT("Awaken.Weather.Dump"), TEXT("Awaken.Weather.Dump. Logs the weather, the snow level and every water body."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& args, UWorld* world){
             if(UWeatherSubsystem* weather = weatherOf(world)){

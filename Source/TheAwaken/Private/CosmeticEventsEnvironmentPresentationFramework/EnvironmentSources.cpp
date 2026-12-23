@@ -61,6 +61,7 @@ namespace EnvironmentSources{
         input.rainStrength = weatherSubsystem->getRainStrength();
         input.snowStrength = weatherSubsystem->getSnowStrength();
         input.snowLevel = weatherSubsystem->getSnowLevel();
+        input.fogAmount = weatherSubsystem->getFogAmount();
         return input;
     }
 }

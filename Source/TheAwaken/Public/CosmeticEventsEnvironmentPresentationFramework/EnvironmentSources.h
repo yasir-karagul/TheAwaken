@@ -33,6 +33,9 @@ struct FS_EnvironmentWeatherInput{
 
     // 0 to 1.
     float snowLevel = 0.0f;
+
+    // 0 to 1.
+    float fogAmount = 0.0f;
 };
 
 namespace EnvironmentSources{

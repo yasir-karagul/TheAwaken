@@ -584,6 +584,7 @@ public:
 #endif
 
 private:
+    friend class FGameFlowMissingProgressionRecordTest;   // Awaken.GameFlow.MissingProgressionRecord runs the real runWorldRestoreSteps
     // ---- Authority, services, messages ----
     bool isHostOrOffline() const;
     USaveSubsystem* getSave() const;
@@ -1527,6 +1528,23 @@ bool UGameFlowSubsystem::runWorldRestoreSteps(){
         UE_LOG(LogAwakenGameFlow, Log, TEXT("World restore step %s done: %s"), *step.number, *step.label);
         addTrace(FString::Printf(TEXT("W%s"), *step.number));
     }
+
+    // Doc R06 (guide 8.1 and 8.4, row 3). Save answers Ok without calling the participant when the file has no Progression record (a World file older than that
+    // framework). Unseeded, the set refuses every unlock (NotReady) and is never written, so the world would stay broken in every later save too.
+    // After the loop, so the restored difficulty decides the Peaceful grant. isReady() keeps a set that the file did restore untouched.
+    UProgressionComponent* progression = UProgressionComponent::findProgression(GetGameInstance());
+    if(progression == nullptr){
+        UE_LOG(LogAwakenGameFlow, Error, TEXT("World restore: no Progression component (is the GameState a BP of AAwakenGameState?). Nothing can be unlocked in this world."));
+        return true;
+    }
+    if(!progression->isReady()){
+        if(!progression->seedNewWorld()){
+            UE_LOG(LogAwakenGameFlow, Error, TEXT("World restore: the file has no Progression record and the unlocked set could not be seeded."));
+            return false;
+        }
+        UE_LOG(LogAwakenGameFlow, Warning, TEXT("World restore: the file has no Progression record. The unlocked set was seeded as for a new world."));
+        addTrace(TEXT("ProgressionSeeded"));
+    }
     return true;
 }
 ```
@@ -1543,7 +1561,7 @@ Spec 3.4 step 6, with the two PROPOSED additions from the R12 and B14 reviews. T
 |---|---|---|
 | 1 | `UTimeSubsystem::initializeNewWorld()` | R12 3.8 (R12-IG14). Draws `SeasonStartOffset` and, in Winter, the Snowy draw. Without it the clock never runs and every world starts in Spring. |
 | 2 | `UWeatherSubsystem::initializeNewWorld()` | B14. Needs Time ready first (the subsystem logs a warning if not). |
-| 3 | `UProgressionComponent::seedNewWorld()` | R06 (Progression guide 8.4). **Only for a new world.** On a loaded save the restore is refused when the set is already seeded. |
+| 3 | `UProgressionComponent::seedNewWorld()` | R06 (Progression guide 8.4). For a new world. A loaded world needs it only when its file has no `Progression` record: `runWorldRestoreSteps` (Step 9.3) then makes the same call after the last World step. |
 
 ```cpp
 bool UGameFlowSubsystem::runNewWorldSetup(AAwakenGameMode* gameMode){
@@ -2772,7 +2790,7 @@ namespace{
 
 ### DT.4 Automated tests
 
-Run: `Automation RunTests Awaken.GameFlow`. Five tests, two kinds, as B22 3.7 asks (a normal case, a refusal or edge, a save-and-restore case; at least one that is not tier 1).
+Run: `Automation RunTests Awaken.GameFlow`. Six tests, two kinds, as B22 3.7 asks (a normal case, a refusal or edge, a save-and-restore case; at least one that is not tier 1).
 
 | # | Test | Tier | Sets up | Checks |
 |---|---|---|---|---|
@@ -2781,6 +2799,7 @@ Run: `Automation RunTests Awaken.GameFlow`. Five tests, two kinds, as B22 3.7 as
 | 3 | `Awaken.GameFlow.PositionRefusal` | 1 | A bare participant object | A wrong-type, an empty and a good snapshot: the first two are refused and leave nothing remembered, the third is kept; `clearRestoredPosition` forgets it |
 | 4 | `Awaken.GameFlow.PositionRoundTrip` | **2** | A game instance with a world, a PlayerState with a character | The snapshot holds the pawn's location and yaw; a fresh participant restores it; a player with no pawn writes nothing (Save keeps the previous record); key and scope are right |
 | 5 | `Awaken.GameFlow.SafeSpotWorld` | **2** | A game instance with a world: a floor, a solid block, a standing character | Free ground is usable; no ground and a spot inside a block are not; **a character standing on the spot does not block it** (D9); `resolve` gives rung `Saved`, then `GameStart`, then `Unusable`; `findUsableAround` leaves the blocked centre |
+| 6 | `Awaken.GameFlow.MissingProgressionRecord` | **2** | A game instance with a world and an `AAwakenGameState`; a World file without, then with, a `Progression` record | Runs the real `runWorldRestoreSteps`. Without a record: the set is seeded, a grant is accepted and the next save writes a record. With one: the restored set is kept |
 
 **`Private/GameFlowSaveSlotFramework/Tests/GameFlowFrameworkTests.cpp`**
 
@@ -2803,6 +2822,15 @@ Run: `Automation RunTests Awaken.GameFlow`. Five tests, two kinds, as B22 3.7 as
 #include "GameFlowSaveSlotFramework/GameFlowRestoreOrder.h"
 #include "GameFlowSaveSlotFramework/GameFlowPositionSaveParticipant.h"
 #include "GameFlowSaveSlotFramework/01Structs/S_GameFlowSaveSlotFramework.h"
+#include "GameFlowSaveSlotFramework/GameFlowSubsystem.h"
+#include "GameFrameworkClassTable/AwakenGameState.h"
+#include "ProgressionFramework/DA_StartingUnlocks.h"
+#include "ProgressionFramework/ProgressionComponent.h"
+#include "ProgressionFramework/01Structs/S_ProgressionFramework.h"
+#include "SaveFramework/AwakenSaveGame.h"
+#include "SaveFramework/SaveParticipantComponent.h"
+#include "SaveFramework/SaveSubsystem.h"
+#include "UObject/UnrealType.h"
 
 namespace{
     FS_GameFlowSpotCandidate makeCandidate(double x, double y, int64 placementOrder){
@@ -3086,6 +3114,78 @@ bool FGameFlowSafeSpotWorldTest::RunTest(const FString& parameters){
     FVector found = FVector::ZeroVector;
     TestTrue(TEXT("a free spot is found around a blocked centre"), FGameFlowSafeSpot::findUsableAround(world, FVector(500.0, 0.0, 0.0), found));
     TestTrue(TEXT("and it is outside the block"), FMath::Abs(found.X - 500.0) > 60.0 || FMath::Abs(found.Y) > 60.0);
+    return true;
+}
+
+// ---- Test 6 (tier 2): a World file with no Progression record is seeded (R06 guide 8.1 and 8.4) ---------------------------
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameFlowMissingProgressionRecordTest, "Awaken.GameFlow.MissingProgressionRecord", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGameFlowMissingProgressionRecordTest::RunTest(const FString& parameters){
+    const FGameplayTag sawmill = FGameplayTag::RequestGameplayTag(FName(TEXT("Progression.Blueprint.Building.Sawmill")), false);
+    const FGameplayTag stoneWall = FGameplayTag::RequestGameplayTag(FName(TEXT("Progression.Blueprint.Building.StoneWall")), false);
+    if(!sawmill.IsValid() || !stoneWall.IsValid()){
+        AddWarning(TEXT("Skipped: the content tags Progression.Blueprint.Building.Sawmill and StoneWall are needed."));
+        return true;
+    }
+
+    // Setup data other frameworks still miss in this project. It is logged when the game instance and the GameState start and has nothing to do with
+    // this test. -1 = ignored when it comes, not required.
+    const TCHAR* foreignErrors[] = {TEXT("Difficulty data check failed"), TEXT("Survival Tick framework"), TEXT("no meter data"), TEXT("DA_UIConfig"), TEXT("DA_SettingsConfig")};
+    for(const TCHAR* foreignError : foreignErrors){
+        AddExpectedError(foreignError, EAutomationExpectedErrorFlags::Contains, -1, false);
+    }
+
+    // One loaded world: a fresh GameState whose starting set is Sawmill, and a World file with or without a Progression record.
+    auto runCase = [&](bool fileHasRecord){
+        const FString label = fileHasRecord ? TEXT("with a record: ") : TEXT("without a record: ");
+        FGameFlowTestWorld fixture(*this);
+        UGameInstance* gameInstance = fixture.world()->GetGameInstance();
+        UGameFlowSubsystem* gameFlow = gameInstance->GetSubsystem<UGameFlowSubsystem>();
+        USaveSubsystem* save = gameInstance->GetSubsystem<USaveSubsystem>();
+        fixture.world()->SpawnActor<AAwakenGameState>();
+        UProgressionComponent* progression = UProgressionComponent::findProgression(gameInstance);
+        FObjectPropertyBase* loadedWorld = FindFProperty<FObjectPropertyBase>(USaveSubsystem::StaticClass(), TEXT("loadedWorld"));
+        FObjectPropertyBase* startingUnlocks = FindFProperty<FObjectPropertyBase>(UProgressionComponent::StaticClass(), TEXT("loadedStartingUnlocks"));
+        if(!TestTrue(label + TEXT("the test world is complete"), gameFlow != nullptr && save != nullptr && progression != nullptr && loadedWorld != nullptr && startingUnlocks != nullptr)){
+            return;
+        }
+
+        UDA_StartingUnlocks* startingSet = NewObject<UDA_StartingUnlocks>(progression);
+        startingSet->startingTags.AddTag(sawmill);
+        startingUnlocks->SetObjectPropertyValue_InContainer(progression, startingSet);
+
+        UAwakenWorldSave* file = NewObject<UAwakenWorldSave>(save);
+        if(fileHasRecord){
+            FS_ProgressionSaveRecord record;
+            record.unlockedTags.Add(stoneWall.GetTagName());
+            file->setSnapshot(TEXT("Progression"), 1, FInstancedStruct::Make(record));
+        }
+        loadedWorld->SetObjectPropertyValue_InContainer(save, file);
+
+        TestFalse(label + TEXT("not ready before the restore"), progression->isReady());
+        TestTrue(label + TEXT("the World restore succeeds"), gameFlow->runWorldRestoreSteps());
+        TestTrue(label + TEXT("the unlocked set is ready after the restore"), progression->isReady());
+        TestTrue(label + TEXT("the starting set is unlocked"), progression->isUnlocked(sawmill));
+        TestEqual(label + TEXT("StoneWall is unlocked only when the file says so"), progression->isUnlocked(stoneWall), fileHasRecord);
+        if(!fileHasRecord){
+            TestTrue(label + TEXT("a grant is accepted"), progression->grantUnlock(stoneWall).success);
+        }
+        TestEqual(label + TEXT("the set holds exactly the two tags"), progression->getAllUnlocked().Num(), 2);
+        // The participant refuses to write an unseeded set, so the next save would have no record either.
+        FInstancedStruct snapshot;
+        const AAwakenGameState* gameState = fixture.world()->GetGameState<AAwakenGameState>();
+        USaveParticipantComponent* participant = nullptr;
+        for(UActorComponent* component : gameState->GetComponents()){
+            USaveParticipantComponent* candidate = Cast<USaveParticipantComponent>(component);
+            if(candidate != nullptr && IBPI_SaveParticipant::Execute_getSaveKey(candidate) == FName(TEXT("Progression"))){
+                participant = candidate;
+            }
+        }
+        TestTrue(label + TEXT("the next save writes a Progression record"), participant != nullptr && IBPI_SaveParticipant::Execute_getSnapshotForSave(participant, snapshot));
+    };
+    runCase(false);
+    runCase(true);
     return true;
 }
 

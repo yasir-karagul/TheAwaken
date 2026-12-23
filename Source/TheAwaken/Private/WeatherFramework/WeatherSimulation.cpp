@@ -52,15 +52,19 @@ FS_WeatherState FWeatherSimulation::makeNextPeriod(int64 startGameTime){
 }
 
 void FWeatherSimulation::startNextPeriod(int64 startGameTime){
+    const E_WeatherType oldType = state.type;
     state = makeNextPeriod(startGameTime);
+    onPeriodStartedForFog(oldType, startGameTime);
 }
 
 void FWeatherSimulation::startForcedPeriod(E_WeatherType type, float strength, int64 startGameTime){
+    const E_WeatherType oldType = state.type;
     state.type = type;
     state.strength = strength;
     const float hours = random.FRandRange(tuning->defaultPeriodMinHours, FMath::Max(tuning->defaultPeriodMinHours, tuning->defaultPeriodMaxHours));
     state.periodEndGameTime = startGameTime + static_cast<int64>(hours * static_cast<float>(gameSecondsPerHour));
     state.periodIndex++;
+    onPeriodStartedForFog(oldType, startGameTime);
 }
 
 static constexpr int64 rederiveSpanSeconds = 24 * gameSecondsPerHour;
@@ -74,10 +78,12 @@ void FWeatherSimulation::advanceTo(int64 targetGameTime){
         // Only a dev time command can jump this far. Re-derive after the rollover. [W-IG16]
         lastAdvanceGameTime = targetGameTime;
         needsCalendarRederive = true;
+        resetFog();
         return;
     }
 
     int64 cursor = lastAdvanceGameTime;
+    scheduleMorningRoll(cursor);
     int32 segments = 0;
     while(cursor < targetGameTime && segments < maxSegmentsPerAdvance){
         segments++;
@@ -85,13 +91,15 @@ void FWeatherSimulation::advanceTo(int64 targetGameTime){
             startNextPeriod(cursor);
             continue;
         }
-        const int64 segmentEnd = FMath::Min(targetGameTime, state.periodEndGameTime);
+        updateFog(cursor);
+        const int64 segmentEnd = FMath::Min(targetGameTime, getNextEventGameTime());
         integrateSegment(static_cast<float>(segmentEnd - cursor) / static_cast<float>(gameSecondsPerHour));
         cursor = segmentEnd;
         if(cursor >= state.periodEndGameTime){
             startNextPeriod(cursor);
         }
     }
+    updateFog(cursor);
     lastAdvanceGameTime = targetGameTime;
 }
 

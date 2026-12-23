@@ -2254,7 +2254,7 @@ Now follow the **four notice events** (B17 3.8, 9). Each is a listener in `regis
 | `Save.Completed` | R13 | scope, player | `SaveSucceeded`, key `UI.Notice.SaveSucceeded` |
 | `Save.Failed` | R13 | scope, player | `SaveFailed`, key `UI.Notice.SaveFailed` (never dropped) |
 | `Inventory.GrantDropped` | R01 | player, item id, quantity | `ItemDidNotFit`, key `UI.Notice.ItemDidNotFit`; several together merge into one line with a count |
-| `Progression.UnlockGranted` | R06 | (the unlock tag) | `Unlocked`, key `UI.Notice.Unlocked`; the "New Blueprint Learned" notification **ignores story tags** (R06 guide review) |
+| `Progression.UnlockGranted` | R06 | (the unlock tag) | `Unlocked`, key `UI.Notice.Unlocked`; the "New Blueprint Learned" notification **ignores story and discovery tags** (R06 guide review; discovery decided Dec 22, 2026) |
 | `Save.WorldOlderThanCharacter` (PROPOSED) | R13 | none | `WorldOlderThanCharacter`, once at join |
 
 `Save.Started` shows **nothing** (B17: no Save in progress line). Every other notification of earlier drafts (weapon broke, station ready, harvest popup, critical-meter warning) stays **hidden** unless the designer decides otherwise (B17 3.8, section 9): do not add listeners for them.
@@ -7047,7 +7047,7 @@ Source: Doc B17 and its amendments. A change to any of these needs the designer'
 | `Checkpoint.DeathBagSpawned` | B02 | Server, then local to the owner | | The faint in-world marker for the owner only (not a HUD element) |
 | `Time.SleepWaitingForGroup` | R12 | Local on every machine | WaitingCount, RequiredCount | Counter n of N |
 | `Time.SkipStarted`, `SkipEnded` | R12 | Local on every machine | FadeOutSeconds | Fade out; fade in; pause key off |
-| `Progression.UnlockGranted` | R06 | Local on every machine | unlock tag | Notice: unlocked (ignore story tags) |
+| `Progression.UnlockGranted` | R06 | Local on every machine | unlock tag | Notice: unlocked (ignore story and discovery tags) |
 | `Harvest.Completed` | B08 | Server, then local to the owner | | **Nothing** (no popup) |
 | `Save.Started`, `Completed`, `Failed` | R13 | Server, then local to the owner | Scope, Player | Completed and Failed: notice. Started: nothing |
 | `Save.WorldOlderThanCharacter` (PROPOSED) | R13 | Server, then local to the owner, once at join | | Notice |

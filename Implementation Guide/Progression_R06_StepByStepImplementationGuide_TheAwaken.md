@@ -10,6 +10,8 @@ Oct 15, 2026
 
 **Fourth amendment, Oct 25, 2026**, after the code of this guide was written and **compiled and built successfully** in Rider (UE 5.8). The guide now matches the built source, file for file. (1) Open items 5, 8 and 9 were decided and built: a fifth tag root, `Progression.Discovery`, for NPC and location discoveries (decision 17, Steps 2 and 5.1); story grants are refused while quests are off, with the new tag `Progression.FailReason.QuestsDisabled` and a second swap point, `readQuestsEnabled()` (decision 18, Steps 5.2 and 8.3); and the starting set is joined into a restored world through the new `addStartingTags()` (decision 19, Steps 8.2 and 9.1). (2) New Step 11.2 wires `AAwakenPlayerState::onUnlockGranted` to `Progression.UnlockGranted` and adds the catch-up of unlock-gated abilities for a player who joins late (decision 20). The test plan is now Step 11.3, with four more tests (18 to 21). (3) The tag headers omit `THEAWAKEN_API`, as every built tag header in the project does (Step 2). (4) `Engine/EngineBaseTypes.h` is included in the component source (Step 4.2). (5) The dev commands and the automated tests now exist as code: `ProgressionCheatCommands.cpp` is printed in Dev Tools and Testing, and `ProgressionFrameworkTests.cpp` is a separate file (Files to create). (6) The Verify on 5.8 table has a status column. (7) Decisions 6, 11 and 14, the Step 8 and 9 notes, the Dev Tools tables and open items 1, 3, 5, 7, 8, 9 and 12 were updated.
 
+**Fifth amendment, Dec 22, 2026**, after a check against the built source. (1) The table is `DT_StoryChain` everywhere. (2) `readUnlockEverything` and `readQuestsEnabled` are printed as built: they read the difficulty profile (Step 8.3, open items 7 and 9). (3) B06 makes the seeding calls, now also for a World file with no `Progression` record; the TEMPORARY GameMode block is gone (Steps 8.1, 8.4 and 11.1, open items 6 and 11). (4) The header listing matches the source: `isGrantableTag` is public and static. (5) The GameState has fifteen components (Step 11.1).
+
 This guide builds Doc R06 (Progression Framework) as one replicated C++ component on the GameState with a three-node Blueprint surface. It is written to Doc02 §20 (camelCase names, no `b` prefix, `){` braces, the 00Enums to 04Delegates layout), in the same shape as the Localization guide.
 
 ## Scope and ground rules
@@ -55,7 +57,7 @@ Three honest exceptions, each named where it happens: R06 writes `GrantUnlock` /
 | --- | --- | --- |
 | **C++** | The set, replication, the story chain rule, seeding, the Peaceful grant, the message, the save snapshot | Everything that must be correct. The "first sync is silent" rule needs a replication callback that compares the old set with the new one, which is awkward in Blueprint and easy in C++. |
 | **Blueprint** (three nodes) | `isUnlocked` and `getAllUnlocked` (pure queries), `grantUnlock` (callable, host only) | Widgets and level scripts need to read and, rarely, grant. Nothing else is exposed. |
-| **Data** | `DA_StoryChain` (a DataTable), `DA_StartingUnlocks` (a Data Asset), the content tags | Doc00 §2.3: content is data. Adding an unlock or a story part changes no code. |
+| **Data** | `DT_StoryChain` (a DataTable), `DA_StartingUnlocks` (a Data Asset), the content tags | Doc00 §2.3: content is data. Adding an unlock or a story part changes no code. |
 
 There are no overridable events. Nothing here has behavior a Blueprint needs to change. UI and Audio react by listening to the `Progression.UnlockGranted` message (Doc00 §4.3).
 
@@ -69,10 +71,10 @@ There are no overridable events. Nothing here has behavior a Blueprint needs to 
 | --- | --- | --- |
 | GameplayMessageRouter plugin | Hard | The one broadcast mechanism (Doc02 §11). |
 | Save (Doc R13) | Hard for persistence | Asks for the snapshot, restores it through `IBPI_SaveParticipant`. Step 9 is one small component on the GameState, built the same way as the built `UTimeSaveParticipant`. |
-| Difficulty (Doc B13) | Soft | `bUnlockEverything` for the Peaceful bulk grant (Step 8.3) and `bQuestsEnabled` for the refusal of story grants (Step 5.2). Two swap points, one function each. |
+| Difficulty (Doc B13) | Soft | `bUnlockEverything` for the Peaceful bulk grant (Step 8.3) and `bQuestsEnabled` for the refusal of story grants (Step 5.2). Both are real reads of the loaded difficulty profile, one function each. |
 | Time (Doc R12) | Soft | `getDaysPassed()` for a story row's minimum days, read in one function (Step 5.2). Time is built. |
 | Game Flow (Doc B06) | Calls in | Calls `seedNewWorld` for a new world, after Time's new-world call and before `onWorldRestoreFinished` (Step 8.4); calls Save's `restoreWorldParticipant` for a loaded one (Step 9). |
-| Building, Crafting, Equipment (B01, R02, R05) | Depend on this | Call `isUnlocked`. |
+| Building, Crafting, Equipment (B01, R02, R05) | Depend on this | Building and Crafting call `isUnlocked`. Equipment does not, on purpose (decided Dec 22, 2026): a player may equip and use an item they found before its blueprint is unlocked, but nobody in that world can craft it until it is. |
 | Trigger volumes, Dialogue (B15, R11) | Call in | Call `grantUnlock`. Listen to `Progression.UnlockGranted`. |
 | Ability and Action (Doc R04) | Listens, and reads | The host-side `AAwakenPlayerState` listens to `Progression.UnlockGranted`, calls its `onUnlockGranted`, and reads `isUnlocked` to catch up a late joiner (Step 11.2). |
 | Dev tools (Doc B22) | Call in | `Awaken.Unlock.All`, `Awaken.Unlock.Grant`, `Awaken.Story.SetPart` (Dev Tools and Testing, open item 12). |
@@ -87,11 +89,11 @@ Everything marked **PROPOSED** also goes in the Index (Doc00 §2.6). The first t
 | --- | --- | --- | --- |
 | 1 | How does Blueprint reach the component? | A small static function library, three nodes (Step 10) | **PROPOSED** (approved by you) |
 | 2 | Where does the starting set live? R06 §4.1 says "data" and names no asset | `DA_StartingUnlocks`, a Data Asset holding a tag container (Step 3) | **PROPOSED** (approved by you) |
-| 3 | What is `DA_StoryChain`? | A **DataTable** with the C++ row struct `FS_StoryChainRow : FTableRowBase`. The component holds a soft reference, assigned in the editor. Not a Blueprint struct. Name kept because R06, R11 and B15 cite it | Your decision. The `DA_` vs DataTable naming mismatch is an open note |
+| 3 | What is `DT_StoryChain`? | A **DataTable** with the C++ row struct `FS_StoryChainRow : FTableRowBase`. The component holds a soft reference, assigned in the editor. Not a Blueprint struct. Named `DT_StoryChain` in the project; R06, R11 and B15 still say `DA_StoryChain` | Your decision (open item 2) |
 | 4 | Is there a subsystem? | No. The component is both the carrier and the logic, because R06 §2 and B19 §3.1 name only `UProgressionComponent`. The library hides this from Blueprints, so a later split would not break them | Follows R06 |
 | 5 | Does `isUnlocked` use `HasTag` or `HasTagExact`? | `HasTagExact`. `HasTag` also matches parents, so a held `Progression.Blueprint.Building.Sawmill` would make `Progression.Blueprint.Building` count as unlocked (Step 6) | **PROPOSED** (a correctness choice R06 never states) |
 | 6 | What does a refused grant return? | `FS_ProgressionResult` with a `Progression.FailReason.*` tag (Doc02 §6). Eight new tags (Step 2): the seven refusal reasons of the first revision and `QuestsDisabled` (decision 18) | **PROPOSED** |
-| 7 | A story tag with no row in `DA_StoryChain`, or a direct grant of `Progression.Story.Complete` | Refused (`UnknownStoryPart`). R06 §3.1a says nothing about either | **PROPOSED** |
+| 7 | A story tag with no row in `DT_StoryChain`, or a direct grant of `Progression.Story.Complete` | Refused (`UnknownStoryPart`). R06 §3.1a says nothing about either | **PROPOSED** |
 | 8 | A grant before the set is seeded | Refused (`NotReady`), so a restore cannot wipe it and the first-sync silence cannot swallow it | **PROPOSED** |
 | 9 | A second grant of the same tag | Returns `AlreadyUnlocked` (not a success, not an error, logged at Verbose only, Doc B22 §3.6). Callers treat it as benign ("an unlock is granted once", R06 A87) | **PROPOSED** |
 | 10 | Who starts a new world's set? | `seedNewWorld()`, called by Game Flow (B06) after the difficulty is applied. The name and the call are not in R06 or B06 | **PROPOSED** |
@@ -102,7 +104,7 @@ Everything marked **PROPOSED** also goes in the Index (Doc00 §2.6). The first t
 | 15 | Is there a dev command to read the set? | `Awaken.Unlock.List`, a Local read command (Dev Tools and Testing). B22 §3.4 lists `Awaken.Unlock.All`, `Awaken.Unlock.Grant` and `Awaken.Story.SetPart`, and lets the owner add commands in its own guide. The two-player check needs each machine to print its own set | **PROPOSED** |
 | 16 | Does a Peaceful world get unlocks added in a later patch? | Yes. When a World file is restored on Peaceful, the saved set is joined silently with `getEveryUnlockTag()` (Step 9.1). R06 §3.3 says everything is available from the start on Peaceful, and Doc02 §19.8 (Index A117) says new content after release is data, so a blueprint, recipe or ability added in a patch has to reach existing Peaceful worlds. It runs only on Peaceful, so a normal world never receives an unlock it has not found | **PROPOSED** (approved by you) |
 | 17 | Where do NPC and location discoveries live? | A fifth root, `Progression.Discovery`, with `.NPC.*` and `.Location.*` below it. B15 §3.1 and R14 §3.6 speak of such a "discovery tag" and R06 §6 gave it no root, so the first discovery volume would have been refused. `grantUnlock` accepts a tag below it. The Peaceful bulk grant does not take it: Peaceful places helper NPCs through the difficulty profile, and a discovery records where it was found (R14 §3.6) | **PROPOSED** (approved by you) |
-| 18 | Are story grants refused on Peaceful? | Yes, inside `grantUnlock`, so the rule has one place and no caller can forget it. `checkStoryGrant` reads the swap point `readQuestsEnabled()` first and refuses with `Progression.FailReason.QuestsDisabled`. The stub returns true until Difficulty (B13) exists, so nothing is refused today | **PROPOSED** (approved by you) |
+| 18 | Are story grants refused on Peaceful? | Yes, inside `grantUnlock`, so the rule has one place and no caller can forget it. `checkStoryGrant` calls `readQuestsEnabled()` first and refuses with `Progression.FailReason.QuestsDisabled`. It reads the loaded difficulty profile, and answers true when no profile is loaded | **PROPOSED** (approved by you) |
 | 19 | Does a saved world get starting unlocks that were added after release? | Yes. `restoreFromSnapshot` joins the starting set into the restored set, silently, with the same `addStartingTags()` that seeds a new world. It only adds, because there is no revoke. The cost: the starting list is now a standing rule, every world holds it | **PROPOSED** (approved by you) |
 | 20 | Who gives a player the abilities gated by an unlock? | The host-side `AAwakenPlayerState`. It listens to `Progression.UnlockGranted` and calls `onUnlockGranted`. Because `grantLoadout` skips every gated entry, and the message is raised only for a tag that enters the set later, `grantLoadoutOnce` also grants the gated entries whose unlock is already in the set (a late joiner, a loaded or a Peaceful world). R06 names no such caller (Step 11.2) | **PROPOSED** (approved by you) |
 
@@ -113,7 +115,7 @@ Everything marked **PROPOSED** also goes in the Index (Doc00 §2.6). The first t
 | Project setup, folders | Setup | Modules and folders | 1 |
 | `T_Progression_*` | Native gameplay tags | Five roots, `UnlockGranted`, `Story.Complete`, `FailReason.*` | 2 |
 | `FS_ProgressionResult`, `FS_StoryChainRow`, `FS_ProgressionUnlockMessage`, `FS_ProgressionSaveRecord` | Structs | Results, the story table row, the message payload, the save record | 3 |
-| `DA_StoryChain`, `DA_StartingUnlocks` | DataTable, Data Asset | The two data assets | 3 |
+| `DT_StoryChain`, `DA_StartingUnlocks` | DataTable, Data Asset | The two data assets | 3 |
 | `UProgressionComponent` (header, state, replication) | Component | The carrier | 4 |
 | `grantUnlock`, story chain, chain checker | Command | The rule | 5 |
 | `isUnlocked`, `getAllUnlocked` | Queries | What everyone reads | 6 |
@@ -142,7 +144,7 @@ PublicDependencyModuleNames.Add("GameplayMessageRuntime");
 
 `GameplayTags` gives the native tag macros and the tag manager. `GameplayMessageRuntime` is the module of the Gameplay Message Router plugin. Replication (`DOREPLIFETIME`) and data tables are in `Engine`. Nothing new is needed.
 
-**2. No Asset Manager entry.** The Localization settings asset needed one because it is a Primary Data Asset (Doc02 §19.8: a definition that points at assets). `DA_StartingUnlocks` only holds tags and `DA_StoryChain` is a small table, so both are plain assets reached by a soft reference on the component. There is nothing to register.
+**2. No Asset Manager entry.** The Localization settings asset needed one because it is a Primary Data Asset (Doc02 §19.8: a definition that points at assets). `DA_StartingUnlocks` only holds tags and `DT_StoryChain` is a small table, so both are plain assets reached by a soft reference on the component. There is nothing to register.
 
 **3. Create the folders** under `Source/TheAwaken/Public/ProgressionFramework/` and mirror them under `Private/ProgressionFramework/` where a `.cpp` needs one (Doc02 §20.3):
 
@@ -230,7 +232,7 @@ UE_DEFINE_GAMEPLAY_TAG(T_Progression_FailReason_QuestsDisabled, "Progression.Fai
 | `Progression.FailReason.NotReady` | … | The set is not seeded yet, or the story table is not set or not loaded. The log line says which. |
 | `Progression.FailReason.InvalidTag` | … | An empty tag, a tag outside the five roots, or a root itself. |
 | `Progression.FailReason.AlreadyUnlocked` | … | The tag is already in the set. Benign. |
-| `Progression.FailReason.UnknownStoryPart` | … | A story tag with no row in `DA_StoryChain`, including a direct grant of `Story.Complete`. |
+| `Progression.FailReason.UnknownStoryPart` | … | A story tag with no row in `DT_StoryChain`, including a direct grant of `Story.Complete`. |
 | `Progression.FailReason.PrerequisiteMissing` | … | The row's prerequisite part is not unlocked (R06 §3.1a). |
 | `Progression.FailReason.TooEarly` | … | `DaysPassed` is below the row's minimum days. |
 | `Progression.FailReason.QuestsDisabled` | … | A story part was granted while quests are off in this world (Peaceful, B13). Checked before the table is read (decision 18). |
@@ -268,7 +270,7 @@ struct THEAWAKEN_API FS_ProgressionResult{
     FGameplayTag failReason;
 };
 
-// One row of DA_StoryChain (Doc R06 3.1a). Defined in C++, never as a Blueprint struct.
+// One row of DT_StoryChain (Doc R06 3.1a). Defined in C++, never as a Blueprint struct.
 USTRUCT(BlueprintType)
 struct THEAWAKEN_API FS_StoryChainRow : public FTableRowBase{
     GENERATED_BODY()
@@ -346,15 +348,15 @@ public:
 
 No `.cpp` is needed. It is a plain `UDataAsset`, not a Primary Data Asset (Step 1, point 2). The same list is also joined into a saved world when it loads (decision 19), so a tag you add after release reaches existing saves too.
 
-### 3.3 `DA_StoryChain` (a DataTable)
+### 3.3 `DT_StoryChain` (a DataTable)
 
 After the project builds:
 
 1. Content Browser, right-click, **Miscellaneous > Data Table**.
 2. For the row structure choose **`S_StoryChainRow`** (that is `FS_StoryChainRow` with the `F` dropped, Doc02 §20.2).
-3. Name it `DA_StoryChain` and save it, for example in `/Game/Progression/Data/`.
+3. Name it `DT_StoryChain` and save it, for example in `/Game/Progression/Data/`.
 
-The name stays `DA_StoryChain` because R06 §3.1a, R11 §3.7 and B15 all cite it and a rename means ripple edits. Doc02 reserves `DA_` for Data Assets and a DataTable is not one; this is logged as an open note (open item 2). The code never uses the name, only a soft reference, so renaming it later changes no code.
+The project uses the name `DT_StoryChain`, because Doc02 reserves `DA_` for Data Assets. R06 §3.1a, R11 §3.7 and B15 still say `DA_StoryChain` (open item 2). The component holds only a soft reference, but the automated tests and the trigger volume check load the table from `/Game/Progression/Data/DT_StoryChain`, so keep that name and folder.
 
 For the test plan (Step 11), add these rows. The row name is free and is not read by the code. The tags need to exist first:
 
@@ -409,6 +411,10 @@ public:
     bool isReady() const;
     FGameplayTagContainer getEveryUnlockTag() const;
 
+    // Pure rule, no state: a grantable tag is below Blueprint, Recipe, Ability, Discovery or Story (a root is not an unlock).
+    // Public so the Dialogue validator and tests ask the same question the host asks.
+    static bool isGrantableTag(const FGameplayTag& tag);
+
     // ---- Commands: host only ----
     FS_ProgressionResult grantUnlock(const FGameplayTag& tag);
     bool seedNewWorld();
@@ -459,7 +465,6 @@ private:
 
     bool isServer() const;
     const TCHAR* roleName() const;
-    bool isGrantableTag(const FGameplayTag& tag) const;
     void ensureAssetsLoaded();
     const FS_StoryChainRow* findStoryRow(const FGameplayTag& tag) const;
     FGameplayTag checkStoryGrant(const FGameplayTag& tag, bool& grantsComplete) const;
@@ -491,6 +496,8 @@ How to read this, since several lines are Unreal-specific:
 #include "ProgressionFramework/ProgressionComponent.h"
 #include "ProgressionFramework/02Tags/T_ProgressionFramework.h"
 #include "TimeFramework/TimeSubsystem.h"   // readDaysPassed (Step 5.2). Time is built; this is a soft dependency (Doc00 §7)
+#include "DifficultyFramework/DifficultySubsystem.h"   // readUnlockEverything and readQuestsEnabled (Doc B13)
+#include "DifficultyFramework/DifficultyProfile.h"
 #include "Engine/Engine.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Engine/GameInstance.h"
@@ -659,7 +666,7 @@ FS_ProgressionResult UProgressionComponent::grantUnlock(const FGameplayTag& tag)
 ```
 
 ```cpp
-bool UProgressionComponent::isGrantableTag(const FGameplayTag& tag) const{
+bool UProgressionComponent::isGrantableTag(const FGameplayTag& tag){
     if(!tag.IsValid()){
         return false;
     }
@@ -754,7 +761,7 @@ What each piece does:
 - **`GetAllRows<FS_StoryChainRow>`** copies pointers to every row of the table into a list. The struct type in the angle brackets must be the table's row structure, or the engine logs an error and returns nothing. That is why the table must be created with `S_StoryChainRow` (Step 3.3).
 - **`const FS_StoryChainRow*`** is a pointer to a row that you may read but not change. `row == nullptr` means "no row found". Always test a pointer before you use it.
 - **Fails closed.** If the table is missing, every story grant is refused with a loud `Error` log. Non-story unlocks still work, because the table is only read on the story branch.
-- **Quests off on Peaceful (decision 18).** `checkStoryGrant` asks `readQuestsEnabled()` first, before the table is touched, and refuses with `QuestsDisabled` (Warning), whoever the caller is. B15 volumes and R11 trees already skip story grants there, so this is the one place that also stops a dev command or a stray Blueprint node. The stub returns true until B13 exists; its real body is in the comment (Step 8.3).
+- **Quests off on Peaceful (decision 18).** `checkStoryGrant` asks `readQuestsEnabled()` first, before the table is touched, and refuses with `QuestsDisabled` (Warning), whoever the caller is. B15 volumes and R11 trees already skip story grants there, so this is the one place that also stops a dev command or a stray Blueprint node. It reads the loaded difficulty profile, and answers true when none is loaded (Step 8.3).
 
 ### 5.3 The chain checker
 
@@ -961,7 +968,7 @@ if(progression != nullptr){
 | Continue of a slot that was never saved | B06 §3.4 steps 5 and 6, B13 §3.5 | The same call: it starts exactly as a new game. |
 | Reload after a death in a slot that was never saved | B06 §3.5 | The same call: the death restarts at the opening state. |
 | **Dormant (Dec 2026: Start Again is removed from the UI).** Start Again by the host, or in single player | B17 §3.15 | The world returns to its starting state under a new WorldID, and the difficulty and the Peaceful options stay (B17 §3.15, B20 §3.12). B20 §3.12 calls the logic "a new path in Doc B06 (PROPOSED)", so it is B06's to write. The path must give the new world a **new GameState** and call `seedNewWorld` on it. That also reapplies the Peaceful grant, because the Peaceful options survive. If the GameState survived instead, `seedNewWorld` would refuse (it is already seeded) and the old unlocks would stay, and this guide builds no reset because R06 has no revoke (open item 6). |
-| A World file with no `Progression` record | B06 §3.6 step 12 | Save restores only what the file holds: the built `USaveSubsystem::restoreWorldParticipant` returns Ok without calling the participant when the file has no snapshot for the key. After step 12, and before `onWorldRestoreFinished`, call `seedNewWorld` when `isReady()` is still false (the snippet below). |
+| A World file with no `Progression` record | B06 §3.6 step 12 | Save restores only what the file holds: the built `USaveSubsystem::restoreWorldParticipant` returns Ok without calling the participant when the file has no snapshot for the key. After step 12, and before `onWorldRestoreFinished`, call `seedNewWorld` when `isReady()` is still false (the snippet below). **Built Dec 22, 2026** in `UGameFlowSubsystem::runWorldRestoreSteps`, with the test `Awaken.GameFlow.MissingProgressionRecord`. |
 
 ```cpp
 // In Game Flow (B06), host only, after the World restore (B06 3.6) has run.
@@ -1061,20 +1068,17 @@ FGameplayTagContainer UProgressionComponent::getEveryUnlockTag() const{
 }
 
 bool UProgressionComponent::readUnlockEverything() const{
-    // SWAP POINT (Doc B13). When UDifficultySubsystem exists, replace the body with a read of the Peaceful flag.
-    // B13 lists GetProfile() and a flag named bUnlockEverything; both become camelCase under Doc02 section 20:
-    //     const UDifficultySubsystem* difficulty = GetWorld()->GetGameInstance()->GetSubsystem<UDifficultySubsystem>();
-    //     return difficulty != nullptr && difficulty->getProfile() != nullptr && difficulty->getProfile()->unlockEverything;
-    // Until then this returns false. To try the Peaceful path before B13 exists, return true here for one test run.
-    return false;
+    // Doc B13: Peaceful grants everything. Null subsystem or no profile loaded: false, as before B13 existed.
+    const UDifficultySubsystem* difficulty = UDifficultySubsystem::get(this);
+    const UDifficultyProfile* profile = difficulty != nullptr ? difficulty->getProfile() : nullptr;
+    return profile != nullptr && profile->unlockEverything;
 }
 
 bool UProgressionComponent::readQuestsEnabled() const{
-    // SWAP POINT (Doc B13). When UDifficultySubsystem exists, replace the body with a read of the quests flag. B13 names it bQuestsEnabled; under Doc02 section 20 it becomes questsEnabled:
-    //     const UDifficultySubsystem* difficulty = GetWorld()->GetGameInstance()->GetSubsystem<UDifficultySubsystem>();
-    //     return difficulty == nullptr || difficulty->getProfile() == nullptr || difficulty->getProfile()->questsEnabled;
-    // Until then this returns true, so no story grant is refused. To try the Peaceful refusal before B13 exists, return false here for one test run.
-    return true;
+    // Doc B13: story parts are off on Peaceful. Null subsystem or no profile loaded: true, so no story grant is refused.
+    const UDifficultySubsystem* difficulty = UDifficultySubsystem::get(this);
+    const UDifficultyProfile* profile = difficulty != nullptr ? difficulty->getProfile() : nullptr;
+    return profile == nullptr || profile->questsEnabled;
 }
 ```
 
@@ -1082,7 +1086,7 @@ bool UProgressionComponent::readQuestsEnabled() const{
 - **`RequestGameplayTagChildren`** returns every tag below the given one that is explicitly defined, however deep. It does not include the tag you ask about.
 - **Silent.** `seedNewWorld` never calls `announce`, and the set and `isSeeded` reach clients together, so Peaceful shows no notifications.
 - **Helper NPCs and discoveries are not covered, on purpose (decisions 11 and 17).** R06 says the Peaceful grant also covers "every helper NPC a normal game can give". Spawn already places every friendly NPC at the start on Peaceful from the difficulty profile (`FriendlyNPCRespawnRule` `AllAtStart`, B13 §3.2 and R14 §3.6), so presence needs no tag. `Progression.Discovery.*` tags are left out of the bulk grant because a discovery records where it was found (R14 §3.6), which a bulk grant would skip (open item 8).
-- **Two swap points, one function each.** `readUnlockEverything` (the bulk grant) returns false and `readQuestsEnabled` (the story refusal, Step 5.2) returns true until Difficulty (B13) exists, so today nothing is granted and nothing is refused. The real code is in each function's comment.
+- **Two reads of Difficulty, one function each.** `readUnlockEverything` (the bulk grant) and `readQuestsEnabled` (the story refusal, Step 5.2) read the loaded difficulty profile (Doc B13). With no profile loaded the first answers false and the second true, so nothing is granted and nothing is refused.
 - **`getEveryUnlockTag` is public** so Doc B22's `Awaken.Unlock.All` can loop over it and call `grantUnlock` for each tag. Those grants announce, which is right for a dev command that runs mid-game.
 
 ### 8.4 The start-up order
@@ -1101,7 +1105,7 @@ Why the set must be seeded before row 4: the built `AAwakenGameMode` holds every
 
 The order of rows 2 and 3 relative to each other does not matter to this framework: seeding reads the starting set and the Peaceful flag, not the clock. It matters only that both finish before row 4. Start Again (B17 §3.15, B20 §3.12) creates a new world, so it repeats rows 1 to 5 on a new GameState. That path is B06's to write (PROPOSED, B20 §3.12).
 
-Until B06 makes these calls, the built `AAwakenGameMode::StartPlay` has a TEMPORARY block that starts Time and then calls `onWorldRestoreFinished()`. Step 11.1 shows the block to add there.
+B06 is built and makes these calls: `runNewWorldSetup` for a new world and `runWorldRestoreSteps` for a loaded one. `AAwakenGameMode::StartPlay` only calls `gameFlow->onGameLevelReady(this)`.
 
 Do not compile yet. `getSnapshotForSave` and `restoreFromSnapshot` are declared in the header and defined in Step 9.1, which is a few lines. Add them, then compile.
 
@@ -1346,7 +1350,7 @@ Compile.
 
 The project's GameState is already a C++ class, `AAwakenGameState` (`GameFrameworkClassTable/AwakenGameState.h/.cpp`, Class Table guide v4.3). It already creates `UProgressionComponent` in its constructor (member `progression`, accessor `getProgression()`, include `ProgressionFramework/ProgressionComponent.h`), so building Steps 4 to 8 replaces the Class Table's temporary stub. If a stub file for `ProgressionComponent` is still in the project (`ClassTable/Stubs/`), delete it: two headers with the same name stop the build (Class Table guide, "Deviations from the file tree"). The real constructor must keep `SetIsReplicatedByDefault(true)`, as the stub did (Step 4.2 has it).
 
-What is **not** there yet is the save participant: the Save notes list it as open ("the class holds `UProgressionComponent`, but creates no participant for it"). Add it the way `timeSave` was added.
+The save participant is there as well (`progressionSave`, added the way `timeSave` was). Points 1 and 2 show what it consists of.
 
 1. In `AwakenGameState.h` add a forward declaration `class UProgressionSaveParticipant;`, an accessor and a private member, next to the `timeSave` ones:
 
@@ -1363,32 +1367,23 @@ What is **not** there yet is the save participant: the Save notes list it as ope
 ```
 
 2. In `AwakenGameState.cpp` add `#include "ProgressionFramework/ProgressionSaveParticipant.h"` and, in the constructor, `progressionSave = CreateDefaultSubobject<UProgressionSaveParticipant>(TEXT("ProgressionSave"));`.
-3. Open `GS_AwakenGameState`, select the **Progression** component and set **Story Chain Table** to `DA_StoryChain` and **Starting Unlocks** to `DA_StartingUnlocks`.
-4. Compile and save. The Details panel now lists eight components: the six carriers (Time, Weather, Difficulty, Building registry, Progression, Cut trees) and two save participants (Time Save, Progression Save). The Class Table guide's count of seven and its test 4 should say eight.
+3. Open `GS_AwakenGameState`, select the **Progression** component and set **Story Chain Table** to `DT_StoryChain` and **Starting Unlocks** to `DA_StartingUnlocks`.
+4. Compile and save. The GameState now creates fifteen components: seven carriers (Time, Weather, Difficulty, Building registry, Progression, Cut trees, Enemy zone) and eight save participants (Time, Weather, Progression, Difficulty, Session, Dialogue, Carry, Building).
 
-For a first run before B06 makes the calls, the built `AAwakenGameMode::StartPlay` already has a TEMPORARY block that starts Time and then releases the held players. Add the seeding between them (Step 8.4). `seedNewWorld` is deliberately not a Blueprint node (Step 10), so this is C++:
+Nothing else needs wiring for the seeding. The TEMPORARY block that earlier revisions put here is gone, because B06 is built (Step 8.4):
 
 ```cpp
 void AAwakenGameMode::StartPlay(){
     Super::StartPlay();
-    // TEMPORARY: the host clock does not run until initializeNewWorld or restoreFromSnapshot has been called (Time guide 14.2).
-    // B06 calls initializeNewWorld for a new game and the Time save participant for a loaded one. Remove this with the line below.
-    if(UTimeSubsystem* time = UTimeSubsystem::get(this)){
-        if(!time->isClockReady()){
-            time->initializeNewWorld();
-        }
+    UGameFlowSubsystem* gameFlow = getGameFlow();
+    if(gameFlow == nullptr){
+        UE_LOG(LogAwakenGameFlow, Error, TEXT("StartPlay: no UGameFlowSubsystem. Players are released with no restore."));
+        onWorldRestoreFinished();
+        return;
     }
-    // TEMPORARY (Progression guide, Step 8.4): the set must be seeded before any player is released. New worlds only:
-    // if a save is loaded afterwards, the restore is refused because the set is already seeded. Remove this with the block above when B06 makes the calls.
-    UProgressionComponent* progression = UProgressionComponent::findProgression(this);
-    if(progression != nullptr && !progression->isReady()){
-        progression->seedNewWorld();
-    }
-    onWorldRestoreFinished();
+    gameFlow->onGameLevelReady(this);   // runs the World restore (or the new-world setup), then calls onWorldRestoreFinished
 }
 ```
-
-`AwakenGameMode.cpp` also needs `#include "ProgressionFramework/ProgressionComponent.h"`. Use it on new worlds only: if a save is loaded afterwards, the restore is refused because the set is already seeded, and test 12 cannot pass. Remove the block when B06 makes the calls.
 
 ### 11.2 Wire the Ability framework (PlayerState)
 
@@ -1479,14 +1474,14 @@ Doc B22 owns the functional tests (save round trip, late join, the B15 prerequis
 | 13 | Blueprint nodes | A Blueprint widget calls the three nodes. On a guest, Grant Unlock returns `NotAuthority`. *Listen For Gameplay Messages* receives the payload. | A test widget Blueprint |
 | 14 | Late join | A client joins a world with unlocks, sees them all and gets **no** messages. The host then grants one, and the client gets exactly one. A world with an **empty** set behaves the same: the first real grant after the join is announced, not swallowed. | Two-process PIE, a listen server and one client |
 | 15 | Co-op sharing | A guest triggers a discovery volume: the host and every client get the unlock. A guest in a story volume changes nothing (B15). | Two-process PIE with a B15 volume |
-| 16 | Peaceful over the network | A Peaceful world's client joins and shows every unlock with no notification burst. | Two-process PIE with the Peaceful stub on |
+| 16 | Peaceful over the network | A Peaceful world's client joins and shows every unlock with no notification burst. | Two-process PIE on a Peaceful world (needs a Peaceful difficulty profile) |
 | 17 | Peaceful restore joins new unlocks | With `readUnlockEverything` returning true, restore a snapshot that lacks one Blueprint, Recipe or Ability tag that exists in the tag list. After the restore that tag is unlocked, no story tag was added, and no message was raised. With it returning false, the same snapshot restores exactly as saved. | Spec with a hand-made snapshot and a temporary `true` |
 | 18 | The starting set joins a saved world | Restore a snapshot that does not hold a tag of `DA_StartingUnlocks`: after the restore that tag is unlocked, nothing else was added, and no message was raised. A tag the file already holds is untouched. | Spec with a hand-made snapshot. Automated: `Awaken.Progression.StartingSetOnRestore` |
 | 19 | Discovery tags | A tag below `Progression.Discovery` is granted and announced like any unlock. The root itself gives `InvalidTag`. `getEveryUnlockTag()` (and so the Peaceful grant and `Awaken.Unlock.All`) never holds a `Progression.Discovery` tag. | Spec. The root and the bulk-grant checks are automated; the grant itself runs if you add the content tag `Progression.Discovery.NPC.TestSurvivor` |
 | 20 | Story grants on Peaceful | With `readQuestsEnabled` returning false: every story grant gives `QuestsDisabled`, also with no table assigned, a Blueprint grant still works, and nothing changes. | Spec with a temporary `false` |
 | 21 | Abilities follow unlocks | A loadout entry gated by tag T is not granted at spawn. `Awaken.Unlock.Grant T` on the host gives the ability to every player on the host. A player who joins after the grant, and a player in a world loaded or seeded with T already in the set, has it at spawn. | PIE for the host, then two-process PIE for the late joiner |
 
-**What the automated file covers.** `Private/ProgressionFramework/Tests/ProgressionFrameworkTests.cpp` needs no world: one bare actor owns one bare component (a transient actor has authority). It registers six tests under `Awaken.Progression`: `Refusals` (tests 2 and 3 except the guest case, and the Discovery root of test 19), `StartingSet` (1), `StartingSetOnRestore` (18), `StoryChain` (4, 6, and the first case of 7), `EveryUnlockTag` (the selection of 11, and the bulk-grant check of 19) and `SaveRoundTrip` (12). A test whose content tag or `DA_StoryChain` is missing skips itself with a warning. Not in the file, so done by hand or in PIE: 5, the second case of 7, 8 (needs an expected Error line), 9 (needs the log), 10, 13 to 17, 20 and 21.
+**What the automated file covers.** `Private/ProgressionFramework/Tests/ProgressionFrameworkTests.cpp` needs no world: one bare actor owns one bare component (a transient actor has authority). It registers six tests under `Awaken.Progression`: `Refusals` (tests 2 and 3 except the guest case, and the Discovery root of test 19), `StartingSet` (1), `StartingSetOnRestore` (18), `StoryChain` (4, 6, and the first case of 7), `EveryUnlockTag` (the selection of 11, and the bulk-grant check of 19) and `SaveRoundTrip` (12). A test whose content tag or `DT_StoryChain` is missing skips itself with a warning. Not in the file, so done by hand or in PIE: 5, the second case of 7, 8 (needs an expected Error line), 9 (needs the log), 10, 13 to 17, 20 and 21.
 
 By hand, once per build until it is boring: unlock something, save at a Save Point, quit to the menu, load, and confirm the unlock is still there and no notification appears.
 
@@ -1515,12 +1510,12 @@ Private/ProgressionFramework/
     Tests/ProgressionFrameworkTests.cpp         (automated tests, Step 11.3)
 
 Content (editor):
-    /Game/Progression/Data/DA_StoryChain        (DataTable, row struct S_StoryChainRow)
+    /Game/Progression/Data/DT_StoryChain        (DataTable, row struct S_StoryChainRow)
     /Game/Progression/Data/DA_StartingUnlocks   (Data Asset)
 
 Edited:
     GameFrameworkClassTable/AwakenGameState.h/.cpp   (add progressionSave and getProgressionSave, Step 11.1)
-    GameFrameworkClassTable/AwakenGameMode.cpp       (TEMPORARY seeding block in StartPlay, removed when B06 exists)
+    GameFlowSaveSlotFramework/GameFlowSubsystem.cpp  (B06 makes the seeding calls, Step 8.4)
     GameFrameworkClassTable/AwakenPlayerState.h/.cpp (listener, EndPlay and the catch-up, Step 11.2)
     GS_AwakenGameState (Blueprint)                    (assign the two assets)
     TheAwaken.Build.cs   (nothing to add: the modules are already listed)
@@ -1534,21 +1529,21 @@ Edited:
 These are the points this guide could not settle from the spec set alone. None of them blocks starting.
 
 1. **PROPOSED items to log in the Index** (Doc00 §2.6): the function library and `DA_StartingUnlocks` (you approved them in this session), and my decisions 5 to 20 in the table at the top. Until they are in the Index, R06 §10 (Files to Create) still lists only the component and the tags. When you approve them, R06 also needs: the result type on `grantUnlock`, the story rules of decisions 7 to 9, `seedNewWorld`, and the Blueprint surface.
-2. **`DA_` versus DataTable naming.** `DA_StoryChain` is a DataTable, but Doc02 §2 gives `DA_` to Data Assets, and Localization already names a table `DT_ReasonText`. The name is kept because R06 §3.1a, R11 §3.7 and B15 cite it. If you rename it to `DT_StoryChain` later, only the asset and those documents change, because the component holds a soft reference and no code uses the name.
+2. **`DA_` versus DataTable naming. Settled in the project:** the table is `DT_StoryChain`. Still to do in the specs: R06 §3.1a, R11 §3.7 and B15 say `DA_StoryChain`.
 3. **Eight new tags and one new root.** `Progression.FailReason.NotAuthority`, `NotReady`, `InvalidTag`, `AlreadyUnlocked`, `UnknownStoryPart`, `PrerequisiteMissing`, `TooEarly`, `QuestsDisabled` and the root `Progression.Discovery` are PROPOSED. They need Tag Registry entries and a line in R06 §6 before anyone relies on the names. Localization needs a reason text key for each one that a player can see (`DT_ReasonText`), which in practice is none of them: a story refusal is never shown, it is only logged.
 4. **Story-tag rules R06 does not state** (decision 7): a story tag with no row is refused, and `Progression.Story.Complete` cannot be granted directly. Confirm both. The alternative for the first is to allow a story tag that has no row, which would skip the order check entirely.
 5. **The starting set reaches saved worlds too. Decided and built** (decision 19, approved by you). `restoreFromSnapshot` joins `DA_StartingUnlocks` into the restored set with `addStartingTags()` (Step 9.1). The cost is that the starting list is now a standing rule: a tag in it is in every world. Test 18 covers it. A Peaceful world is covered as well, by its own rule (decision 16, open item 15).
-6. **Who calls `seedNewWorld`.** B06 owns new-game and Continue. B13 §3.5 applies the difficulty "at a new game, and at Continue of a never-saved slot", and the set needs those two moments and three more: a reload after a death in a never-saved slot (B06 §3.5), Start Again (B17 §3.15) and a World file with no `Progression` record (table in Step 8.1). Confirm the call points with B06's owner and name the function there. B06 §3.4 step 6 now names Time's new-world call (R12-IG14) and `onWorldRestoreFinished` (B19 §4) but still not `seedNewWorld`, so the name stays PROPOSED; Step 8.4 gives the order it must sit in. What Start Again does is decided (B17 §3.15, B20 §3.12: the world returns to its starting state and the Peaceful options stay). How the set gets there is the new B06 path of B20 §3.12. This guide expects that path to give the new world a new GameState and call `seedNewWorld` on it (Step 8.1). If it keeps the GameState instead, the component needs a host-only reset, which this guide does not have because R06 has no revoke. Confirm with B06's owner.
-7. **Two swap points left.** `readDaysPassed` now calls the built Time subsystem (Step 5.2). `readUnlockEverything` and `readQuestsEnabled` (both Difficulty, B13) are still stubs until that framework is built, one function each with the real code in a comment. R12 §3.3a (Index A106, Q-S3-05) settles what `DaysPassed` is on the first day: it starts at 0, and the first 05:00 after the world starts is the first new day, so a `minimumDays` of 1 means "after the first 05:00". A row's `minimumDays` is compared inclusive (Doc02 §19.9, Index A103).
+6. **Who calls `seedNewWorld`. Built in Game Flow (B06).** `runNewWorldSetup` covers a new game, Continue of a never-saved slot and a reload after a death in a never-saved slot. `runWorldRestoreSteps` covers a World file with no `Progression` record. Only Start Again has no caller, and it is dormant: it was removed from the UI (Dec 2026). If it comes back, its path must give the new world a new GameState and call `seedNewWorld` on it (Step 8.1), because this guide has no reset. B06 §3.4 step 6 still does not name `seedNewWorld`.
+7. **The reads of other frameworks. Settled.** `readDaysPassed` calls the built Time subsystem (Step 5.2). `readUnlockEverything` and `readQuestsEnabled` read the loaded difficulty profile (Step 8.3). Still open: no difficulty profile asset exists in the project yet, so the Peaceful tests (11, 16, 17, 20) cannot run in play. R12 §3.3a (Index A106, Q-S3-05) settles what `DaysPassed` is on the first day: it starts at 0, and the first 05:00 after the world starts is the first new day, so a `minimumDays` of 1 means "after the first 05:00". A row's `minimumDays` is compared inclusive (Doc02 §19.9, Index A103).
 8. **Helper NPCs and discoveries. Decided and built** (decisions 11 and 17, approved by you). Discovery tags live under a fifth root, `Progression.Discovery` (`.NPC.*`, `.Location.*`), which `grantUnlock` accepts and the Peaceful bulk grant leaves out. Helper NPCs need no tag: on Peaceful, Spawn places every friendly NPC at the start from the difficulty profile (`FriendlyNPCRespawnRule` `AllAtStart`, B13 §3.2 and R14 §3.6). Still to do outside this guide: add the root to R06 §6 and the Tag Registry (item 3), and make B15 and R14 name `Progression.Discovery.*` as the discovery tag.
-9. **Story parts on Peaceful. Decided and built** (decision 18, approved by you). `grantUnlock` refuses a story part with `Progression.FailReason.QuestsDisabled` when `readQuestsEnabled()` is false (Step 5.2). The function returns true until Difficulty (B13) exists, so nothing is refused yet. When B13 is built, replace its body with the real read (the code is in the comment). Test 20 covers it.
+9. **Story parts on Peaceful. Decided and built** (decision 18, approved by you). `grantUnlock` refuses a story part with `Progression.FailReason.QuestsDisabled` when `readQuestsEnabled()` is false (Step 5.2). The function reads the loaded difficulty profile and answers true when none is loaded. Test 20 covers it.
 10. **The host-only rule for story parts** (R06 A87) is in the callers. B15 checks that the host entered the volume and R11 uses HostOnly trees. Confirm both do, because `grantUnlock` accepts a story grant from any code on the host.
-11. **Save.** Settled. Save is built and Doc02-style, and Step 9.2 uses its real names (`USaveParticipantComponent`, `saveKey`, `scope`, `snapshotVersion`, camelCase overrides). What stays open is only B06's side: it must call `restoreWorldParticipant("Progression")` at World step 12 (B06 §3.6) and then `seedNewWorld` when the set is still unseeded (Step 8.4). A Progression save file written under the earlier revision keeps loading, because the key `Progression` and the struct `FS_ProgressionSaveRecord` did not change.
+11. **Save.** Settled. Save is built and Doc02-style, and Step 9.2 uses its real names (`USaveParticipantComponent`, `saveKey`, `scope`, `snapshotVersion`, camelCase overrides). B06's side is built too: it calls `restoreWorldParticipant("Progression")` at World step 12 and then `seedNewWorld` when the set is still unseeded (Step 8.4). A Progression save file written under the earlier revision keeps loading, because the key `Progression` and the struct `FS_ProgressionSaveRecord` did not change.
 12. **Doc B22.** `UAwakenCheatManager` exists as a shell and does not mention any framework yet; the built Time framework registers its `Awaken.Time.*` commands directly with the console in `TimeCheatCommands.cpp` (non-shipping) and says to move them behind the cheat manager when B22 builds it. This guide's commands follow the same pattern and are written (`ProgressionCheatCommands.cpp`, printed in Dev Tools and Testing). B22's dev commands map to this framework like this: `Awaken.Unlock.All` loops `getEveryUnlockTag()` and calls `grantUnlock` for each, `Awaken.Unlock.Grant tag` calls `grantUnlock` for one tag, and `Awaken.Story.SetPart N` calls `grantUnlock` for parts 1 to N in order, as the host. B22 §3.6's log table already names `LogAwakenProgression`, which this guide defines. B22's build-time data check (Doc02 §19.8, Index A110) does not yet include the story chain rules of Step 5.3. Those same rules should fail the build, not only log at runtime.
 13. **Replication size.** The whole container is sent again each time it changes. Tags travel as compact indexes, so this is small, but the Peaceful set is the largest one and nobody has measured it. Tag indexes also assume the host and the client have the same tag list; B05's build and content hash check at join is what guarantees that.
 14. **Component or subsystem.** Doc02 §19.1 says "the subsystem is the API, the carrier is the state", but R06 §2 and B19 §3.1 name only the component, so the logic is on it (decision 4). If you want the split later, the library hides it from Blueprints, and C++ callers use `findProgression`, so a split changes one lookup function.
 15. **Peaceful worlds and tags added after release.** R06 §3.3 says every Blueprint, Recipe and Ability unlock is available from the start on Peaceful. The bulk grant runs once, when the world is seeded, and a restore replaces the set with what the file says (item 5). A blueprint, recipe or ability tag added in a later patch is therefore missing from an existing Peaceful world, and Peaceful can never be switched to or from (B13 §3.5), so starting over is the only other way to get it. **Decided (PROPOSED decision 16, approved by you) and built in Step 9.1:** a silent union of the saved set with `getEveryUnlockTag()` at restore when `readUnlockEverything()` is true (the difficulty is restored at B06 §3.6 step 2, before this set at step 12). It does nothing until Difficulty exists (Step 8.3). Test 17 covers it.
-16. **Story tags on the notification channel.** `Progression.UnlockGranted` carries every tag that enters the set (Step 7), as B15 §3.2 needs for its re-check. R06 §7 names the listener only as "UI ('New Blueprint Learned' notification)". Confirm with B17 §3.8 that the notification shows Blueprint, Recipe and Ability tags only, or give story tags their own presentation. No text is built from a story tag today (R06 A89).
+16. **Story tags on the notification channel.** `Progression.UnlockGranted` carries every tag that enters the set (Step 7), as B15 §3.2 needs for its re-check. R06 §7 names the listener only as "UI ('New Blueprint Learned' notification)". **Settled (Dec 22, 2026):** the notification shows Blueprint, Recipe and Ability tags only. `ULocalUIManager::handleUnlockGranted` skips story and discovery tags. No text is built from a story tag today (R06 A89).
 17. **Ability wiring in the other documents.** The PlayerState listener and the catch-up (Step 11.2, decision 20) are not in R04 or R06. When you approve decision 20, add the listener to R06 §7 (the list of listeners of `Progression.UnlockGranted`) and a line to the Ability guide's A5 step 1, so the next person who reads A5 knows who calls `onUnlockGranted`.
 
 ## Verify on 5.8
@@ -1561,7 +1556,7 @@ The places most likely to need a fix on the first compile, and what to confirm. 
 | `UGameplayTagsManager::RequestGameplayTagChildren` | 8 | That it returns every explicitly defined descendant, and not the tag you ask about. | Compiles. Run: test 11 (automated: `EveryUnlockTag`) |
 | Range-based `for` over a `FGameplayTagContainer` | 7, 8, 9 | That the container supports it in 5.8. | Compiles |
 | `UDataTable::GetAllRows<T>(const TCHAR*, TArray<T*>&)` | 5 | Signature and the error it logs when the row struct does not match. | Compiles. Run: test 8 |
-| `meta = (Categories = "Progression.Story")` on a `FGameplayTag` and on a `FGameplayTagContainer` | 3 | That it filters the tag picker in 5.8. | Compiles. Check in the editor: the picker of `DA_StoryChain` shows story tags only |
+| `meta = (Categories = "Progression.Story")` on a `FGameplayTag` and on a `FGameplayTagContainer` | 3 | That it filters the tag picker in 5.8. | Compiles. Check in the editor: the picker of `DT_StoryChain` shows story tags only |
 | `UWorld::GetGameState()` | 4 | Return type `AGameStateBase*`. | Compiles |
 | The export macro in front of `UE_DECLARE_GAMEPLAY_TAG_EXTERN(...)` | 2 | The export macro position. | Settled: omitted, as in every built tag header of the project (Step 2) |
 | `DOREPLIFETIME_CONDITION` on private members of a component, and a component added in a GameState Blueprint replicating | 4 | That the set reaches a client. | Compiles. Run: test 14 |
@@ -1768,7 +1763,7 @@ Run it on a listen server with one client, and once in plain offline play.
 3. Join a second client afterwards. It must show every unlock and raise no notification.
 4. Repeat steps 1 and 2 on a world whose starting set is empty (an empty `DA_StartingUnlocks`). The first grant after the client joined must be announced, not swallowed.
 5. On the client, type `Awaken.Unlock.Grant` with a tag. With B22's cheat manager the command is forwarded to the host (B22 §3.3) and the result is the same as in step 2. Until it exists (like the built Time commands), a client does nothing, so run the command on the host. A Blueprint that calls Grant Unlock on the client gets `NotAuthority`.
-6. When Difficulty exists: create a Peaceful world and join a client. It must show every Blueprint, Recipe and Ability unlock, no story tag, and no notification burst.
+6. When a Peaceful difficulty profile exists: create a Peaceful world and join a client. It must show every Blueprint, Recipe and Ability unlock, no story tag, and no notification burst.
 7. When a loadout entry is gated by a tag (for example Climbing): on the host, `Awaken.Unlock.Grant` that tag and check that the host player gets the ability. Then join a client after the grant: its player has the ability at spawn (Step 11.2, test 21).
 
 ### Done when

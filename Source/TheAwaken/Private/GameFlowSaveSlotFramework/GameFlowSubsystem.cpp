@@ -23,14 +23,15 @@
 #include "Misc/ScopeExit.h"
 #include "Kismet/GameplayStatics.h"
 
-#if !UE_BUILD_SHIPPING
-#include "Components/BoxComponent.h"
-#include "HAL/IConsoleManager.h"
 #include "CheckpointRespawnFramework/CheckpointSubsystem.h"   // Doc B02 guide CP3.2
 #include "LoadingScreenFramework/LoadingScreenSubsystem.h"   // SIM-LOAD-001: Doc B16 shows the cover
 #include "LoadingScreenFramework/02Tags/T_LoadingScreenFramework.h"
 #include "ItemInventoryFramework/UBFL_InventoryBag.h"   // K5: a new character gets its bag and starting kit
 #include "EquipmentFramework/UEquipmentComponent.h"
+
+#if !UE_BUILD_SHIPPING
+#include "Components/BoxComponent.h"
+#include "HAL/IConsoleManager.h"
 #endif
 
 DEFINE_LOG_CATEGORY(LogAwakenGameFlow);
@@ -744,6 +745,23 @@ bool UGameFlowSubsystem::runWorldRestoreSteps(){
         }
         UE_LOG(LogAwakenGameFlow, Log, TEXT("World restore step %s done: %s"), *step.number, *step.label);
         addTrace(FString::Printf(TEXT("W%s"), *step.number));
+    }
+
+    // Doc R06 (guide 8.1 and 8.4, row 3). Save answers Ok without calling the participant when the file has no Progression record (a World file older than that
+    // framework). Unseeded, the set refuses every unlock (NotReady) and is never written, so the world would stay broken in every later save too.
+    // After the loop, so the restored difficulty decides the Peaceful grant. isReady() keeps a set that the file did restore untouched.
+    UProgressionComponent* progression = UProgressionComponent::findProgression(GetGameInstance());
+    if(progression == nullptr){
+        UE_LOG(LogAwakenGameFlow, Error, TEXT("World restore: no Progression component (is the GameState a BP of AAwakenGameState?). Nothing can be unlocked in this world."));
+        return true;
+    }
+    if(!progression->isReady()){
+        if(!progression->seedNewWorld()){
+            UE_LOG(LogAwakenGameFlow, Error, TEXT("World restore: the file has no Progression record and the unlocked set could not be seeded."));
+            return false;
+        }
+        UE_LOG(LogAwakenGameFlow, Warning, TEXT("World restore: the file has no Progression record. The unlocked set was seeded as for a new world."));
+        addTrace(TEXT("ProgressionSeeded"));
     }
     return true;
 }
