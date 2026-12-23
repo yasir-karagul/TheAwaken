@@ -39,3 +39,21 @@ Nothing in the editor part was missed. Open, because the content does not exist 
 
 - Text approved by the owner on 2026-12-23. Its wording is not changed from here on.
 - One editor screenshot for Blueprint functions: `assets/images/progression-framework/blueprint-functions.png`.
+
+## 6. The three Blueprint nodes and test 13 (2026-12-23)
+
+- `isUnlocked`, `getAllUnlocked` and `grantUnlock` were already in the project (`UProgressionBlueprintLibrary`, same code as Step 10). No Blueprint used them yet.
+- Added for test 13: `/Game/Progression/Test/WBP_ProgressionTest` (calls the three nodes and listens to `Progression.UnlockGranted`) and `/Game/Progression/Test/BP_ProgressionTest` (an actor that opens the widget one second after play starts). The actor is not placed in any level.
+- Test tag: `Progression.Blueprint.Building.StoneWall`.
+
+| Machine | Action | Result |
+| --- | --- | --- |
+| Host | Start | StoneWall locked, 1 unlocked (Sawmill) |
+| Host | Grant Unlock | Success, message received, 2 unlocked |
+| Host | Grant Unlock again | `AlreadyUnlocked` |
+| Guest (joined after the grant) | Start | 2 unlocked, no message |
+| Guest | Grant Unlock | `NotAuthority`, nothing changes |
+| Host grants `Progression.Recipe.StoneSpear` | Both widgets | Message received, 3 unlocked |
+
+- Run in PIE, listen server and one guest in one process, with the buttons pressed by script. The guest was let in with `Awaken.Handshake.DevAdmitAll 1` and `Awaken.Session.DevHost`; the switch is back to 0.
+- This also shows the late-join half of test 14 in one process. The guide asks for two processes, so test 14 stays open.
