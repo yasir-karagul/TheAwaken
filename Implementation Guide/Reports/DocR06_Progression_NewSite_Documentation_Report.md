@@ -35,7 +35,7 @@ Nothing in the editor part was missed. Open, because the content does not exist 
 
 `sync_notes` in sync, `check_project` 0 errors and 0 warnings. Every tab and section opened in a browser at 1500, 1120 and 800 px: no broken image, no overflow, no console error.
 
-## 5. Waiting
+## 5. Approval and what is still open
 
-- Owner's approval of the text.
+- Text approved by the owner on 2026-12-23. Its wording is not changed from here on.
 - One editor screenshot for Blueprint functions: `assets/images/progression-framework/blueprint-functions.png`.
