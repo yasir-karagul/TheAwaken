@@ -38,7 +38,7 @@ Nothing in the editor part was missed. Open, because the content does not exist 
 ## 5. Approval and what is still open
 
 - Text approved by the owner on 2026-12-23. Its wording is not changed from here on.
-- One editor screenshot for Blueprint functions: `assets/images/progression-framework/blueprint-functions.png`.
+- The Blueprint functions screenshot is in place (2026-12-24): `assets/images/progression-framework/blueprint-functions.png`. Taken in the editor on the owner's request, from a temporary Blueprint that was deleted afterwards.
 
 ## 6. The three Blueprint nodes and test 13 (2026-12-23)
 
