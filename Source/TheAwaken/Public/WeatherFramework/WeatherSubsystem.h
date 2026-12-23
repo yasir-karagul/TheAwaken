@@ -45,7 +45,9 @@ public:
     void unregisterShelterComponent(UShelterComponent* component);
     void registerRainCollector(URainCollectorComponent* component);
     void unregisterRainCollector(URainCollectorComponent* component);
+    UFUNCTION(BlueprintCallable, Category = "Weather")
     void registerIndoorZone(UObject* zone);
+    UFUNCTION(BlueprintCallable, Category = "Weather")
     void unregisterIndoorZone(UObject* zone);
 
     // ---- Queries (every machine unless marked host only) ----
@@ -63,6 +65,10 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Weather")
     float getSnowLevel() const;
+
+    // 0 to 1.
+    UFUNCTION(BlueprintPure, Category = "Weather")
+    float getFogAmount() const;
 
     UFUNCTION(BlueprintPure, Category = "Weather")
     float getIceLevel(const FGuid& bodyId) const;
@@ -89,6 +95,7 @@ public:
 #if !UE_BUILD_SHIPPING
     // Doc B22 dev commands and the debug view call these (section 9). Non-shipping only.
     bool devForceWeather(E_WeatherType type, float strength);
+    bool devForceFog(float amount, float hours);
     void devDump() const;
     void drawDebug() const;
 #endif
@@ -110,6 +117,7 @@ private:
 
     // period timer (Step 10)
     void reschedulePeriodTimer();
+    void refreshTimeOfDayOffset();
     void onPeriodTimer(const FS_TimerHandle& handle, int64 finishGameTime);
 
     // stepping (Step 11)
@@ -150,7 +158,7 @@ private:
     TArray<FS_WaterBodyState> publishedBodies;
     TSet<FGuid> pendingDeriveIds;
     FS_TimerHandle periodTimerHandle;
-    int64 scheduledPeriodEnd = 0;
+    int64 scheduledEventTime = 0;
     bool isInitialized = false;
 
     // Replicated state that arrived before the carrier registered (an OnRep can run before BeginPlay)

@@ -283,6 +283,11 @@ void AEnvironmentManager::advanceBlend(float deltaSeconds){
     }
 }
 
+// Fog rolls in and out over the same time as a weather blend.
+void AEnvironmentManager::advanceFog(float deltaSeconds){
+    fogAmount = FMath::FInterpConstantTo(fogAmount, weatherInput.fogAmount, deltaSeconds, 1.0f / FMath::Max(settings->blendSeconds, 0.1f));
+}
+
 // ---------------- Snap ----------------
 
 void AEnvironmentManager::snapToTarget(){
@@ -307,6 +312,8 @@ void AEnvironmentManager::applySnap(bool startSettle){
     // EF6: wetness is at the current rain target if it is raining, otherwise 0.
     const bool isRaining = UWeatherMathLibrary::isRainType(targetType) && weatherInput.rainStrength > 0.0f;
     wetness = isRaining ? currentLook.wetnessTarget : 0.0f;
+
+    fogAmount = weatherInput.fogAmount;
 
     // A zone pushed in the same frame (a pawn that starts inside a cave) jumps to weight 1, because the cover hides it.
     zoneStack.snapAll();
@@ -382,6 +389,7 @@ void AEnvironmentManager::updateEnvironment(){
 
     advanceBlend(deltaSeconds);
     advanceZones(deltaSeconds);
+    advanceFog(deltaSeconds);
     advanceLightning(now);
     applyTime();
     applyLook();
@@ -413,7 +421,7 @@ void AEnvironmentManager::refreshUpdateRate(){
     if(settings == nullptr || !GetWorldTimerManager().TimerExists(updateTimer)){
         return;
     }
-    const bool needsActive = isBlending || zoneStack.isMoving() || lightningPulseValue > 0.0f;
+    const bool needsActive = isBlending || zoneStack.isMoving() || !FMath::IsNearlyEqual(fogAmount, weatherInput.fogAmount) || lightningPulseValue > 0.0f;
     if(needsActive == isActiveRate){
         return;
     }

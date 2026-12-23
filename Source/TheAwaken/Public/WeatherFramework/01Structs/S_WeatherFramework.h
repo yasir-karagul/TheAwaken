@@ -33,8 +33,15 @@ struct FS_WeatherState{
     UPROPERTY(BlueprintReadOnly)
     int32 periodIndex = 0;
 
+    // Fog is a layer over the weather type, so it can happen during or after rain and snow. 0 = none, 1 = as thick as the Fog presentation.
+    UPROPERTY(BlueprintReadOnly)
+    float fogAmount = 0.0f;
+
+    UPROPERTY(BlueprintReadOnly)
+    int64 fogEndGameTime = 0;
+
     bool operator==(const FS_WeatherState& other) const{
-        return type == other.type && strength == other.strength && periodEndGameTime == other.periodEndGameTime && snowLevel == other.snowLevel && periodIndex == other.periodIndex;
+        return fogAmount == other.fogAmount && fogEndGameTime == other.fogEndGameTime && type == other.type && strength == other.strength && periodEndGameTime == other.periodEndGameTime && snowLevel == other.snowLevel && periodIndex == other.periodIndex;
     }
 };
 
@@ -157,6 +164,30 @@ struct FS_SeasonWeatherRow : public FTableRowBase{
     float durationMaxHours = 0.0f;
 };
 
+// Host only, saved: what the fog rules remember between two steps.
+USTRUCT(BlueprintType)
+struct FS_WeatherFogMemory{
+    GENERATED_BODY()
+
+    // A fog that was rolled but has not started. 0 = none.
+    UPROPERTY(SaveGame)
+    int64 pendingStartGameTime = 0;
+
+    UPROPERTY(SaveGame)
+    int64 pendingEndGameTime = 0;
+
+    UPROPERTY(SaveGame)
+    float pendingAmount = 0.0f;
+
+    // When the last rain stopped, for the wet ground bonus. -1 = it has not rained.
+    UPROPERTY(SaveGame)
+    int64 lastRainEndGameTime = -1;
+
+    // 0 = not worked out yet.
+    UPROPERTY(SaveGame)
+    int64 nextMorningRollGameTime = 0;
+};
+
 // ---------------- Save records (World file) ----------------
 
 // Every field is SaveGame, and so are the fields of the nested structs: the Save framework writes through
@@ -219,6 +250,15 @@ struct FS_WeatherSaveRecord{
 
     UPROPERTY(SaveGame)
     TArray<FS_RainDayRecord> rainDays;
+
+    UPROPERTY(SaveGame)
+    float fogAmount = 0.0f;
+
+    UPROPERTY(SaveGame)
+    int64 fogEndGameTime = 0;
+
+    UPROPERTY(SaveGame)
+    FS_WeatherFogMemory fogMemory;
 };
 
 // ---------------- Message payloads (Doc02 11) ----------------

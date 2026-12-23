@@ -14,6 +14,8 @@
 #include "SaveFramework/SaveConstants.h"
 #include "SaveFramework/AwakenSaveSettings.h"
 #include "SaveFramework/02Tags/T_SaveFramework.h"
+#include "AINPCFramework/AIServices.h"
+#include "CheckpointRespawnFramework/CheckpointServices.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -162,6 +164,8 @@ namespace{
         TStrongObjectPtr<USaveSmokeTestParticipant> worldPart;
         TStrongObjectPtr<USaveSmokeTestParticipant> charPart;
         TStrongObjectPtr<USaveSmokeTestGate> gate;
+        // The real gate sources (B02 Bagless/Downed, B12 enemy aware) refuse the fake player, so they are taken out for the run and put back in cleanUp.
+        TArray<TWeakObjectPtr<UObject>> suspendedGates;
 
         bool settingsTouched = false;
         bool originalWriteAsync = true;
@@ -445,6 +449,12 @@ namespace{
             if(ctx.gate.IsValid()){
                 save->unregisterGateSource(ctx.gate.Get());
             }
+            for(const TWeakObjectPtr<UObject>& suspended : ctx.suspendedGates){
+                if(UObject* realGate = suspended.Get()){
+                    save->registerGateSource(realGate);
+                }
+            }
+            ctx.suspendedGates.Reset();
             // Leave nothing loaded: the next run (or the real game) starts clean. The files on disk stay.
             if(!save->hasPendingSaves() && save->getActiveSlotName() == ctx.slotName){
                 save->unloadSlot();
@@ -513,6 +523,16 @@ namespace{
         section(TEXT("1. Set up a fake gate, a fake player and two fake participants"));
         ctx.gate.Reset(NewObject<USaveSmokeTestGate>(GetTransientPackage()));
         save->registerGateSource(ctx.gate.Get());
+        if(UGameInstance* gameInstance = world->GetGameInstance()){
+            if(UObject* realGate = gameInstance->GetSubsystem<UCheckpointServices>()){
+                save->unregisterGateSource(realGate);
+                ctx.suspendedGates.Add(realGate);
+            }
+            if(UObject* realGate = gameInstance->GetSubsystem<UAIServices>()){
+                save->unregisterGateSource(realGate);
+                ctx.suspendedGates.Add(realGate);
+            }
+        }
 
         FActorSpawnParameters spawnParams;
         spawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

@@ -1,4 +1,5 @@
 #include "SessionHandshakeFramework/NullPlatformAuthProvider.h"
+#include "SessionHandshakeFramework/SessionHandshakeSubsystem.h"   // LogAwakenHandshake
 
 FString UNullPlatformAuthProvider::getLocalAccountId() const{
     return localAccountId;
@@ -26,8 +27,13 @@ void UNullPlatformAuthProvider::verifyPeerOwnership(const FString& peerId, const
 
 void UNullPlatformAuthProvider::queryDisplayName(const FString& peerId, TFunction<void(const FString& displayName)> onDone){
     platformCallCount++;
-    if(neverAnswers){
+    if(neverAnswers || nameNeverAnswers){
         return;
     }
     onDone(TEXT("TestPlayer-") + peerId.Right(4));
+}
+
+void UNullPlatformAuthProvider::releasePeer(const FString& peerId){
+    releaseCount++;
+    UE_LOG(LogAwakenHandshake, Log, TEXT("[HS] The Null provider released peer '%s' (release call %d)."), *peerId, releaseCount);
 }

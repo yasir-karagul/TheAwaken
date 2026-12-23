@@ -23,14 +23,15 @@
 #include "Misc/ScopeExit.h"
 #include "Kismet/GameplayStatics.h"
 
-#if !UE_BUILD_SHIPPING
-#include "Components/BoxComponent.h"
-#include "HAL/IConsoleManager.h"
 #include "CheckpointRespawnFramework/CheckpointSubsystem.h"   // Doc B02 guide CP3.2
 #include "LoadingScreenFramework/LoadingScreenSubsystem.h"   // SIM-LOAD-001: Doc B16 shows the cover
 #include "LoadingScreenFramework/02Tags/T_LoadingScreenFramework.h"
 #include "ItemInventoryFramework/UBFL_InventoryBag.h"   // K5: a new character gets its bag and starting kit
 #include "EquipmentFramework/UEquipmentComponent.h"
+
+#if !UE_BUILD_SHIPPING
+#include "Components/BoxComponent.h"
+#include "HAL/IConsoleManager.h"
 #endif
 
 DEFINE_LOG_CATEGORY(LogAwakenGameFlow);

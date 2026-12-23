@@ -153,6 +153,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSessionHandshakePlatformAuthOfflineProviderTes
 
 bool FSessionHandshakePlatformAuthOfflineProviderTest::RunTest(const FString& parameters){
     // In the editor no EOS platform is signed in, so both real providers must refuse every guest and report a signed-out local player.
+    // Without the EOSShared plugin the stub logs an Error for every check, and an Error log fails an automation test. It is expected here.
+    // -1: allowed, not required. With the plugin (AWAKEN_WITH_EOS) the message never comes.
+    AddExpectedError(TEXT("no EOS SDK"), EAutomationExpectedErrorFlags::Contains, -1);
     for(UClass* providerClass : {UEosAuthProvider::StaticClass(), USteamAuthProvider::StaticClass()}){
         UPlatformAuthProvider* provider = NewObject<UPlatformAuthProvider>(GetTransientPackage(), providerClass);
         const FString name = providerClass->GetName();

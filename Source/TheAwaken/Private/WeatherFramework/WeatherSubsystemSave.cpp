@@ -10,6 +10,9 @@ FS_WeatherSaveRecord UWeatherSubsystem::getSnapshotForSave() const{
     record.strength = simulation.state.strength;
     record.periodEndGameTime = simulation.state.periodEndGameTime;
     record.snowLevel = simulation.state.snowLevel;
+    record.fogAmount = simulation.state.fogAmount;
+    record.fogEndGameTime = simulation.state.fogEndGameTime;
+    record.fogMemory = simulation.fogMemory;
     for(const FS_WaterBodyState& body : simulation.bodies){
         FS_WaterBodySaveRecord saved;
         saved.bodyId = body.bodyId;
@@ -47,6 +50,11 @@ void UWeatherSubsystem::restoreFromSnapshot(const FS_WeatherSaveRecord& record){
     // Always above the published value, so clients raise Weather.Changed after a reload. [W-IG5]
     restored.periodIndex = publishedState.periodIndex + 1;
     simulation.state = restored;
+    simulation.state.fogAmount = record.fogAmount;
+    simulation.state.fogEndGameTime = record.fogEndGameTime;
+    simulation.fogMemory = record.fogMemory;
+    refreshTimeOfDayOffset();
+    simulation.scheduleMorningRoll(time->getGameTime());
 
     for(const FS_WaterBodySaveRecord& saved : record.waterBodies){
         FS_WaterBodyState* body = simulation.bodies.FindByPredicate([&saved](const FS_WaterBodyState& candidate){

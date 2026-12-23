@@ -90,6 +90,7 @@ private:
 
     void advanceBlend(float deltaSeconds);
     void advanceZones(float deltaSeconds);
+    void advanceFog(float deltaSeconds);
     void advanceLightning(double now);
     void applyTime();
     void applyLook();
@@ -173,6 +174,7 @@ private:
 
     float wetness = 0.0f;
     float snowCover = 0.0f;
+    float fogAmount = 0.0f;   // follows the replicated value over blendSeconds
     double lastUpdateTime = 0.0;
     double snapSettleUntil = 0.0;
     float maxUpdateDeltaSeconds = 0.5f;   // loaded from UDA_EnvironmentSettings

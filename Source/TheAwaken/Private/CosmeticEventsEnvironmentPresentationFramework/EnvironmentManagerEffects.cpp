@@ -5,6 +5,7 @@
 #include "CosmeticEventsEnvironmentPresentationFramework/CosmeticEnvironmentMath.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/DA_EnvironmentCurves.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/DA_EnvironmentSettings.h"
+#include "CosmeticEventsEnvironmentPresentationFramework/DA_WeatherPresentation.h"
 #include "CosmeticEventsEnvironmentPresentationFramework/02Tags/T_CosmeticEventsEnvironmentPresentationFramework.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -183,6 +184,12 @@ void AEnvironmentManager::applyZones(){
     fog.inscatteringColor = settings->baseFogInscatteringColor;
     fog.startDistance = 0.0f;
     fog.maxOpacity = 1.0f;
+    // The fog layer of B14 thickens toward the density of the Fog presentation. It never thins the current look.
+    const TObjectPtr<UDA_WeatherPresentation>* fogPresentation = presentations.Find(E_WeatherType::Fog);
+    if(fogPresentation != nullptr && fogPresentation->Get() != nullptr){
+        const float thickDensity = FMath::Max(currentLook.fogDensity, (*fogPresentation)->look.fogDensity);
+        fog.density = FMath::Lerp(currentLook.fogDensity, thickDensity, fogAmount);
+    }
     zoneStack.layerFog(fog);
     heightFog->SetFogDensity(fog.density);
     heightFog->SetFogHeightFalloff(fog.heightFalloff);

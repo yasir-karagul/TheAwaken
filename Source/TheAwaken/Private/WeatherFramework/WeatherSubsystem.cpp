@@ -33,6 +33,7 @@ void UWeatherSubsystem::Initialize(FSubsystemCollectionBase& collection){
     collection.InitializeDependency<UTimeSubsystem>();
     // Seeded here, not in initializeNewWorld: a world loaded from a save never calls it (same reason as Time).
     simulation.random.GenerateNewSeed();
+    simulation.fogRandom.GenerateNewSeed();
     loadData();
 }
 
@@ -155,6 +156,10 @@ float UWeatherSubsystem::getSnowLevel() const{
     return readState().snowLevel;
 }
 
+float UWeatherSubsystem::getFogAmount() const{
+    return readState().fogAmount;
+}
+
 float UWeatherSubsystem::getIceLevel(const FGuid& bodyId) const{
     const FS_WaterBodyState* body = findBody(bodyId);
     return body ? body->iceLevel : 0.0f;
@@ -234,12 +239,13 @@ void UWeatherSubsystem::reschedulePeriodTimer(){
     if(periodTimerHandle.id.IsValid()){
         time->cancelTimer(periodTimerHandle);
     }
-    scheduledPeriodEnd = simulation.state.periodEndGameTime;
-    periodTimerHandle = time->scheduleAt(simulation.state.periodEndGameTime, FD_TimeDue::CreateUObject(this, &UWeatherSubsystem::onPeriodTimer));
+    // One timer for whatever comes first: the period end or a fog event.
+    scheduledEventTime = simulation.getNextEventGameTime();
+    periodTimerHandle = time->scheduleAt(scheduledEventTime, FD_TimeDue::CreateUObject(this, &UWeatherSubsystem::onPeriodTimer));
 }
 
 void UWeatherSubsystem::onPeriodTimer(const FS_TimerHandle& handle, int64 finishGameTime){
-    if(finishGameTime != simulation.state.periodEndGameTime){
+    if(finishGameTime != scheduledEventTime){
         return;
     }
     advanceTo(finishGameTime);
@@ -253,10 +259,23 @@ void UWeatherSubsystem::advanceTo(int64 targetGameTime){
         return;
     }
     simulation.currentDayNumber = time->getDaysPassed();
+    refreshTimeOfDayOffset();
     simulation.advanceTo(targetGameTime);
-    if(simulation.state.periodEndGameTime != scheduledPeriodEnd){
+    if(simulation.getNextEventGameTime() != scheduledEventTime){
         reschedulePeriodTimer();
     }
+}
+
+// Time does not expose its start offset, so it is worked out from the clock, to the nearest minute.
+void UWeatherSubsystem::refreshTimeOfDayOffset(){
+    const UTimeSubsystem* time = getTime();
+    if(time == nullptr){
+        return;
+    }
+    const int64 secondsPerDay = 24 * gameSecondsPerHour;
+    const int64 secondOfDay = FMath::RoundToInt64(time->getCurrentTimeOfDay() * static_cast<float>(gameSecondsPerHour));
+    const int64 offset = ((secondOfDay - time->getGameTime()) % secondsPerDay + secondsPerDay) % secondsPerDay;
+    simulation.timeOfDayOffsetSeconds = (((offset + 30) / 60) * 60) % secondsPerDay;
 }
 
 void UWeatherSubsystem::flushRainFill(){
@@ -403,6 +422,11 @@ void UWeatherSubsystem::rederiveFromCalendar(){
     }
     simulation.state.snowLevel = deriveLevelFromCalendar(tuning->iceHoursToFreezeWinter / 24.0f, tuning->iceHoursToFreezeSnowy / 24.0f, tuning->iceHoursToThaw / 24.0f);
     simulation.needsCalendarRederive = false;
+    if(UTimeSubsystem* time = getTime()){
+        refreshTimeOfDayOffset();
+        simulation.scheduleMorningRoll(time->getGameTime());
+        reschedulePeriodTimer();
+    }
     UE_LOG(LogAwakenWeather, Log, TEXT("[%s] State re-derived from the calendar after a long time jump"), *roleName());
 }
 
@@ -426,6 +450,9 @@ void UWeatherSubsystem::initializeNewWorld(){
     // Always above the published value, so clients raise Weather.Changed even if the old value was 1. [W-IG5]
     fresh.periodIndex = publishedState.periodIndex + 1;
     simulation.state = fresh;
+    simulation.resetFog();
+    refreshTimeOfDayOffset();
+    simulation.scheduleMorningRoll(now);
 
     for(FS_WaterBodyState& body : simulation.bodies){
         resetBodyFromCalendar(body);
@@ -665,6 +692,22 @@ void UWeatherSubsystem::unregisterRainCollector(URainCollectorComponent* compone
 }
 
 #if !UE_BUILD_SHIPPING
+bool UWeatherSubsystem::devForceFog(float amount, float hours){
+    UTimeSubsystem* time = getTime();
+    if(!isAuthority() || !isInitialized || time == nullptr){
+        return false;
+    }
+    const int64 now = time->getGameTime();
+    advanceTo(now);
+    simulation.clearFog();
+    if(amount > 0.0f && hours > 0.0f){
+        simulation.startFog(FMath::Clamp(amount, 0.0f, 1.0f), now + static_cast<int64>(hours * static_cast<float>(gameSecondsPerHour)));
+    }
+    reschedulePeriodTimer();
+    publishState();
+    return true;
+}
+
 bool UWeatherSubsystem::devForceWeather(E_WeatherType type, float strength){
     const FGameplayTag reason = forceWeather(type, strength);
     if(reason.IsValid()){
@@ -699,7 +742,7 @@ void UWeatherSubsystem::drawDebug() const{
     const UTimeSubsystem* time = getTime();
     const FS_WeatherState& current = readState();
     const float hoursLeft = time ? static_cast<float>(current.periodEndGameTime - time->getGameTime()) / static_cast<float>(gameSecondsPerHour) : 0.0f;
-    GEngine->AddOnScreenDebugMessage(keyBase + 1, lifetime, FColor::Cyan, FString::Printf(TEXT("[%s] weather=%s strength=%.0f left=%.1fh snow=%.2f period=%d"), *roleName(), *weatherEnum->GetNameStringByValue(static_cast<int64>(current.type)), current.strength, hoursLeft, current.snowLevel, current.periodIndex));
+    GEngine->AddOnScreenDebugMessage(keyBase + 1, lifetime, FColor::Cyan, FString::Printf(TEXT("[%s] weather=%s strength=%.0f left=%.1fh snow=%.2f fog=%.2f period=%d"), *roleName(), *weatherEnum->GetNameStringByValue(static_cast<int64>(current.type)), current.strength, hoursLeft, current.snowLevel, current.fogAmount, current.periodIndex));
     int32 line = 0;
     for(const FS_WaterBodyState& body : readBodies()){
         GEngine->AddOnScreenDebugMessage(keyBase + 10 + line, lifetime, body.iceSolid ? FColor::Cyan : FColor::White, FString::Printf(TEXT("  %s ice=%.2f%s river=%.0f current=%d freeze=%d"), *body.bodyId.ToString().Left(8), body.iceLevel, body.iceSolid ? TEXT(" solid") : TEXT(""), body.riverStrength, body.hasCurrent, body.canFreeze));
