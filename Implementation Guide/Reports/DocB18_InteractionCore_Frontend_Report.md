@@ -81,3 +81,19 @@ The first run of Focus failed on the test's own setup (a guest was sent to a spo
 - **R17:** `IMC_SceneBlock`, then case 17 with a real scene.
 - **B11:** the three test actors (`Testing/TestInteractables`) are to be deleted once real doors and stations exist. `InteractionCoopTests.cpp` uses them, so it must move to the real objects at the same time.
 - The spec amendments of the guide's "Open points" (B18, B11, Index) are not part of this pass.
+
+## 7. Second check, in the open editor (2026-12-24)
+
+Asked for by the owner before the documentation. Every item the guide names was looked up again, in the source and in the running editor.
+
+**Present:** all 17 files of Step 1, the functions of the Appendix and the interface functions of Step 3; 38 of 38 tags the guide names; the component `Interaction` on `BP_AwakenCharacter`; the three Input Actions and their keys; `DA_InteractionSettings`; the 11 reason rows with their texts; `TestMap_Interaction` with its six test actors, the wall and the lock components. In a play session on that map the front object takes the focus.
+
+**Missing or not usable:**
+
+| Guide | Found | Owner |
+|---|---|---|
+| Step 3 and 12, "First real customer": the Save Point | `ASavePoint` is wired in code (Hold, Exclusive, `Interaction.Save`), but **a player cannot use one**. `DA_Piece_SavePoint` spawns the plain C++ class as its companion. That class has only the lock component: no root, no mesh, no collision, so the focus sweep cannot hit it and it has no position of its own. The visible mesh belongs to the building piece, which is not an interactable. The Blueprint subclass the Save guide mentions does not exist | R13 / B01 |
+| Before you start, Step 5: the camera's aim | `BP_AwakenCharacter` has no first-person camera component (the log asks for `BPC_FirstPersonCameraComponent`). Interaction falls back to the controller's view point, so it works | B04 |
+| Step 4: E, M and chat are "rebindable" | the three Input Actions have no player-mappable key settings, so no Settings page can list them yet (B17 Step 13.9) | B17 |
+
+**The guide is behind the code** (the code is right): the stub table of "Before you start" and several "Still open" rows. The aim comes from the camera component when there is one, scenes lock the player through R17's messages, noise goes through Combat's hearing seam to B12, press-once is read from the settings, and `Session.PlayerLeft` frees the locks.
