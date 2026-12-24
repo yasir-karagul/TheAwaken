@@ -40,7 +40,7 @@
 using namespace AwakenCoop;
 
 namespace AwakenInteractionCoop{
-    constexpr double replicateTimeout = 10.0;
+    constexpr double interactionTimeout = 10.0;
     const TCHAR* const mapPath = TEXT("/Game/Awaken/Tests/TestMap_Interaction");
 
     // Placed in the map (editor work of Step 12).
@@ -158,7 +158,7 @@ namespace AwakenInteractionCoop{
         });
         step(test, session, FString::Printf(TEXT("guest %d stands there on both machines"), index), [index, x, y](FSession& current){
             return isPlaced(current, index, x, y);
-        }, replicateTimeout);
+        }, interactionTimeout);
         wait(test, session, 0.3);
     }
 
@@ -182,7 +182,7 @@ namespace AwakenInteractionCoop{
             T* wanted = actorAt<T>(current.guestWorld(index), location);
             const UInteractionComponent* interaction = guestSide(current, index);
             return wanted != nullptr && interaction != nullptr && interaction->getFocusedTarget() == wanted;
-        }, replicateTimeout);
+        }, interactionTimeout);
     }
 
     void setHP(FSession& session, int32 index, float value){
@@ -285,10 +285,10 @@ namespace AwakenInteractionCoop{
     void expectRefusal(FAutomationTestBase* test, const FSessionRef& session, const FContextRef& context, int32 index, FGameplayTag reason, const FString& label){
         step(test, session, label, [context, index, reason](FSession&){
             return context->guests[index].refusals.Num() == 1 && context->guests[index].refusals[0] == reason;
-        }, replicateTimeout);
+        }, interactionTimeout);
     }
 
-    void expectCancel(FAutomationTestBase* test, const FSessionRef& session, const FContextRef& context, int32 index, E_InteractionHoldCancelReason reason, const FString& label, double timeout = replicateTimeout){
+    void expectCancel(FAutomationTestBase* test, const FSessionRef& session, const FContextRef& context, int32 index, E_InteractionHoldCancelReason reason, const FString& label, double timeout = interactionTimeout){
         step(test, session, label, [context, index, reason](FSession&){
             // Once on the host, once on the owning guest, never on the other guest (Step 11).
             return context->host.cancels.Num() == 1 && context->host.cancels[0] == reason
@@ -351,7 +351,7 @@ namespace AwakenInteractionCoop{
         step(test, session, label + TEXT(": the hold runs on the host and the guest is told"), [context, index](FSession& current){
             const UInteractionLockComponent* lock = lockOf(actorAt<ATestHold>(current.hostWorld(), holdLocation));
             return context->host.started == 1 && context->guests[index].started == 1 && lock != nullptr && lock->isHeldBy(hostPawnOf(current, index));
-        }, replicateTimeout);
+        }, interactionTimeout);
     }
 
     void releaseKey(FAutomationTestBase* test, const FSessionRef& session, int32 index){
@@ -409,12 +409,12 @@ bool FAwakenCoopInteractionFocusTest::RunTest(const FString& parameters){
         aimAt(current, 0, eye + FVector(200.0, 0.0, 0.0));
         ATestPress* centre = actorAt<ATestPress>(current.guestWorld(0), eye + FVector(200.0, 0.0, 0.0));
         return centre != nullptr && actorAt<ATestPress>(current.guestWorld(0), eye + FVector(200.0, 26.0, 0.0)) != nullptr && guestSide(current, 0)->getFocusedTarget() == centre;
-    }, replicateTimeout);
+    }, interactionTimeout);
     step(this, session, TEXT("case 1: looking at the other one moves the focus"), [](FSession& current){
         const FVector eye = current.points.FindRef(TEXT("eye"));
         aimAt(current, 0, eye + FVector(200.0, 26.0, 0.0));
         return guestSide(current, 0)->getFocusedTarget() == actorAt<ATestPress>(current.guestWorld(0), eye + FVector(200.0, 26.0, 0.0));
-    }, replicateTimeout);
+    }, interactionTimeout);
     once(this, session, TEXT("case 2: the two objects now stand one behind the other on the view centre"), [](FSession& current){
         for(const TWeakObjectPtr<AActor>& actor : current.spawned){
             if(actor.IsValid()){
@@ -432,7 +432,7 @@ bool FAwakenCoopInteractionFocusTest::RunTest(const FString& parameters){
         aimAt(current, 0, eye + FVector(200.0, 0.0, 0.0));
         ATestPress* nearer = actorAt<ATestPress>(current.guestWorld(0), eye + FVector(150.0, 0.0, 0.0));
         return nearer != nullptr && actorAt<ATestPress>(current.guestWorld(0), eye + FVector(250.0, 0.0, 0.0)) != nullptr && guestSide(current, 0)->getFocusedTarget() == nearer;
-    }, replicateTimeout);
+    }, interactionTimeout);
     step(this, session, TEXT("case 2: equal angle, the higher priority wins over the nearer one"), [](FSession& current){
         const FVector eye = current.points.FindRef(TEXT("eye"));
         ATestPress* farther = actorAt<ATestPress>(current.guestWorld(0), eye + FVector(250.0, 0.0, 0.0));
@@ -441,7 +441,7 @@ bool FAwakenCoopInteractionFocusTest::RunTest(const FString& parameters){
         }
         farther->testPriority = 5;   // focus is local, so the guest's own copy decides
         return guestSide(current, 0)->getFocusedTarget() == farther;
-    }, replicateTimeout);
+    }, interactionTimeout);
 
     // ---- case 22: the range is inclusive ----
     once(this, session, TEXT("case 22: a target exactly at interactionRange + rangeSlack from the host's eye"), [this](FSession& current){
@@ -457,7 +457,7 @@ bool FAwakenCoopInteractionFocusTest::RunTest(const FString& parameters){
     });
     step(this, session, TEXT("case 22: the guest has it"), [](FSession& current){
         return actorAt<ATestPress>(current.guestWorld(0), current.points.FindRef(TEXT("limit"))) != nullptr;
-    }, replicateTimeout);
+    }, interactionTimeout);
     step(this, session, TEXT("case 22: a request from exactly the limit is allowed"), [this, context](FSession& current){
         ATestPress* onHost = actorAt<ATestPress>(current.hostWorld(), current.points.FindRef(TEXT("limit")));
         if(context->count == 0){
@@ -473,7 +473,7 @@ bool FAwakenCoopInteractionFocusTest::RunTest(const FString& parameters){
             return true;
         }
         return onHost->isOn;
-    }, replicateTimeout);
+    }, interactionTimeout);
     once(this, session, TEXT("case 22: 1 cm farther"), [context](FSession& current){
         const FVector limit = current.points.FindRef(TEXT("limit"));
         AActor* onHost = actorAt<ATestPress>(current.hostWorld(), limit);
@@ -539,7 +539,7 @@ bool FAwakenCoopInteractionFocusTest::RunTest(const FString& parameters){
     });
     step(this, session, TEXT("press: the host toggled it and both guests see it"), [](FSession& current){
         return actorAt<ATestPress>(current.hostWorld(), frontLocation)->isOn && actorAt<ATestPress>(current.guestWorld(0), frontLocation)->isOn && actorAt<ATestPress>(current.guestWorld(1), frontLocation)->isOn;
-    }, replicateTimeout);
+    }, interactionTimeout);
     releaseKey(this, session, 0);
     once(this, session, TEXT("case 16: one hearing call, at the object, by the player"), [this, context](FSession& current){
         TestEqual(TEXT("one call"), context->ear->calls, 1);
@@ -586,14 +586,14 @@ bool FAwakenCoopInteractionFocusTest::RunTest(const FString& parameters){
     expectRefusal(this, session, context, 0, T_Interaction_FailReason_HandsFull, TEXT("case 6: refused HandsFull"));
     step(this, session, TEXT("case 6: the guest has the door"), [](FSession& current){
         return actorAt<ACoopTestHoldVariant>(current.guestWorld(0), current.points.FindRef(TEXT("door"))) != nullptr;
-    }, replicateTimeout);
+    }, interactionTimeout);
     once(this, session, TEXT("case 6: a tag in allowedWhileCarrying"), [context](FSession& current){
         forget(*context);
         guestSide(current, 0)->serverRequestInteract(actorAt<ACoopTestHoldVariant>(current.guestWorld(0), current.points.FindRef(TEXT("door"))));
     });
     step(this, session, TEXT("case 6: it is allowed"), [context](FSession&){
         return context->host.started == 1 && context->guests[0].refusals.IsEmpty();
-    }, replicateTimeout);
+    }, interactionTimeout);
     once(this, session, TEXT("case 6: hands free again"), [](FSession& current){
         hostSide(current, 0)->cancelHold(E_InteractionHoldCancelReason::Released);
         hostAbilities(current, 0)->RemoveLooseGameplayTag(T_Carry_State_Active);
@@ -618,7 +618,7 @@ bool FAwakenCoopInteractionFocusTest::RunTest(const FString& parameters){
     });
     step(this, session, TEXT("case 21: guest 0's prompt is free again"), [](FSession& current){
         return !guestSide(current, 0)->getFocusedPrompt().blockedReason.IsValid();
-    }, replicateTimeout);
+    }, interactionTimeout);
     startHoldWithKey(this, session, context, 0, TEXT("case 21: guest 0's own hold"));
     step(this, session, TEXT("case 21: the holder's own prompt shows progress and is not blocked"), [](FSession& current){
         const FS_InteractionPrompt prompt = guestSide(current, 0)->getFocusedPrompt();
@@ -649,7 +649,7 @@ bool FAwakenCoopInteractionHoldsTest::RunTest(const FString& parameters){
     releaseKey(this, session, 0);
     step(this, session, TEXT("the lock is free after a completed hold"), [](FSession& current){
         return holdIsFree(current);
-    }, replicateTimeout);
+    }, interactionTimeout);
 
     startHoldWithKey(this, session, context, 0, TEXT("case 25"));
     planHit(this, session, context, 0, true, 80.0f);
@@ -759,7 +759,7 @@ bool FAwakenCoopInteractionHoldsTest::RunTest(const FString& parameters){
     });
     step(this, session, TEXT("case 19: the guest has it"), [](FSession& current){
         return actorAt<ACoopTestHoldVariant>(current.guestWorld(0), current.points.FindRef(TEXT("open"))) != nullptr;
-    }, replicateTimeout);
+    }, interactionTimeout);
     once(this, session, TEXT("case 19: the hold starts"), [context](FSession& current){
         forget(*context);
         guestSide(current, 0)->serverRequestInteract(actorAt<ACoopTestHoldVariant>(current.guestWorld(0), current.points.FindRef(TEXT("open"))));
@@ -767,7 +767,7 @@ bool FAwakenCoopInteractionHoldsTest::RunTest(const FString& parameters){
     step(this, session, TEXT("case 19: it runs, and no lock is involved"), [context](FSession& current){
         const UInteractionLockComponent* lock = lockOf(actorAt<ACoopTestHoldVariant>(current.hostWorld(), current.points.FindRef(TEXT("open"))));
         return context->host.started == 1 && lock != nullptr && !lock->isInUse && !lock->isHeldBy(hostPawnOf(current, 0));
-    }, replicateTimeout);
+    }, interactionTimeout);
     once(this, session, TEXT("case 19: the holder is moved out of range"), [](FSession& current){
         place(current, 0, -1000.0, -1000.0);
     });
@@ -785,14 +785,14 @@ bool FAwakenCoopInteractionHoldsTest::RunTest(const FString& parameters){
     });
     step(this, session, TEXT("case 18: the guest has it"), [](FSession& current){
         return actorAt<ACoopTestHoldVariant>(current.guestWorld(0), current.points.FindRef(TEXT("escape"))) != nullptr;
-    }, replicateTimeout);
+    }, interactionTimeout);
     once(this, session, TEXT("case 18: the Escape hold starts"), [context](FSession& current){
         forget(*context);
         guestSide(current, 0)->serverRequestInteract(actorAt<ACoopTestHoldVariant>(current.guestWorld(0), current.points.FindRef(TEXT("escape"))));
     });
     step(this, session, TEXT("case 18: allowed while incapacitated"), [context](FSession&){
         return context->host.started == 1;
-    }, replicateTimeout);
+    }, interactionTimeout);
     once(this, session, TEXT("case 18: a hit, and the tag arrives again"), [](FSession& current){
         setHP(current, 0, 60.0f);
         hostAbilities(current, 0)->RemoveLooseGameplayTag(T_Player_State_Incapacitated);
@@ -853,7 +853,7 @@ bool FAwakenCoopInteractionLocksTest::RunTest(const FString& parameters){
             }
         }
         return true;
-    }, replicateTimeout);
+    }, interactionTimeout);
 
     // ---- case 13: Shared ----
     stand(this, session, 0, 0.0, 250.0);
@@ -868,7 +868,7 @@ bool FAwakenCoopInteractionLocksTest::RunTest(const FString& parameters){
         const UInteractionLockComponent* lock = lockOf(actorAt<ATestShared>(current.hostWorld(), sharedLocation));
         return lock->isHeldBy(hostPawnOf(current, 0)) && lock->isHeldBy(hostPawnOf(current, 1)) && !lock->isInUse
             && context->guests[0].refusals.IsEmpty() && context->guests[1].refusals.IsEmpty();
-    }, replicateTimeout);
+    }, interactionTimeout);
 
     // ---- case 15: out of range ----
     once(this, session, TEXT("case 15: guest 0 is moved away"), [context](FSession& current){
