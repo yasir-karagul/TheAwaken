@@ -62,7 +62,7 @@ StoneWall and StoneSpear are existing tags, used so that no more test tags are n
 
 Notes:
 
-- The tests are played by the machine: walking uses the player's own movement, other moves are teleports. Nobody has played the map by hand yet.
+- In the tests, walking uses the player's own movement and other moves are teleports. Section 7 is the same map played with the keyboard.
 - The late guest uses the volume at the PlayerStart with a fresh tag, because the host has already spent it by starting there.
 - `.SaveLoad` uses its own slot, `AutoTest_AreaTrigger`, and deletes it at the end.
 
@@ -86,3 +86,26 @@ Notes:
 - **B22:** the `Awaken.Debug.Triggers` view is not built (the guide leaves it out).
 - **Content design:** the real story parts and discoveries. The map and the `TestCave` tag are test content.
 - The spec amendments of the guide's "Open items for other documents" are not part of this pass.
+
+## 7. Played in the open editor (2026-12-25)
+
+`TestMap_AreaTrigger`, listen server, by Claude with the keyboard in the real game windows, on foot. All as the guide asks.
+
+| Who | What | Result |
+|---|---|---|
+| Host | starts inside the volume at the PlayerStart | StoneWall granted |
+| Host | Part 2 before Part 1; then Part 1, Part 2, Part 3 on foot | waits; granted; granted; refused, too early |
+| Guest | walks through Part 2 and Part 1 | one line each: only the host counts |
+| Guest | `Awaken.Trigger.List` in its console | ignored |
+| Guest | walks into the cave, then onto the streamed pad | both granted, and both reached the guest |
+| Host | stands in Part 2, `Awaken.Unlock.Grant Progression.Story.Part1` | Part 2 granted without moving |
+| Both | evening, both asleep, the host in Part 3 | day 1, Part 3 and `Story.Complete` granted without moving |
+| Host | `Awaken.Trigger.List` at the end | six volumes, all spent |
+
+Not played by hand: save and load, Downed and Healthy (both are in the tests).
+
+**To play with a guest in the editor.** With Play As Listen Server and two players, the guest is refused at the start (`Session.JoinFailReason.NotAccepting`) and its window shows the `MainMenu` map: no session is open yet (B20). This is not a fault of the volumes. After pressing Play:
+
+1. In the host's console: `Awaken.Session.DevHost`, then `Awaken.Handshake.DevAdmitAll 1`.
+2. In the guest's console: `open 127.0.0.1:17777`.
+3. At the end, in the host's console: `Awaken.Handshake.DevAdmitAll 0`.
