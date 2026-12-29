@@ -28,6 +28,8 @@ namespace AwakenCoop{
         int32 guestCount = 2;
         FString mapName = TEXT("/Game/TestMap");
         bool needsPawns = true;
+        bool isStandalone = false;   // Play Standalone: one player, no net driver. guestCount must be 0; `host` is that one world.
+        UClass* firstGameMode = nullptr;   // the GameMode of the first level only (null: the level's own)
 
         TWeakObjectPtr<UWorld> host;
         TArray<TWeakObjectPtr<UWorld>> guests;   // PIE instance order
@@ -152,6 +154,8 @@ namespace AwakenCoop{
     void hold(FAutomationTestBase* test, const FSessionRef& session, const FString& label, TFunction<bool(FSession&)>&& holds, double seconds);
     void wait(FAutomationTestBase* test, const FSessionRef& session, double seconds);
     void finish(FAutomationTestBase* test, const FSessionRef& session);
+    // One more guest joins the running session (the editor's late join), then waits until everyone is connected.
+    void joinLate(FAutomationTestBase* test, const FSessionRef& session);
 
     // ---- shared fixtures ----
     // The project has no cosmetic event content yet (K56): the host would drop every cosmetic event ("No rule for ..."). When the host has no

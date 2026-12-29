@@ -36,7 +36,7 @@ namespace AwakenCoop{
                 continue;
             }
             const ENetMode mode = world->GetNetMode();
-            if(mode == NM_ListenServer){
+            if(mode == NM_ListenServer || (isStandalone && mode == NM_Standalone)){
                 host = world;
             }else if(mode == NM_Client){
                 clients.Add(TPair<int32, UWorld*>(context.PIEInstance, world));
@@ -195,7 +195,7 @@ namespace AwakenCoop{
                 }
             }
             ULevelEditorPlaySettings* settings = DuplicateObject<ULevelEditorPlaySettings>(GetDefault<ULevelEditorPlaySettings>(), GetTransientPackage());
-            settings->SetPlayNetMode(EPlayNetMode::PIE_ListenServer);
+            settings->SetPlayNetMode(session->isStandalone ? EPlayNetMode::PIE_Standalone : EPlayNetMode::PIE_ListenServer);
             settings->SetPlayNumberOfClients(session->guestCount + 1);   // "Number of Players": the listen server's player counts
             settings->SetRunUnderOneProcess(true);
             settings->bLaunchSeparateServer = false;
@@ -238,8 +238,10 @@ namespace AwakenCoop{
             params.WorldType = EPlaySessionWorldType::PlayInEditor;
             params.SessionDestination = EPlaySessionDestinationType::InProcess;
             params.EditorPlaySettings = settings;
+            params.GameModeOverride = session->firstGameMode;
             GEditor->RequestPlaySession(params);
-            test->AddInfo(FString::Printf(TEXT("PIE requested: listen server + %d guest(s) on %s"), session->guestCount, *session->mapName));
+            test->AddInfo(session->isStandalone ? FString::Printf(TEXT("PIE requested: standalone on %s"), *session->mapName)
+                : FString::Printf(TEXT("PIE requested: listen server + %d guest(s) on %s"), session->guestCount, *session->mapName));
             return true;
         }
         return true;
@@ -255,7 +257,12 @@ namespace AwakenCoop{
         }
         bool isReady = session->refreshWorlds();
         const int32 playerCount = session->guestCount + 1;
-        isReady = isReady && worldIsReady(session->hostWorld(), playerCount, session->needsPawns, true);
+        if(session->isStandalone && !session->needsPawns){
+            // The Main Menu has no Awaken player: up and with a controller is all there is to wait for.
+            isReady = isReady && session->hostWorld()->HasBegunPlay() && localController(session->hostWorld()) != nullptr;
+        }else{
+            isReady = isReady && worldIsReady(session->hostWorld(), playerCount, session->needsPawns, true);
+        }
         for(int32 index = 0; isReady && index < session->guestCount; index++){
             isReady = worldIsReady(session->guestWorld(index), playerCount, session->needsPawns, false);
         }
@@ -395,6 +402,14 @@ namespace AwakenCoop{
 
     void finish(FAutomationTestBase* test, const FSessionRef& session){
         ADD_LATENT_AUTOMATION_COMMAND(FEndSession(test, session));
+    }
+
+    void joinLate(FAutomationTestBase* test, const FSessionRef& session){
+        once(test, session, TEXT("one more guest asks to join"), [](FSession& current){
+            current.guestCount++;
+            GEditor->RequestLateJoin();
+        });
+        ADD_LATENT_AUTOMATION_COMMAND(FWaitReady(test, session));
     }
 
     // ---------------------------------------------------------------- shared fixtures
